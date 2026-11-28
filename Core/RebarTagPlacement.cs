@@ -32,24 +32,25 @@ namespace KStruct.Core
             XYZ up = view.UpDirection.Normalize();
             double u = head.DotProduct(right);
             double spacing = PaperMillimetres(view, paperSpacingMm);
-            bool moved;
-            do
+            double originalV = head.DotProduct(up);
+            double targetV = originalV;
+            const double tolerance = 1e-9;
+            var occupiedLevels = new List<double>();
+            foreach (XYZ occupied in occupiedHeads)
             {
-                moved = false;
-                foreach (XYZ occupied in occupiedHeads)
-                {
-                    if (occupied == null) continue;
-                    XYZ other = ProjectToView(view, occupied);
-                    if (Math.Abs(other.DotProduct(right) - u) > spacing * 0.5) continue;
-                    double delta = head.DotProduct(up) - other.DotProduct(up);
-                    if (Math.Abs(delta) < spacing)
-                    {
-                        head += up * (spacing - delta);
-                        moved = true;
-                    }
-                }
-            } while (moved);
-            return head;
+                if (occupied == null) continue;
+                XYZ other = ProjectToView(view, occupied);
+                if (Math.Abs(other.DotProduct(right) - u) > spacing * 0.5) continue;
+                occupiedLevels.Add(other.DotProduct(up));
+            }
+            occupiedLevels.Sort();
+            foreach (double otherV in occupiedLevels)
+            {
+                double delta = targetV - otherV;
+                if (Math.Abs(delta) < spacing - tolerance)
+                    targetV = otherV + spacing;
+            }
+            return head + up * (targetV - originalV);
         }
 
         public static double PaperMillimetres(View view, double paperMm)
