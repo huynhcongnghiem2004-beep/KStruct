@@ -520,6 +520,11 @@ namespace ColumnRebarPro.V3
                         attempt.RollBack();
                         failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") + ex.Message);
                     }
+                    catch (System.InvalidOperationException ex)
+                    {
+                        attempt.RollBack();
+                        failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") + ex.Message);
+                    }
                 }
             }
             error = "Tag '" + symbol.FamilyName + " : " + symbol.Name + "', Rebar " +

@@ -87,7 +87,14 @@ namespace KStruct.Core
             if (anchor == null) throw new ArgumentNullException(nameof(anchor));
             if (head == null) throw new ArgumentNullException(nameof(head));
             if (!doc.IsModifiable) throw new InvalidOperationException("An active transaction is required.");
-            tag.HasLeader = true;
+            if (!tag.IsValidObject)
+                throw new InvalidOperationException("The Rebar Tag is no longer valid.");
+            if (!ReferenceEquals(tag.Document, doc))
+                throw new InvalidOperationException("The Rebar Tag belongs to a different document.");
+            if (tag.OwnerViewId != view.Id)
+                throw new InvalidOperationException("The Rebar Tag belongs to a different view.");
+            if (!tag.HasTagBehavior())
+                throw new InvalidOperationException("The selected element does not have Revit tag behavior.");
             if (!tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
                 throw new InvalidOperationException("The selected Rebar Tag does not support a Free End leader.");
 
@@ -95,6 +102,7 @@ namespace KStruct.Core
             XYZ up = view.UpDirection.Normalize();
             anchor = ProjectToView(view, anchor);
             head = ProjectToView(view, head);
+            tag.HasLeader = true;
             tag.LeaderEndCondition = LeaderEndCondition.Free;
             tag.SetLeaderEnd(reference, anchor);
             tag.TagHeadPosition = head;

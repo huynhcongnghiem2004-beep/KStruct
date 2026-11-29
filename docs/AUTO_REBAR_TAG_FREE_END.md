@@ -2,6 +2,58 @@
 
 KStruct tạo Rebar Tag theo hệ tọa độ của View, không dùng trục X/Y toàn cục để chọn trái/phải.
 
+## Thao tác trực tiếp trong Revit 2024
+
+### 1. Tạo Tag thép Free End
+
+1. Mở mặt cắt hoặc mặt đứng triển khai cốt thép.
+2. Vào **Annotate → Tag by Category** hoặc gõ phím tắt **TG**.
+3. Trên Options Bar, bật **Leader**.
+4. Chọn hướng **Horizontal**.
+5. Chọn **Free End** thay cho **Attached End**.
+6. Chọn thanh thép cần Tag, sau đó đặt Tag ra bên ngoài cấu kiện.
+
+Tùy chọn Free End chỉ xuất hiện khi Family Tag đang dùng cho phép kiểu leader này.
+
+### 2. Chuyển Tag có sẵn sang Free End
+
+1. Nhấn `Esc` để kết thúc lệnh hiện tại.
+2. Chọn **Tag thép**, không chọn thanh thép.
+3. Mở Options Bar hoặc tab **Modify | Structural Rebar Tags**.
+4. Bật **Leader** nếu chưa bật.
+5. Chuyển **Attached End** thành **Free End**.
+
+### 3. Điều chỉnh đường dẫn
+
+```text
+   Thanh thép
+       │
+       │
+       A─────────────B────────── C  4Ø20
+```
+
+| Điểm | Thành phần | Chức năng | Revit API 2024 |
+|---|---|---|---|
+| A | Leader End | Điểm đầu tự do, kéo đến vị trí cần chú thích trên thanh thép | `SetLeaderEnd()` |
+| B | Leader Elbow | Điểm gấp khúc của đường dẫn | `SetLeaderElbow()` |
+| C | Tag Head | Vị trí nội dung Tag | `TagHeadPosition` |
+
+Để bố trí Tag sang trái hoặc phải, đặt A tại thanh thép rồi kéo B và C sao cho đoạn cuối của leader nằm ngang. Khi Tag không cần dịch theo phương đứng, leader có thể là một đoạn thẳng không có elbow.
+
+```text
+        ┌───────────┐
+        │ │       │ │
+        │ A─────────B────────── 4Ø20
+        │ │       │ │
+        │ │       │ │
+        │ A─────────B────────── Ø8a100
+        │ │       │ │
+        │ │       │ │
+        │ A─────────B────────── Ø8a150
+        │ │       │ │
+        └───────────┘
+```
+
 ## Quy tắc đã tích hợp
 
 - Tag thép chủ, Tag thép đai ở mặt cắt ngang và Tag hình khai triển mặt cắt dọc dùng Leader `Free`.
@@ -14,3 +66,13 @@ KStruct tạo Rebar Tag theo hệ tọa độ của View, không dùng trục X/
 ## Giới hạn kiểm chứng
 
 Build và kiểm thử chính sách bố trí không thay thế kiểm thử trong Revit. Cần kiểm tra Family Tag thực tế có hỗ trợ `LeaderEndCondition.Free`, Reference của từng Rebar Set, kích thước chữ thật sau regenerate, cột xoay và các View có hướng nhìn khác trục toàn cục. Nếu Family không hỗ trợ Free End, lệnh dừng và rollback thay vì tạo Tag sai dạng.
+
+## Xử lý lỗi trong Revit
+
+- **Family không hỗ trợ Free End:** đổi sang Rebar Tag Family có leader tương thích. KStruct dừng lần tạo Tag đó và rollback thay vì để lại Tag sai dạng.
+- **Reference của Rebar Set bị từ chối:** KStruct thử reference của set trước, sau đó thử reference thanh con trong một `SubTransaction` riêng.
+- **Tag thuộc View khác hoặc không còn hợp lệ:** KStruct từ chối chỉnh leader để tránh gọi API trên Tag không đúng ngữ cảnh.
+- **Tag bị chồng:** KStruct dịch đầu Tag theo phương đứng của View với khoảng cách tối thiểu trên giấy và tạo elbow để giữ đoạn cuối nằm ngang.
+- **Family bật “Rotate with component”:** Revit có thể bỏ qua `TagOrientation.Horizontal`; cần sửa thiết lập Family nếu nội dung Tag vẫn xoay.
+
+Khi báo lỗi, ghi lại tên Family/Type, loại View, tỷ lệ View, Rebar Id và toàn bộ thông báo KStruct. Các dữ liệu này giúp phân biệt lỗi Family, reference hay hình học bố trí.
