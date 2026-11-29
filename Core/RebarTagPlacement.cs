@@ -78,7 +78,7 @@ namespace KStruct.Core
         }
 
         public static void ApplyHorizontalFreeEnd(Document doc, View view, IndependentTag tag,
-            Reference reference, XYZ anchor, XYZ head, double finalHorizontalPaperMm = 8.0)
+            Reference reference, XYZ anchor, XYZ head)
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
             if (view == null) throw new ArgumentNullException(nameof(view));
@@ -112,10 +112,10 @@ namespace KStruct.Core
             if (Math.Abs(deltaV) > 1e-8)
             {
                 double deltaU = (head - anchor).DotProduct(right);
-                double sign = deltaU < 0 ? -1.0 : 1.0;
-                double finalLength = Math.Min(Math.Abs(deltaU) * 0.5,
-                    PaperMillimetres(view, finalHorizontalPaperMm));
-                XYZ elbow = head - right * (sign * finalLength);
+                // Keep the first segment perpendicular to the horizontal tag row:
+                // leader end -> elbow follows View.UpDirection, then elbow -> head
+                // follows View.RightDirection. This produces an exact 90-degree L.
+                XYZ elbow = head - right * deltaU;
                 tag.SetLeaderElbow(reference, elbow);
             }
             tag.SetLeaderEnd(reference, anchor);

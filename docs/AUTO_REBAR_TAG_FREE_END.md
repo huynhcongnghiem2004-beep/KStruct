@@ -38,7 +38,19 @@ Tùy chọn Free End chỉ xuất hiện khi Family Tag đang dùng cho phép ki
 | B | Leader Elbow | Điểm gấp khúc của đường dẫn | `SetLeaderElbow()` |
 | C | Tag Head | Vị trí nội dung Tag | `TagHeadPosition` |
 
-Để bố trí Tag sang trái hoặc phải, đặt A tại thanh thép rồi kéo B và C sao cho đoạn cuối của leader nằm ngang. Khi Tag không cần dịch theo phương đứng, leader có thể là một đoạn thẳng không có elbow.
+Để bố trí Tag sang trái hoặc phải:
+
+- Với **thép chủ**, đặt A tại thanh thép, đặt B thẳng đứng phía trên hoặc dưới A, rồi đặt C ngang hàng với B. Hai đoạn `A → B` và `B → C` vuông góc chính xác 90°.
+- Với **thép đai**, đặt A trên đoạn đai và đặt C cùng cao độ để leader chạy ngang; không cần elbow khi không có dịch chuyển đứng.
+
+```text
+Thép chủ:                 Thép đai:
+
+             B──────C                  A────────C
+             │
+             │
+             A
+```
 
 ```text
         ┌───────────┐
@@ -59,7 +71,7 @@ Tùy chọn Free End chỉ xuất hiện khi Family Tag đang dùng cho phép ki
 - Tag thép chủ, Tag thép đai ở mặt cắt ngang và Tag hình khai triển mặt cắt dọc dùng Leader `Free`.
 - Khoảng cách từ Tag đến cấu kiện là kích thước trên giấy: mặc định 15 mm, quy đổi theo tỷ lệ View.
 - Khoảng cách đứng tối thiểu giữa các đầu Tag cùng cột căn là 5 mm trên giấy.
-- Tag giữ Leader ngang khi không va chạm. Khi đầu Tag phải dịch đứng, KStruct tạo elbow và giữ đoạn cuối nằm ngang.
+- Tag đai giữ Leader ngang khi không va chạm. Tag thép chủ có đoạn đầu thẳng đứng và đoạn cuối nằm ngang, tạo góc 90° tại elbow.
 - Token `P`/`T` trong Type hoặc Family tiếp tục chọn bên phải/trái; token trong Type ưu tiên hơn Family để tương thích cấu hình cũ.
 - Lõi bố trí hỗ trợ `Left`, `Right`, `BothSides` và `Auto`. `BothSides` chọn bên theo vị trí neo và cân bằng các neo trên tim; `Auto` ưu tiên biên gần nhất rồi cân bằng trường hợp bằng nhau.
 
