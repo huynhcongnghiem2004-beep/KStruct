@@ -89,7 +89,8 @@ namespace KStruct.Core
             if (!doc.IsModifiable) throw new InvalidOperationException("An active transaction is required.");
             if (!tag.IsValidObject)
                 throw new InvalidOperationException("The Rebar Tag is no longer valid.");
-            if (!ReferenceEquals(tag.Document, doc))
+            // Revit may return distinct managed wrappers for the same native document.
+            if (!doc.Equals(tag.Document))
                 throw new InvalidOperationException("The Rebar Tag belongs to a different document.");
             if (tag.OwnerViewId != view.Id)
                 throw new InvalidOperationException("The Rebar Tag belongs to a different view.");
