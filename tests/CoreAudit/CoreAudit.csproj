@@ -10,5 +10,6 @@
     <Compile Include="../../Core/Audit/AuditOwnershipPolicy.cs" Link="AuditOwnershipPolicy.cs" />
     <Compile Include="../../Core/Audit/AuditPairPublisher.cs" Link="AuditPairPublisher.cs" />
     <Compile Include="../../Core/Audit/AuditRebarLayoutPolicy.cs" Link="AuditRebarLayoutPolicy.cs" />
+    <Compile Include="../../Core/Audit/HostCoordinateFrame.cs" Link="HostCoordinateFrame.cs" />
   </ItemGroup>
 </Project>
