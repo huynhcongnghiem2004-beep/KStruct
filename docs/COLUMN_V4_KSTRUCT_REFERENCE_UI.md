@@ -1,4 +1,4 @@
-# Column V4 / Core V5 — KStruct-branded reference UI acceptance specification
+# Column V4 — KStruct-branded reference UI acceptance specification
 
 Status: implementation specification; UI and runtime acceptance **not yet complete**.
 Reference: four screenshots supplied in conversation on 2026-11-13. No BIMSpeed brand assets to be copied. Keep KStruct title, icon, navy/earth palette; reproduce functional layout and control placement inside the window.
@@ -44,9 +44,9 @@ The **entire interior**, not only title bar/logo, uses KStruct navy and earth br
 - All values are persisted, validated, and reflected in preview. Do not silently assume TCVN design adequacy.
 
 ## Integration and safety gates
-1. Keep V4 command and proven writer operational until the Core V5 engine passes real Revit 2024 tests.
+1. Keep V4 command and proven writer operational with robust safety checks.
 2. Add an explicit UI-to-domain configuration adapter; preserve backward-compatible V3/V4 saved settings.
-3. V5 audit/preflight must be read-only, distinguish verified solid/cover from bounding-box heuristics, and block unsupported hosts.
+3. Preflight and audit must be read-only, distinguish verified solid/cover from bounding-box heuristics, and block unsupported hosts.
 4. Rebar writes use transaction rollback on failure, stable ownership and idempotent regeneration; never delete unrelated user bars.
 5. Tests: parameter round-trip, per-floor override, Cx/Cy and As, hooked/closed and auxiliary ties, beam/surface detection, rotation/mirror, starters and anchors, staggered lap, duplicate prevention, cancellation/rollback.
 6. Build Windows Revit 2024 DLL, inspect exact-head CI logs, test in a COPY of RVT, review screenshots at target DPI; only then request merge to main.
@@ -54,7 +54,7 @@ The **entire interior**, not only title bar/logo, uses KStruct navy and earth br
 ## Implementation checklist
 - [ ] Inspect existing ColumnRebarV3Window XAML and code-behind and identify control bindings
 - [ ] Implement all four reference tabs in WPF with KStruct branding
-- [ ] Connect each active control to a typed config and V4/Core V5 adapter
+- [ ] Connect each active control to a typed config and V4 adapter
 - [ ] Add UI/geometry regression tests
 - [ ] Pass exact-commit Windows build and run Revit 2024 model tests
 - [ ] Review UI side-by-side against four reference screenshots

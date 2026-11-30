@@ -9,7 +9,7 @@ using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
-using SDK_HD.KStruct.Core.V5;
+using SDK_HD.KStruct.Core.Audit;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
@@ -43,7 +43,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             string path;
             using(var save=new WinForms.SaveFileDialog())
             {
-                save.Title="KStruct V5 - Audit V2 (chỉ đọc)";
+                save.Title="KStruct - Audit V2 (chỉ đọc)";
                 save.Filter="JSON (*.json)|*.json";save.DefaultExt="json";save.AddExtension=true;
                 save.OverwritePrompt=true;
                 save.FileName="KStruct_Audit_V2.json";

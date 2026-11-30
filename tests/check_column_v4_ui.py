@@ -72,7 +72,7 @@ def main():
     missing = sorted(h for h in handlers if not re.search(r'\b' + re.escape(h) + r'\s*\(', code))
     assert not missing, f"XAML handlers missing from code-behind: {missing}"
     print("PASS: 4 tab order, unique names, existing deployment host, routing, palette, handler references")
-    print("NOT VERIFIED: .NET compilation, actual Revit transactions, geometry, visual parity, V5 integration")
+    print("NOT VERIFIED: .NET compilation, actual Revit transactions, geometry, visual parity")
 
 if __name__ == "__main__":
     try:

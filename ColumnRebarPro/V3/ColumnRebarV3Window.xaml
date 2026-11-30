@@ -200,7 +200,7 @@
         <!-- Persistent command bar matches mockup; legacy controls are retained inside advanced tabs. -->
         <Border DockPanel.Dock="Bottom" Background="#FFF0F4FA" BorderBrush="#FFD2D8E0" BorderThickness="0,1,0,0" Padding="14,9">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <CheckBox Grid.Column="0" Content="Tạo thép 3D" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" Margin="0,0,22,0" ToolTip="Chế độ KStruct V4 hiện tạo Rebar 3D trước khi triển khai bản vẽ."/>
                 <CheckBox Grid.Column="1" x:Name="QuickDrawingCheck" Content="Tạo bản vẽ triển khai" VerticalAlignment="Center" Margin="0,0,22,0" Checked="QuickDrawing_Changed" Unchecked="QuickDrawing_Changed"/>
                 <CheckBox Grid.Column="2" x:Name="QuickAdvancedCheck" Visibility="Collapsed" Content="Mở thiết lập chi tiết" VerticalAlignment="Center" Checked="QuickAdvanced_Changed" Unchecked="QuickAdvanced_Changed"/>
@@ -211,10 +211,9 @@
                         <TextBlock x:Name="ActionStatusText" Foreground="#FF7F1D1D" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
-                <Button Grid.Column="4" Style="{StaticResource FlatButton}" Content="Kiểm tra V5" Width="110" Click="V5Review_Click" Margin="0,0,5,0"/>
-                <Button Grid.Column="5" Style="{StaticResource FlatButton}" Content="Xem trước dữ liệu" Width="155" Click="QuickPreview_Click"/>
-                <Button Grid.Column="6" x:Name="RunButton" Content="⚙  KIỂM TRA &amp; TẠO THÉP" FontWeight="SemiBold" Foreground="White" Background="#FFE58A21" BorderBrush="#FFD97816" Padding="21,9" Margin="8,0,4,0" IsDefault="True" Click="Run_Click"/>
-                <Button Grid.Column="7" Style="{StaticResource FlatButton}" Content="Hủy" IsCancel="True" Click="Cancel_Click"/>
+                <Button Grid.Column="4" Style="{StaticResource FlatButton}" Content="Xem trước dữ liệu" Width="155" Click="QuickPreview_Click"/>
+                <Button Grid.Column="5" x:Name="RunButton" Content="⚙  KIỂM TRA &amp; TẠO THÉP" FontWeight="SemiBold" Foreground="White" Background="#FFE58A21" BorderBrush="#FFD97816" Padding="21,9" Margin="8,0,4,0" IsDefault="True" Click="Run_Click"/>
+                <Button Grid.Column="6" Style="{StaticResource FlatButton}" Content="Hủy" IsCancel="True" Click="Cancel_Click"/>
             </Grid>
         </Border>
         <Grid Margin="10,6">
@@ -291,10 +290,9 @@
                                 <TextBlock Text="Cấu hình thép" FontSize="15" FontWeight="Bold" Foreground="White"/>
                             </Border>
                             <Border DockPanel.Dock="Top" Background="#FFF8FAFC" BorderBrush="#FFDCE2EB" BorderThickness="0,0,0,1" Padding="5,5">
-                                <UniformGrid Columns="3">
+                                <UniformGrid Columns="2">
                                     <Button Content="Neo / chuyển tiếp" Background="#FFF5F7FA" BorderBrush="#FFBFA68D" BorderThickness="1,1,1,3" Foreground="#FF254D78" FontSize="10" FontWeight="SemiBold" MinHeight="36" Padding="3,6" Margin="2,0" ToolTip="Mở thiết lập nâng cao cho neo và chuyển tiếp" Click="QuickAdvanced_Click"/>
                                     <Button Content="Hook / RebarShape" Background="#FFF5F7FA" BorderBrush="#FFBFA68D" BorderThickness="1,1,1,3" Foreground="#FF254D78" FontSize="10" FontWeight="SemiBold" MinHeight="36" Padding="3,6" Margin="2,0" ToolTip="Mở thiết lập nâng cao cho Hook và RebarShape" Click="QuickAdvanced_Click"/>
-                                    <Button Content="Kiểm tra V5" Background="#FFF5F7FA" BorderBrush="#FFBFA68D" BorderThickness="1,1,1,3" Foreground="#FF254D78" FontSize="10" FontWeight="SemiBold" MinHeight="36" Padding="3,6" Margin="2,0" ToolTip="Kiểm tra dữ liệu đầu vào V5" Click="V5Review_Click"/>
                                 </UniformGrid>
                             </Border>
                             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -891,7 +889,7 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Border Background="{StaticResource KStructCream}" BorderBrush="#FFD5C7B8" BorderThickness="0,0,0,1" Padding="15,12">
                         <StackPanel>
-                            <TextBlock Text="CÀI ĐẶT CHUNG · KSTRUCT V4 / CORE V5" Foreground="{StaticResource KStructNavy}" FontSize="15" FontWeight="Bold"/>
+                            <TextBlock Text="CÀI ĐẶT CHUNG · KSTRUCT V4" Foreground="{StaticResource KStructNavy}" FontSize="15" FontWeight="Bold"/>
                             <TextBlock Text="Các thông số nối, neo, đai và lớp bảo vệ đang được cấu hình trong ba tab tương ứng. Chỉ các tham số đã kết nối với bộ tạo thép mới được phép áp dụng. Không tự suy diễn chiều dài neo/nối theo tiêu chuẩn." TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource KStructEarth}"/>
                         </StackPanel>
                     </Border>

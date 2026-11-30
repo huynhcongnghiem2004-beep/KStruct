@@ -5,7 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Host-independent audit serialization and geometric sanity checks.</summary>
     internal static class AuditV2Policy
