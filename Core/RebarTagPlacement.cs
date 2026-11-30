@@ -78,7 +78,7 @@ namespace KStruct.Core
         }
 
         public static void ApplyHorizontalFreeEnd(Document doc, View view, IndependentTag tag,
-            Reference reference, XYZ anchor, XYZ head, double finalHorizontalPaperMm = 8.0)
+            Reference reference, XYZ anchor, XYZ head)
         {
             if (doc == null) throw new ArgumentNullException(nameof(doc));
             if (view == null) throw new ArgumentNullException(nameof(view));
@@ -87,7 +87,15 @@ namespace KStruct.Core
             if (anchor == null) throw new ArgumentNullException(nameof(anchor));
             if (head == null) throw new ArgumentNullException(nameof(head));
             if (!doc.IsModifiable) throw new InvalidOperationException("An active transaction is required.");
-            tag.HasLeader = true;
+            if (!tag.IsValidObject)
+                throw new InvalidOperationException("The Rebar Tag is no longer valid.");
+            // Revit may return distinct managed wrappers for the same native document.
+            if (!doc.Equals(tag.Document))
+                throw new InvalidOperationException("The Rebar Tag belongs to a different document.");
+            if (tag.OwnerViewId != view.Id)
+                throw new InvalidOperationException("The Rebar Tag belongs to a different view.");
+            if (!tag.HasTagBehavior())
+                throw new InvalidOperationException("The selected element does not have Revit tag behavior.");
             if (!tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
                 throw new InvalidOperationException("The selected Rebar Tag does not support a Free End leader.");
 
@@ -95,6 +103,7 @@ namespace KStruct.Core
             XYZ up = view.UpDirection.Normalize();
             anchor = ProjectToView(view, anchor);
             head = ProjectToView(view, head);
+            tag.HasLeader = true;
             tag.LeaderEndCondition = LeaderEndCondition.Free;
             tag.SetLeaderEnd(reference, anchor);
             tag.TagHeadPosition = head;
@@ -104,10 +113,10 @@ namespace KStruct.Core
             if (Math.Abs(deltaV) > 1e-8)
             {
                 double deltaU = (head - anchor).DotProduct(right);
-                double sign = deltaU < 0 ? -1.0 : 1.0;
-                double finalLength = Math.Min(Math.Abs(deltaU) * 0.5,
-                    PaperMillimetres(view, finalHorizontalPaperMm));
-                XYZ elbow = head - right * (sign * finalLength);
+                // Keep the first segment perpendicular to the horizontal tag row:
+                // leader end -> elbow follows View.UpDirection, then elbow -> head
+                // follows View.RightDirection. This produces an exact 90-degree L.
+                XYZ elbow = head - right * deltaU;
                 tag.SetLeaderElbow(reference, elbow);
             }
             tag.SetLeaderEnd(reference, anchor);

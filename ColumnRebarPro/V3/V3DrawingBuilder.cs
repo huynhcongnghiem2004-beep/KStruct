@@ -408,8 +408,7 @@ namespace ColumnRebarPro.V3
                 if (chosen == null) chosen = stirrups.OrderBy(b => b.Id.Value).First();
                 V3TagHorizontalSide side = V3TagPlacement.Resolve(stirrupTag.FamilyName, stirrupTag.Name,
                     V3TagHorizontalSide.Right);
-                double sign = side == V3TagHorizontalSide.Right ? 1 : -1;
-                XYZ anchor = center + right * (sign * g.Width / 2) + up * (g.Depth / 2);
+                XYZ anchor = CrossStirrupSideMidpoint(chosen, view, center, (int)side);
                 double centerU = center.DotProduct(right);
                 XYZ head = KStruct.Core.RebarTagPlacement.AlignedHead(view, anchor,
                     centerU - g.Width / 2, centerU + g.Width / 2, 15, (int)side);
@@ -417,6 +416,55 @@ namespace ColumnRebarPro.V3
                 if (!TryTag(doc, view, stirrupTag, chosen, anchor, head, out tagError))
                     throw new InvalidOperationException("Không thể gắn Tag đai tại " + view.Name + ": " + tagError);
             }
+        }
+
+        // Use an existing stirrup nearest the section plane; anchor the midpoint
+        // of its outermost straight side parallel to the view's vertical axis.
+        private static XYZ CrossStirrupSideMidpoint(Rebar bar, ViewSection view, XYZ center, int side)
+        {
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ normal = view.ViewDirection.Normalize();
+            IList<Curve> nearest = null;
+            double nearestDistance = double.PositiveInfinity;
+            for (int i = 0; i < bar.NumberOfBarPositions; ++i)
+            {
+                if (!bar.DoesBarExistAtPosition(i)) continue;
+                var curves = bar.GetTransformedCenterlineCurves(false, true, true,
+                    MultiplanarOption.IncludeOnlyPlanarCurves, i);
+                if (curves.Count == 0) continue;
+                double distance = Math.Abs((curves[0].GetEndPoint(0) - view.Origin).DotProduct(normal));
+                if (distance < nearestDistance)
+                {
+                    nearestDistance = distance;
+                    nearest = curves;
+                }
+            }
+            if (nearest == null)
+                throw new InvalidOperationException("Không đọc được đường tâm thép đai.");
+            XYZ best = null;
+            double bestSide = double.NegativeInfinity, bestLength = 0;
+            foreach (Curve curve in nearest)
+            {
+                if (!(curve is Line) || !curve.IsBound) continue;
+                XYZ a = Project(view, curve.GetEndPoint(0));
+                XYZ b = Project(view, curve.GetEndPoint(1));
+                XYZ d = b - a;
+                double length = d.GetLength();
+                if (length < 1e-8 || Math.Abs(d.DotProduct(up)) / length < 0.95) continue;
+                XYZ midpoint = (a + b) / 2.0;
+                double u = side * (midpoint - center).DotProduct(right);
+                if (best == null || u > bestSide + 1e-8 ||
+                    (Math.Abs(u - bestSide) <= 1e-8 && length > bestLength))
+                {
+                    best = midpoint;
+                    bestSide = u;
+                    bestLength = length;
+                }
+            }
+            if (best == null)
+                throw new InvalidOperationException("Không tìm thấy cạnh đứng của thép đai để đặt Tag.");
+            return best;
         }
 
         private static List<Rebar> ColumnRebars(Document doc, V3SegmentWork work, View view)
@@ -516,6 +564,11 @@ namespace ColumnRebarPro.V3
                         failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") + ex.Message);
                     }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+                    {
+                        attempt.RollBack();
+                        failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") + ex.Message);
+                    }
+                    catch (System.InvalidOperationException ex)
                     {
                         attempt.RollBack();
                         failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") + ex.Message);
