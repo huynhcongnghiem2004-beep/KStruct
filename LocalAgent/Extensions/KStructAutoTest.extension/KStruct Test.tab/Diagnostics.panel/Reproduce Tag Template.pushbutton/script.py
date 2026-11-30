@@ -15,6 +15,16 @@ def offset(view, values):
     return (view.RightDirection.Normalize()*float(values[0]) +
             view.UpDirection.Normalize()*float(values[1]))*(view.Scale/304.8)
 
+def type_name(symbol):
+    # IronPython may not expose the inherited Element.Name getter on ElementType.
+    p = symbol.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
+    if p is not None:
+        value = p.AsString()
+        if value:
+            return value
+    return DB.Element.Name.GetValue(symbol)
+
+
 def main():
     doc = revit.doc
     ui = revit.uidoc
@@ -32,10 +42,10 @@ def main():
             raise ValueError("Invalid template")
         candidates = [t for t in report["tags"] if t["has_leader"] and t["end_condition"] == "Free"
                       and t["orientation"] == "Horizontal" and len(t["references"]) == 1
-                      and t["references"][0].get("leader_visible") and "head_offset_paper_mm" in t["references"][0]
+                      and t["references"][0].get("leader_visible") is not False and "head_offset_paper_mm" in t["references"][0]
                       and t["references"][0].get("linked_element_id") == "-1"]
         if not candidates:
-            raise ValueError("No supported single-reference horizontal Free End template")
+            raise ValueError("No supported template. Captured tags: {0}; capture errors: {1}. Requires one local reference, Horizontal, Free End and valid head offsets.".format(len(report.get("tags", [])), len(report.get("errors", []))))
         labels = ["{0} | {1} | {2}".format(t["tag_id"],t["family"],t["type"]) for t in candidates]
         label = forms.SelectFromList.show(labels,multiselect=False,title="Choose tag template")
         if not label:
@@ -43,7 +53,7 @@ def main():
         t = candidates[labels.index(label)]
         row = t["references"][0]
         symbols = [s for s in DB.FilteredElementCollector(doc).OfClass(DB.FamilySymbol).OfCategory(DB.BuiltInCategory.OST_RebarTags)
-                   if s.FamilyName == t["family"] and s.Name == t["type"]]
+                   if s.FamilyName == t["family"] and type_name(s) == t["type"]]
         if len(symbols) != 1:
             raise ValueError("Load the exact tag family/type first")
         view = doc.ActiveView
