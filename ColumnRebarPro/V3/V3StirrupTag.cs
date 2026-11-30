@@ -10,8 +10,7 @@ namespace ColumnRebarPro.V3
     {
         private const double StirrupTagPaperGapMm = 15;
 
-        // Mặt cắt dọc: P/T chọn phía theo View.RightDirection; TOP/MID/BOT chọn cao độ.
-        // Mọi tag dùng Free End và được căn theo cùng biên cột trong hệ tọa độ của view.
+        // Mặt cắt dọc: P/T chọn phía, nhãn đứng không leader tại giữa vùng đai.
         private void TagStirrupByName(Document doc, V3SegmentWork work, ViewSection view, Rebar bar,
                                      FamilySymbol tagSymbol, HashSet<string> spans, List<XYZ> occupiedHeads)
         {
@@ -27,7 +26,7 @@ namespace ColumnRebarPro.V3
             if (first.Count == 0 || last.Count == 0) return;
 
             double z0 = first[0].GetEndPoint(0).Z, z1 = last[0].GetEndPoint(0).Z;
-            double midZ = KStruct.Core.RebarTagPlacement.SelectPosition(tagSymbol.FamilyName, tagSymbol.Name, z0, z1);
+            double midZ = (z0 + z1) / 2.0;
             // Các set đai cùng đoạn (ví dụ đai phụ trùng đoạn đai chính) chỉ tag một lần.
             string key = Math.Round(V3Units.Mm(Math.Min(z0, z1)) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "|" +
                          Math.Round(V3Units.Mm(Math.Max(z0, z1)) / 10).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -49,10 +48,15 @@ namespace ColumnRebarPro.V3
             XYZ head = KStruct.Core.RebarTagPlacement.AlignedHead(view, anchor,
                 centerU - g.Width / 2, centerU + g.Width / 2,
                 StirrupTagPaperGapMm, (int)side);
-            head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(view, head, occupiedHeads, 5);
-            var tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, reference, true,
-                TagOrientation.Horizontal, anchor);
-            KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
+            var tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, reference, false,
+                TagOrientation.Vertical, head);
+            if (tag == null) throw new InvalidOperationException("Không tạo được Tag đai mặt cắt dọc.");
+            tag.HasLeader = false;
+            tag.TagOrientation = TagOrientation.Vertical;
+            tag.TagHeadPosition = head;
+            doc.Regenerate();
+            if (tag.HasLeader || tag.TagOrientation != TagOrientation.Vertical)
+                throw new InvalidOperationException("Tag đai mặt cắt dọc phải đứng và không có Leader.");
             occupiedHeads.Add(head);
         }
     }
