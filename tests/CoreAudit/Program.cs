@@ -139,4 +139,24 @@ Near(back[2],26.2,"Sloped roundtrip Z");
 Check(HostCoordinateFrame.TryInstance(origin,new HostVector3(0,1,0),
     new HostVector3(-1,0,0),new HostVector3(0,0,1),out var rotated),"Rotated column Family frame");
 
+var boxMin=new HostVector3(-200,-200,-500);
+var boxMax=new HostVector3(200,200,500);
+Check(StructuralJointCandidatePolicy.ValidBox(boxMin,boxMax),"Valid bounding box");
+Check(!StructuralJointCandidatePolicy.ValidBox(boxMax,boxMin),"Inverted box rejected");
+Check(StructuralJointCandidatePolicy.TrySegmentBox(new HostVector3(0,0,-800),new HostVector3(0,0,800),
+    boxMin,boxMax,0,out var tIn,out var tOut),"Segment penetrates box");
+Near(tIn,0.1875,"Entry parameter");
+Near(tOut,0.8125,"Exit parameter");
+Check(StructuralJointCandidatePolicy.TryColumnStackCandidate(
+    new HostVector3(-200,-200,0),new HostVector3(200,200,3000),
+    new HostVector3(-200,-200,3000),new HostVector3(200,200,6000),
+    10,10,out var overlapArea),"Column stack candidate");
+Near(overlapArea,160000,"Exact column section overlap area");
+Check(HostFaceCandidatePolicy.Orientation(horizontal,new HostVector3(1,0,0))=="+X-face-candidate","Face candidate +X");
+Check(HostFaceCandidatePolicy.Orientation(horizontal,new HostVector3(0,1,0))=="+Y-face-candidate","Face candidate +Y");
+Check(HostFaceCandidatePolicy.Orientation(horizontal,new HostVector3(0,0,1))=="+Z-face-candidate","Face candidate +Z");
+Check(HostFaceCandidatePolicy.Orientation(horizontal,new HostVector3(1,1,0))=="oblique-candidate","Oblique candidate");
+Check(HostFaceCandidatePolicy.ValidFaceArea(100),"Valid face area");
+Check(!HostFaceCandidatePolicy.ValidFaceArea(0),"Zero face area invalid");
+
 Console.WriteLine("PASS: "+checks+" KStruct Audit V2 policy, serialization, and publication checks.");

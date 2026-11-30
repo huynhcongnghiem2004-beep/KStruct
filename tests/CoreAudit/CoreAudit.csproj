@@ -11,5 +11,7 @@
     <Compile Include="../../Core/Audit/AuditPairPublisher.cs" Link="AuditPairPublisher.cs" />
     <Compile Include="../../Core/Audit/AuditRebarLayoutPolicy.cs" Link="AuditRebarLayoutPolicy.cs" />
     <Compile Include="../../Core/Audit/HostCoordinateFrame.cs" Link="HostCoordinateFrame.cs" />
+    <Compile Include="../../Core/Audit/StructuralJointCandidatePolicy.cs" Link="StructuralJointCandidatePolicy.cs" />
+    <Compile Include="../../Core/Audit/HostFaceCandidatePolicy.cs" Link="HostFaceCandidatePolicy.cs" />
   </ItemGroup>
 </Project>
