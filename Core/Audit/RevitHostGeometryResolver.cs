@@ -2,14 +2,14 @@ using System;
 using System.Collections.Generic;
 using Autodesk.Revit.DB;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Revit 2024 read-only adapter. This is diagnostic geometry, not Rebar placement permission.</summary>
     internal static class RevitHostGeometryResolver
     {
         internal static bool TryResolve(Element host,out HostCoordinateFrame frame,out string reason)
         {
-            frame=null;
+            frame=null!;
             reason="Host element unavailable.";
             if(!(host is FamilyInstance instance))
             {

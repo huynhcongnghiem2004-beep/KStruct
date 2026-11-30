@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Stages two report files and restores any previous versions on ordinary I/O failures.
     /// A power loss between copies cannot be atomic across two different file names.</summary>

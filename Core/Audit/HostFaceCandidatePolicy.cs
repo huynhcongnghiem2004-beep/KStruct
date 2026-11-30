@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-namespace SDK_HD.KStruct.Core.V5
+
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Labels orientations of planar surface candidates. Does not certify
     /// that any face belongs to concrete or may be used as a cover offset.</summary>

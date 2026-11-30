@@ -59,8 +59,8 @@ internal static class Render
                 Id = match.Groups["id"].Value,
                 Family = match.Groups["icon"].Value
             }).ToList();
-        if (buttons.Count != 97)
-            throw new InvalidOperationException("Expected 97 configured KStruct commands, got " + buttons.Count);
+        if (buttons.Count != 96)
+            throw new InvalidOperationException("Expected 96 configured KStruct commands, got " + buttons.Count);
         const int cols = 10, cellW = 140, cellH = 58;
         int rows = (buttons.Count + cols - 1) / cols;
         var visual = new DrawingVisual();

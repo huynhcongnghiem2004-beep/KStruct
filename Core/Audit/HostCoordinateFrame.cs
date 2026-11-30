@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Revit-independent 3D local coordinate frames for structural host diagnostics.
     /// Values are in millimeters; all directions are unit vectors.</summary>
@@ -50,7 +50,7 @@ namespace SDK_HD.KStruct.Core.V5
         /// Vertical columns use the reference world Y; their handedness remains right-handed.</summary>
         internal static bool TryLine(HostVector3 start,HostVector3 end,out HostCoordinateFrame frame)
         {
-            frame=null;
+            frame=null!;
             if(!start.IsFinite||!end.IsFinite)return false;
             HostVector3 tangent;
             if(!(end-start).TryUnit(out tangent))return false;
@@ -74,7 +74,7 @@ namespace SDK_HD.KStruct.Core.V5
         internal static bool TryLineWithReference(HostVector3 start,HostVector3 end,
             HostVector3 sectionAxis,string source,out HostCoordinateFrame frame)
         {
-            frame=null;
+            frame=null!;
             HostVector3 tangent, transverse, normal;
             if(!start.IsFinite||!end.IsFinite||!sectionAxis.IsFinite||
                !(end-start).TryUnit(out tangent))return false;
@@ -93,7 +93,7 @@ namespace SDK_HD.KStruct.Core.V5
             HostVector3 sectionAxis,out HostCoordinateFrame frame,out bool reversed)
         {
             reversed=false;
-            frame=null;
+            frame=null!;
             if(!start.IsFinite||!end.IsFinite)return false;
             var a=start;var b=end;
             if(a.X>b.X||(a.X==b.X&&a.Y>b.Y)||
@@ -107,7 +107,7 @@ namespace SDK_HD.KStruct.Core.V5
         internal static bool TryInstance(HostVector3 origin,HostVector3 bx,HostVector3 by,HostVector3 bz,
             out HostCoordinateFrame frame)
         {
-            frame=null;
+            frame=null!;
             if(!origin.IsFinite||!bx.IsFinite||!by.IsFinite||!bz.IsFinite)return false;
             HostVector3 x,y,z;
             if(!bx.TryUnit(out x)||!by.TryUnit(out y)||!bz.TryUnit(out z))return false;

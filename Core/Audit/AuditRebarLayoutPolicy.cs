@@ -1,5 +1,6 @@
 using System;
-namespace SDK_HD.KStruct.Core.V5
+
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Layout rule safeguards shared by read-only Audit V2 and its regression tests.</summary>
     internal static class AuditRebarLayoutPolicy

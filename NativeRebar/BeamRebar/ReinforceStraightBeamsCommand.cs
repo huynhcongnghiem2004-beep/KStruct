@@ -1107,7 +1107,7 @@ namespace SDK_HD.KStruct.NativeRebar
         {
             // Read the real Rebar Cover Type references from the selected Revit host.
             // A single uniform setting cannot safely be smaller than any assigned face cover.
-            var hostCover = SDK_HD.KStruct.Core.V5.V5HostCoverInspector.Inspect(beam);
+            var hostCover = SDK_HD.KStruct.Core.HostCoverInspector.Inspect(beam);
             if (hostCover.CoverByFaceMm.Count == 0 || hostCover.Warnings.Count > 0)
                 throw new InvalidOperationException("Không xác minh được Rebar Cover Type của dầm " +
                     beam.Id.Value + ": " + string.Join("; ", hostCover.Warnings) +

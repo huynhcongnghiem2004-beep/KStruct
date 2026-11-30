@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-namespace SDK_HD.KStruct.Core.V5
+
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Conservative broad-phase structural proximity checks; AABB overlap
     /// is never proof of physical intersection, support, cover, anchorage or ownership.</summary>

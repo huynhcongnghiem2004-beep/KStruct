@@ -3,14 +3,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using SDK_HD.KStruct.Core.Audit;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core
 {
     /// <summary>
     /// Reads Revit's explicit host cover TYPE parameters. These values are not
     /// proof that all visible faces are exposed or that Rebar meets real cover.
     /// </summary>
-    internal sealed class V5HostCoverSnapshot
+    internal sealed class HostCoverSnapshot
     {
         internal readonly Dictionary<string, double> CoverByFaceMm =
             new Dictionary<string,double>(StringComparer.Ordinal);
@@ -19,11 +20,11 @@ namespace SDK_HD.KStruct.Core.V5
         internal bool PlacementApproved => false;
     }
 
-    internal static class V5HostCoverInspector
+    internal static class HostCoverInspector
     {
-        internal static V5HostCoverSnapshot Inspect(Element host)
+        internal static HostCoverSnapshot Inspect(Element host)
         {
-            var result = new V5HostCoverSnapshot();
+            var result = new HostCoverSnapshot();
             if(host==null)
             {
                 result.Warnings.Add("Chưa chọn Host để đọc lớp bảo vệ.");
@@ -40,7 +41,7 @@ namespace SDK_HD.KStruct.Core.V5
         }
 
         private static void ReadCover(Element host,BuiltInParameter id,
-            string role,V5HostCoverSnapshot result)
+            string role,HostCoverSnapshot result)
         {
             try
             {

@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace SDK_HD.KStruct.Core.V5
+namespace SDK_HD.KStruct.Core.Audit
 {
     /// <summary>Read-only ownership inventory; does not claim objects without persisted metadata.</summary>
     internal static class AuditOwnershipPolicy
