@@ -2,6 +2,7 @@
 """Capture selected Rebar Tags without modifying the project."""
 import os
 import json
+import traceback
 from datetime import datetime
 from pyrevit import revit, DB, forms
 
@@ -18,7 +19,7 @@ def capture(doc, tag):
     symbol = doc.GetElement(tag.GetTypeId())
     h = tag.TagHeadPosition
     item = {"tag_id": str(tag.Id.Value), "family": symbol.FamilyName,
-            "type": symbol.Name, "type_id": str(symbol.Id.Value),
+            "type": type_name(symbol), "type_id": str(symbol.Id.Value),
             "orientation": str(tag.TagOrientation), "has_leader": bool(tag.HasLeader),
             "end_condition": str(tag.LeaderEndCondition) if tag.HasLeader else None,
             "view": {"id": str(view.Id.Value), "type": str(view.ViewType),
@@ -35,7 +36,10 @@ def capture(doc, tag):
             row["reference_error"] = str(ex)
         if tag.HasLeader:
             try:
-                row["leader_visible"] = bool(tag.IsLeaderVisible(ref))
+                try:
+                    row["leader_visible"] = bool(tag.IsLeaderVisible(ref))
+                except Exception as ex:
+                    row["visibility_error"] = str(ex)
                 row["has_elbow"] = bool(tag.HasLeaderElbow(ref))
                 if row["has_elbow"]:
                     b = tag.GetLeaderElbow(ref)
@@ -50,6 +54,16 @@ def capture(doc, tag):
                 row["geometry_error"] = str(ex)
         item["references"].append(row)
     return item
+
+def type_name(symbol):
+    # IronPython may not expose the inherited Element.Name getter on ElementType.
+    p = symbol.get_Parameter(DB.BuiltInParameter.SYMBOL_NAME_PARAM)
+    if p is not None:
+        value = p.AsString()
+        if value:
+            return value
+    return DB.Element.Name.GetValue(symbol)
+
 
 def main():
     doc = revit.doc
@@ -69,7 +83,7 @@ def main():
         try:
             report["tags"].append(capture(doc,t))
         except Exception as ex:
-            report["errors"].append({"tag_id": str(t.Id.Value), "error": str(ex)})
+            report["errors"].append({"tag_id": str(t.Id.Value), "error": str(ex), "traceback": traceback.format_exc()})
     root = r"C:\KStructAgent\TestResults"
     if not os.path.isdir(root):
         os.makedirs(root)
