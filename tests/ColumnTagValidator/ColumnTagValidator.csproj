@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Include="../../ColumnRebarPro/V3/V3TagValidationPolicy.cs" Link="V3TagValidationPolicy.cs" />
     <Compile Include="../../ColumnRebarPro/V3/V3TagBox.cs" Link="V3TagBox.cs" />
+    <Compile Include="../../ColumnRebarPro/V3/V3CompactTagPolicy.cs" Link="V3CompactTagPolicy.cs" />
     <Compile Include="Program.cs.txt" />
   </ItemGroup>
 </Project>
