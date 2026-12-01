@@ -192,6 +192,7 @@ namespace ColumnRebarPro.V3
                     var tag = IndependentTag.Create(doc, tagType, view.Id, reference, true,
                         TagOrientation.Horizontal, anchor);
                     KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
+                    V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, false);
                     occupiedTagHeads.Add(head);
                     touched.Add(head); touched.Add(head + right *
                         (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s)));

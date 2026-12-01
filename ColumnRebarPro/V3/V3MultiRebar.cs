@@ -168,6 +168,7 @@ namespace ColumnRebarPro.V3
                 view, head, occupiedHeads, 5);
             KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(
                 doc, view, tag, reference, anchor, head);
+            V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
             occupiedHeads.Add(head);
         }
 

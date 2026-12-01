@@ -549,6 +549,7 @@ namespace ColumnRebarPro.V3
                             TagOrientation.Horizontal, anchor);
                         KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(
                             doc, view, tag, references[i], anchor, head);
+                        V3TagValidator.FreeEnd(doc, view, tag, references[i], anchor, head, false);
                         var status = attempt.Commit();
                         if (status == TransactionStatus.Committed)
                         {
