@@ -67,7 +67,7 @@ namespace ColumnRebarPro.V3
         }
 
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
@@ -76,12 +76,20 @@ namespace ColumnRebarPro.V3
             double gap = RebarTagPlacement.PaperMillimetres(view, 1);
             double step = RebarTagPlacement.PaperMillimetres(view, 0.5);
             double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
-            double lift = RebarTagPlacement.PaperMillimetres(view, 2);
+            double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm);
             double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
             double u = center.DotProduct(right) + side * (halfWidth + horizontal);
-            double startV = center.DotProduct(up) + vertical * (halfDepth + lift);
+            double centerV = center.DotProduct(up);
+            double startV = V3CompactTagPolicy.FirstRow(centerV, halfDepth, lift, vertical);
+            double rowTolerance = RebarTagPlacement.PaperMillimetres(view, 0.1);
+            bool firstRow = !placedRows.Any(v => V3CompactTagPolicy.VerticalDirection(v - centerV) == vertical);
+            // Reserve the first row exactly at 6 mm. For later tags start just
+            // outside the previous outermost row, then resolve label collisions.
+            double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
+                startV, centerV, vertical, placedRows, step);
+
             XYZ head = anchor + right * (u - anchor.DotProduct(right)) +
-                up * (startV - anchor.DotProduct(up));
+                up * (candidateV - anchor.DotProduct(up));
 
             // Measure label geometry without leader, to avoid treating the leader
             // itself as text. Re-enable and validate the requested Free End afterwards.
@@ -94,14 +102,22 @@ namespace ColumnRebarPro.V3
                 doc.Regenerate();
                 V3TagBox label = Box(view, tag);
                 var collisions = occupied.Where(b => label.Conflicts(b, gap)).ToList();
-                if (collisions.Count == 0)
+                if (firstRow || collisions.Count == 0)
                 {
+                    // A locked first row must not silently move. Reject an actual
+                    // collision rather than breaking the requested edge distance.
+                    if (firstRow && collisions.Count != 0)
+                        throw new InvalidOperationException("Tag Engine V1.3: hàng Tag khóa 6 mm bị va chạm tại " + view.Name);
                     RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
                     V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
                     if (!V3CompactTagPolicy.IsOutward(anchorV,
                         (tag.TagHeadPosition - center).DotProduct(up), vertical))
                         throw new InvalidOperationException("Tag must remain on its own upper/lower side.");
+                    double actualV = tag.GetLeaderElbow(reference).DotProduct(up);
+                    if (firstRow && !V3CompactTagPolicy.IsLockedRow(actualV, startV, rowTolerance))
+                        throw new InvalidOperationException("Tag Engine V1.3: Leader không nằm đúng hàng 6 mm tại " + view.Name);
                     occupied.Add(label);
+                    placedRows.Add(actualV);
                     return;
                 }
                 double shift = vertical > 0
@@ -109,7 +125,7 @@ namespace ColumnRebarPro.V3
                     : label.MaxV - collisions.Min(b => b.MinV) + gap;
                 head += up * (vertical * Math.Max(step, shift + gap * 0.01));
             }
-            throw new InvalidOperationException("KStruct Tag Engine V1.2: không đủ chỗ bố trí Tag gọn trong giới hạn 30 mm trên giấy tại " + view.Name);
+            throw new InvalidOperationException("KStruct Tag Engine V1.3: không đủ chỗ bố trí Tag gọn trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
     }
 }

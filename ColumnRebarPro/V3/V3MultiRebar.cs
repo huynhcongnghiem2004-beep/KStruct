@@ -53,6 +53,7 @@ namespace ColumnRebarPro.V3
             XYZ columnCenter = Project(view, geometry.At(0, 0, 0));
             XYZ right = view.RightDirection, up = view.UpDirection;
             var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
+            var placedRows = new List<double>();
 
             foreach (var bar in bars.OrderBy(item => item.Id.Value))
             {
@@ -68,7 +69,7 @@ namespace ColumnRebarPro.V3
                     var tag = configuredMainTag ?? ActiveTagSymbol(doc, tagId);
                     string error = "Chưa chọn Tag thép dọc cho mặt cắt ngang.";
                     if (tag == null || !TryCrossMainTag(doc, view, tag, bar, a, columnCenter,
-                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, out error))
+                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, out error))
                         throw new InvalidOperationException("Không gắn được tag cho Rebar " + bar.Id.Value + ": " + error);
                     covered.Add(bar.Id);
                     continue;
@@ -116,7 +117,7 @@ namespace ColumnRebarPro.V3
                     if (refs.Count != 1)
                         throw new InvalidOperationException("Khong xac dinh duoc tham chieu leader cua Multi-Rebar Annotation.");
                     ApplyCrossMainLeader(doc, view, child, refs[0], multiTag, cutPoints.OrderBy(p => p.DistanceTo(midpoint)).First(),
-                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads);
+                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows);
                     covered.Add(bar.Id);
                 }
                 catch (Exception ex)
@@ -129,13 +130,13 @@ namespace ColumnRebarPro.V3
         }
 
         private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
-            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads)
+            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows);
         }
 
         private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
-            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, out string error)
+            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, out string error)
         {
             var references = new List<Reference> { new Reference(bar) };
             try { var sub = bar.GetSubelements().FirstOrDefault(); if (sub != null) references.Add(sub.GetReference()); }
@@ -147,14 +148,17 @@ namespace ColumnRebarPro.V3
                 {
                     attempt.Start();
                     int occupiedCount = occupiedHeads.Count;
+                    int rowCount = placedRows.Count;
                     try
                     {
                         var tag = IndependentTag.Create(doc, symbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
                         ApplyCrossMainLeader(doc, view, tag, reference, symbol, anchor,
-                            center, halfWidth, halfDepth, occupiedHeads);
+                            center, halfWidth, halfDepth, occupiedHeads, placedRows);
                         if (attempt.Commit() == TransactionStatus.Committed) { error = null; return true; }
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
+                        if (placedRows.Count > rowCount)
+                            placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
                         failures.Add("Khong the commit tag.");
                     }
                     catch (Exception ex)
@@ -162,6 +166,8 @@ namespace ColumnRebarPro.V3
                         attempt.RollBack();
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
+                        if (placedRows.Count > rowCount)
+                            placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
                         failures.Add(ex.Message);
                     }
                 }
