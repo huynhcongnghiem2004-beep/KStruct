@@ -118,7 +118,7 @@ namespace ColumnRebarPro.V3
 
                 string report = "Đã cập nhật " + updated + "/" + jobs.Count + " tuyến cột từ Rebar V3 hiện có.";
                 if (failures.Count > 0) report += "\nBỏ qua:\n" + string.Join("\n", failures.Take(10));
-                if (tagWarnings.Count > 0) report += "\nDRAFT - THIẾU TAG THÉP CHỦ (" + tagWarnings.Count + "):\n" + string.Join("\n", tagWarnings.Take(10)) + "\nKiểm tra và bổ sung trước khi phát hành.";
+                if (tagWarnings.Count > 0) report += "\nDRAFT - KIỂM TRA TAG THÉP CHỦ (" + tagWarnings.Count + "):\n" + string.Join("\n", tagWarnings.Take(10)) + "\nKiểm tra và bổ sung trước khi phát hành.";
                 TaskDialog.Show("KStruct V3 - Cập nhật bản vẽ", report);
                 return updated > 0 ? Result.Succeeded : Result.Cancelled;
             }

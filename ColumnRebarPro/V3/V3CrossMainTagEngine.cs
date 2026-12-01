@@ -78,6 +78,7 @@ namespace ColumnRebarPro.V3
                         doc.Regenerate();
                         label = Box(view, tag);
                     }
+                    catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                     catch (Autodesk.Revit.Exceptions.ApplicationException)
                     {
                         label = null;
@@ -90,51 +91,114 @@ namespace ColumnRebarPro.V3
             return boxes;
         }
 
+        // Native tag graphics are not always exposed by Revit. A signed Number
+        // type parameter in paper mm allows explicit family-specific calibration.
+        internal static bool TryBubbleU(View view, IndependentTag tag, FamilySymbol symbol, out double u)
+        {
+            XYZ right = view.RightDirection.Normalize();
+            u = tag.TagHeadPosition.DotProduct(right);
+            var offset = symbol.LookupParameter("KStruct_BubbleOffsetMm");
+            if (offset != null && offset.StorageType == StorageType.Double &&
+                offset.Definition.GetDataType() == SpecTypeId.Number && offset.HasValue)
+            {
+                double mm = offset.AsDouble();
+                if (!double.IsNaN(mm) && !double.IsInfinity(mm) && Math.Abs(mm) <= 100)
+                {
+                    u += mm * RebarTagPlacement.PaperMillimetres(view, 1);
+                    return true;
+                }
+            }
+            try
+            {
+                var centers = new List<XYZ>();
+                FindBubbleCenters(tag.get_Geometry(new Options { View = view }), view, tag.TagHeadPosition, centers);
+                if (centers.Count > 0 && centers.All(p => p.DistanceTo(centers[0]) <=
+                    RebarTagPlacement.PaperMillimetres(view, 0.1)))
+                {
+                    u = centers[0].DotProduct(right);
+                    return true;
+                }
+            }
+            catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            catch (System.InvalidOperationException) { }
+            return false;
+        }
+
+        private static void FindBubbleCenters(GeometryElement geometry, View view, XYZ head, List<XYZ> centers)
+        {
+            if (geometry == null) return;
+            double paper = RebarTagPlacement.PaperMillimetres(view, 1);
+            foreach (GeometryObject obj in geometry)
+            {
+                if (obj is GeometryInstance instance)
+                    FindBubbleCenters(instance.GetInstanceGeometry(), view, head, centers);
+                else if (obj is Arc arc &&
+                    (!arc.IsBound || Math.Abs(arc.Length - 2 * Math.PI * arc.Radius) <= paper * 0.1) &&
+                    arc.Radius >= paper * 0.5 && arc.Radius <= paper * 5 &&
+                    Math.Abs(arc.Normal.Normalize().DotProduct(view.ViewDirection.Normalize())) > 0.99 &&
+                    arc.Center.DistanceTo(head) <= paper * 20)
+                    centers.Add(arc.Center);
+            }
+        }
+
+        internal sealed class BubbleAlignment
+        {
+            internal double? AxisU;
+            internal bool StirrupPresent;
+            internal bool StirrupMeasured;
+            internal readonly List<string> Unverified = new List<string>();
+        }
+
+        internal static BubbleAlignment Alignment(Document doc, View view, IndependentTag stirrup)
+        {
+            var result = new BubbleAlignment { StirrupPresent = stirrup != null };
+            if (stirrup == null) return result;
+            var symbol = doc.GetElement(stirrup.GetTypeId()) as FamilySymbol;
+            double axis = stirrup.TagHeadPosition.DotProduct(view.RightDirection.Normalize());
+            result.StirrupMeasured = symbol != null && TryBubbleU(view, stirrup, symbol, out axis);
+            result.AxisU = axis;
+            if (!result.StirrupMeasured)
+                result.Unverified.Add(view.Name + ": chưa xác minh tâm Bubble đai; dùng trục Head tạm. Cần hiệu chuẩn KStruct_BubbleOffsetMm.");
+            return result;
+        }
+
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth,
+            List<V3TagBox> occupied, List<double> placedRows, BubbleAlignment alignment)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
             double anchorV = (anchor - center).DotProduct(up);
             int vertical = V3CompactTagPolicy.VerticalDirection(anchorV);
             double gap = RebarTagPlacement.PaperMillimetres(view, 1);
-            double step = RebarTagPlacement.PaperMillimetres(view, 0.5);
+            double step = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.SpacingIncrementPaperMm);
+            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm);
             double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
             double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm);
-            double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
-            double u = center.DotProduct(right) + side * (halfWidth + horizontal);
+            double axis = alignment.AxisU ?? (center.DotProduct(right) + side * (halfWidth + horizontal));
             double centerV = center.DotProduct(up);
             double startV = V3CompactTagPolicy.FirstRow(centerV, halfDepth, lift, vertical);
             double rowTolerance = RebarTagPlacement.PaperMillimetres(view, 0.1);
             bool firstRow = !placedRows.Any(v => V3CompactTagPolicy.VerticalDirection(v - centerV) == vertical);
-            // Reserve the first row exactly at 6 mm. For later tags start just
-            // outside the previous outermost row, then resolve label collisions.
             double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
-                startV, centerV, vertical, placedRows, step);
+                startV, centerV, vertical, placedRows, spacing);
 
-            // Reuse the first row's horizontal axis for subsequent rows in that half.
-            if (!firstRow)
-            {
-                var previous = placedHeads.First(p => V3CompactTagPolicy.VerticalDirection(p.DotProduct(up) - centerV) == vertical);
-                u = previous.DotProduct(right);
-            }
-            XYZ head = anchor + right * (u - anchor.DotProduct(right)) +
-                up * (candidateV - anchor.DotProduct(up));
-
-            // Measure label geometry without leader, to avoid treating the leader
-            // itself as text. Re-enable and validate the requested Free End afterwards.
             tag.HasLeader = false;
             tag.TagOrientation = TagOrientation.Horizontal;
-            double maxHorizontal = RebarTagPlacement.PaperMillimetres(view, 30);
-            double horizontalShift = 0;
-            for (int attempt = 0; attempt < 128; attempt++)
+            XYZ head = anchor + right * (axis - anchor.DotProduct(right)) +
+                up * (candidateV - anchor.DotProduct(up));
+            tag.TagHeadPosition = head;
+            doc.Regenerate();
+            bool measured = TryBubbleU(view, tag, symbol, out double measuredU);
+            double offsetU = measuredU - head.DotProduct(right);
+            head += right * (V3CompactTagPolicy.AlignedHeadU(axis, offsetU) - head.DotProduct(right));
+            for (int attempt = 0; attempt <= V3CompactTagPolicy.MaxAdaptiveAttempts; attempt++)
             {
-                if (Math.Abs(head.DotProduct(up) - startV) > maxExtra) break;
                 tag.TagHeadPosition = head;
                 doc.Regenerate();
                 V3TagBox label = Box(view, tag);
-                var collisions = occupied.Where(b => label.Conflicts(b, gap)).ToList();
-                if (collisions.Count == 0)
+                if (!occupied.Any(b => label.Conflicts(b, gap)))
                 {
                     RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
                     V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
@@ -142,31 +206,22 @@ namespace ColumnRebarPro.V3
                         (tag.TagHeadPosition - center).DotProduct(up), vertical))
                         throw new InvalidOperationException("Tag must remain on its own upper/lower side.");
                     double actualV = tag.GetLeaderElbow(reference).DotProduct(up);
-                    if (firstRow && !V3CompactTagPolicy.IsLockedRow(actualV, startV, rowTolerance))
-                        throw new InvalidOperationException("Tag Engine V1.3: Leader không nằm đúng hàng 6 mm tại " + view.Name);
+                    if (!V3CompactTagPolicy.IsLockedRow(actualV, head.DotProduct(up), rowTolerance))
+                        throw new InvalidOperationException("Tag Engine V1.4: Leader không đúng hàng yêu cầu.");
+                    bool finalMeasured = TryBubbleU(view, tag, symbol, out double actualU);
+                    if (finalMeasured && !V3CompactTagPolicy.IsLockedRow(actualU, axis, rowTolerance))
+                        throw new InvalidOperationException("Tag Engine V1.4: tâm Bubble lệch trục chuẩn.");
                     occupied.Add(label);
                     placedRows.Add(actualV);
-                    placedHeads.Add(tag.TagHeadPosition);
+                    if (alignment.StirrupPresent && !(measured && finalMeasured))
+                        alignment.Unverified.Add(view.Name + " / Tag " + tag.Id.Value + ": chưa xác minh tâm Bubble thép chủ; cần hiệu chuẩn.");
                     return;
                 }
-                // Keep the first row's V fixed; search outward in U instead.
-                if (firstRow)
-                {
-                    double move = side > 0
-                        ? collisions.Max(b => b.MaxU) + gap - label.MinU
-                        : label.MaxU - collisions.Min(b => b.MinU) + gap;
-                    move = Math.Max(step, move + gap * 0.01);
-                    horizontalShift += move;
-                    if (horizontalShift > maxHorizontal) break;
-                    head += right * (side * move);
-                    continue;
-                }
-                double shift = vertical > 0
-                    ? collisions.Max(b => b.MaxV) + gap - label.MinV
-                    : label.MaxV - collisions.Min(b => b.MinV) + gap;
-                head += up * (vertical * Math.Max(step, shift + gap * 0.01));
+                // First row remains locked at 6 mm; do not move the bubble axis.
+                if (firstRow) break;
+                head += up * (vertical * step);
             }
-            throw new InvalidOperationException("KStruct Tag Engine V1.3.1: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
+            throw new InvalidOperationException("Tag Engine V1.4: không đủ chỗ trên trục Bubble; giữ hàng đầu 6 mm, giới hạn tăng 30 mm.");
         }
     }
 }
