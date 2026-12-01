@@ -45,6 +45,9 @@ static class Program
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0 }, 0.5) == 16, "opposite row ignored");
         Require(V3CompactTagPolicy.RowSpacingPaperMm == 4, "initial row spacing");
         Require(V3CompactTagPolicy.SpacingIncrementPaperMm == 1, "adaptive step");
+        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(0) == 6, "first leader 6mm");
+        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(1) == 4, "second leader 4mm");
+        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(2) == 4, "third leader 4mm");
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { 16.0 }, 4) == 20, "upper 4mm");
         Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0 }, 4) == -20, "lower 4mm");
         V3TagBox recovered;

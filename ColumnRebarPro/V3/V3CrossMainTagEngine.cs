@@ -184,7 +184,7 @@ namespace ColumnRebarPro.V3
                     head += right * (side * move);
                     continue;
                 }
-                head += up * (vertical * step);
+                head += up * (vertical * spacing);
             }
             throw new InvalidOperationException("KStruct Tag Engine V1.3.2: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
