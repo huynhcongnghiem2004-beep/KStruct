@@ -370,7 +370,6 @@ namespace ColumnRebarPro.V3
             double s = view.Scale;
             XYZ right = view.RightDirection, up = view.UpDirection;
             XYZ center = Project(view, g.At(0, 0, 0));
-            IndependentTag crossStirrupTag = null;
             if (stirrupTag != null && stirrups.Count > 0)
             {
                 double tol = doc.Application.ShortCurveTolerance;
@@ -389,7 +388,7 @@ namespace ColumnRebarPro.V3
                 XYZ head = KStruct.Core.RebarTagPlacement.AlignedHead(view, anchor,
                     centerU - g.Width / 2, centerU + g.Width / 2, 15, (int)side);
                 string tagError;
-                if (!TryTag(doc, view, stirrupTag, chosen, anchor, head, out tagError, out crossStirrupTag))
+                if (!TryTag(doc, view, stirrupTag, chosen, anchor, head, out tagError))
                     throw new InvalidOperationException("Không thể gắn Tag đai tại " + view.Name + ": " + tagError);
             }
 
@@ -397,14 +396,14 @@ namespace ColumnRebarPro.V3
             if (mains.Count > 0 && AnnotationEnabled("CrossMainTagEnabled", "CrossShowTag"))
             {
                 int warningStart = MainTagWarnings.Count;
-                AnnotateMultiRebar(doc, work, view, mains, crossStirrupTag);
+                AnnotateMultiRebar(doc, work, view, mains);
                 if (MainTagWarnings.Count > warningStart)
                 {
                     // Persistent warning in the view title on the sheet, not just the dialog.
                     var description = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION);
                     if (description != null && !description.IsReadOnly)
-                        description.Set((description.AsString() ?? view.Name) + " - DRAFT: KIỂM TRA TAG THÉP CHỦ");
-                    view.Name = UniqueViewName(doc, view.Name + " - DRAFT KIEM TRA TAG");
+                        description.Set((description.AsString() ?? view.Name) + " - DRAFT: THIẾU TAG THÉP CHỦ");
+                    view.Name = UniqueViewName(doc, view.Name + " - DRAFT THIEU TAG");
                 }
             }
         }
@@ -513,13 +512,6 @@ namespace ColumnRebarPro.V3
         private static bool TryTag(Document doc, View view, FamilySymbol symbol, Rebar bar,
             XYZ anchor, XYZ head, out string error)
         {
-            return TryTag(doc, view, symbol, bar, anchor, head, out error, out _);
-        }
-
-        private static bool TryTag(Document doc, View view, FamilySymbol symbol, Rebar bar,
-            XYZ anchor, XYZ head, out string error, out IndependentTag created)
-        {
-            created = null;
             var failures = new List<string>();
             var references = new List<Reference>();
             // Rebar sets may expose individually taggable subelements. Try the
@@ -552,7 +544,6 @@ namespace ColumnRebarPro.V3
                         if (status == TransactionStatus.Committed)
                         {
                             error = null;
-                            created = tag;
                             return true;
                         }
                         failures.Add((i == 0 ? "Reference set: " : "Reference thanh con: ") +

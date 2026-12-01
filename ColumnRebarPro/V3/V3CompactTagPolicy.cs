@@ -6,11 +6,6 @@ namespace ColumnRebarPro.V3
     internal static class V3CompactTagPolicy
     {
         internal const double EdgeOffsetPaperMm = 6.0;
-        internal const double RowSpacingPaperMm = 4.0;
-        internal const double SpacingIncrementPaperMm = 1.0;
-        internal const int MaxAdaptiveAttempts = 30;
-
-        internal static double AlignedHeadU(double bubbleAxisU, double offsetU) => bubbleAxisU - offsetU;
 
         internal static double FirstRow(double centerV, double halfDepth, double offset, int direction)
             => centerV + direction * (halfDepth + offset);
