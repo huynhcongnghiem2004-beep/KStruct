@@ -1,0 +1,23 @@
+using System;
+using ColumnRebarPro.V3;
+static class Program
+{
+    static void Require(bool pass, string name)
+    {
+        if (!pass) throw new Exception("FAIL: " + name);
+    }
+    static void Main()
+    {
+        const double t = 0.1;
+        Require(V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 10, 8, t), "right/up");
+        Require(V3TagValidationPolicy.RightAngle(0, 0, 0, -8, -10, -8, t), "left/down");
+        Require(V3TagValidationPolicy.RightAngle(10, 20, 10.05, 28, 0, 28.05, t), "within tolerance");
+        Require(!V3TagValidationPolicy.RightAngle(0, 0, 1, 8, 10, 8, t), "diagonal first leg");
+        Require(!V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 10, 9, t), "diagonal second leg");
+        Require(!V3TagValidationPolicy.RightAngle(0, 0, 0, 0, 10, 0, t), "missing vertical leg");
+        Require(!V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 0, 8, t), "missing horizontal leg");
+        Require(!V3TagValidationPolicy.Near(double.NaN, 0, t), "nonfinite");
+        Require(!V3TagValidationPolicy.Near(1, 1.2, t), "coordinate drift");
+        Console.WriteLine("PASS: column tag geometry validation policy");
+    }
+}
