@@ -31,6 +31,18 @@ static class Program
         Require(V3CompactTagPolicy.IsOutward(-5, -9, -1), "lower outward");
         Require(!V3CompactTagPolicy.IsOutward(5, -9, 1), "reject crossed upper");
         Require(!V3CompactTagPolicy.IsOutward(-5, 9, -1), "reject crossed lower");
+        Require(V3CompactTagPolicy.EdgeOffsetPaperMm == 6, "locked paper offset");
+        foreach (int scale in new[] { 10, 20, 25, 50, 100 })
+        {
+            double offset = V3CompactTagPolicy.EdgeOffsetPaperMm * scale;
+            Require(V3CompactTagPolicy.FirstRow(1000, 100, offset, 1) == 1100 + offset, "upper edge 6mm");
+            Require(V3CompactTagPolicy.FirstRow(1000, 100, offset, -1) == 900 - offset, "lower edge 6mm");
+        }
+        Require(V3CompactTagPolicy.IsLockedRow(16, 16, 0.1), "locked exact");
+        Require(!V3CompactTagPolicy.IsLockedRow(16.2, 16, 0.1), "reject displaced first row");
+        Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0, 16.0, 19.0 }, 0.5) == 19.5, "upper rows outward");
+        Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0, -19.0, 25.0 }, 0.5) == -19.5, "lower rows outward");
+        Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0 }, 0.5) == 16, "opposite row ignored");
         Console.WriteLine("PASS: column tag geometry validation policy");
     }
 }
