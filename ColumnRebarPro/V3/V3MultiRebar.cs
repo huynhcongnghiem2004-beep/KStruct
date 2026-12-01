@@ -52,44 +52,16 @@ namespace ColumnRebarPro.V3
             double tolerance = doc.Application.ShortCurveTolerance;
             XYZ columnCenter = Project(view, geometry.At(0, 0, 0));
             XYZ right = view.RightDirection, up = view.UpDirection;
-            var occupiedHeads = new List<XYZ>();
+            var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
 
             foreach (var bar in bars.OrderBy(item => item.Id.Value))
             {
-                IList<Curve> first, last;
-                var positions = Enumerable.Range(0, bar.NumberOfBarPositions)
-                    .Where(bar.DoesBarExistAtPosition).ToList();
-                if (positions.Count == 0)
-                    throw new InvalidOperationException("Rebar " + bar.Id.Value + " không có vị trí thanh hiện hữu.");
-                int firstIndex = positions.First(), lastIndex = positions.Last();
-                try
-                {
-                    first = bar.GetCenterlineCurves(false, true, true,
-                        MultiplanarOption.IncludeOnlyPlanarCurves, firstIndex);
-                    last = bar.GetCenterlineCurves(false, true, true,
-                        MultiplanarOption.IncludeOnlyPlanarCurves, lastIndex);
-                }
-                catch (Exception ex)
-                {
-                    throw new InvalidOperationException(
-                        "Không đọc được đường tâm Rebar " + bar.Id.Value + " để tạo MultiTag.", ex);
-                }
-                if (first.Count == 0 || last.Count == 0)
-                    throw new InvalidOperationException("Rebar " + bar.Id.Value + " không có đường tâm để tạo MultiTag.");
-
-                XYZ firstPoint = first[0].GetEndPoint(0), lastPoint = last[0].GetEndPoint(0);
-                if (bar.IsRebarShapeDriven())
-                {
-                    using (var accessor = bar.GetShapeDrivenAccessor())
-                    {
-                        firstPoint = accessor.GetBarPositionTransform(firstIndex).OfPoint(firstPoint);
-                        lastPoint = accessor.GetBarPositionTransform(lastIndex).OfPoint(lastPoint);
-                    }
-                }
-                XYZ a = Project(view, firstPoint);
-                XYZ b = Project(view, lastPoint);
+                var cutPoints = V3CrossMainTagEngine.CutPoints(bar, view);
+                if (cutPoints.Count == 0)
+                    throw new InvalidOperationException("Rebar " + bar.Id.Value + " không giao mặt phẳng cắt " + view.Name + ".");
+                XYZ a = cutPoints.First(), b = cutPoints.Last();
                 XYZ direction = b - a;
-                if (positions.Count == 1 || direction.GetLength() < tolerance || type == null)
+                if (cutPoints.Count == 1 || direction.GetLength() < tolerance || type == null)
                 {
                     ElementId tagId = Id("CrossMainTag");
                     if (tagId == ElementId.InvalidElementId && type != null) tagId = type.TagTypeId;
@@ -143,7 +115,7 @@ namespace ColumnRebarPro.V3
                     var refs = child.GetTaggedReferences();
                     if (refs.Count != 1)
                         throw new InvalidOperationException("Khong xac dinh duoc tham chieu leader cua Multi-Rebar Annotation.");
-                    ApplyCrossMainLeader(doc, view, child, refs[0], multiTag, origin,
+                    ApplyCrossMainLeader(doc, view, child, refs[0], multiTag, cutPoints.OrderBy(p => p.DistanceTo(midpoint)).First(),
                         columnCenter, occupiedHeads);
                     covered.Add(bar.Id);
                 }
@@ -157,23 +129,13 @@ namespace ColumnRebarPro.V3
         }
 
         private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
-            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, List<XYZ> occupiedHeads)
+            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, List<V3TagBox> occupiedHeads)
         {
-            int vertical = V3TagPlacement.ResolveVerticalPosition(symbol.FamilyName, symbol.Name);
-            if (vertical == 0) vertical = (anchor - center).DotProduct(view.UpDirection) < 0 ? -1 : 1;
-            int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
-            XYZ head = anchor + view.UpDirection.Normalize() * (vertical * V3Units.Ft(8 * view.Scale)) +
-                view.RightDirection.Normalize() * (side * V3Units.Ft(10 * view.Scale));
-            head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
-                view, head, occupiedHeads, 5);
-            KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(
-                doc, view, tag, reference, anchor, head);
-            V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
-            occupiedHeads.Add(head);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, occupiedHeads);
         }
 
         private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
-            Rebar bar, XYZ anchor, XYZ center, List<XYZ> occupiedHeads, out string error)
+            Rebar bar, XYZ anchor, XYZ center, List<V3TagBox> occupiedHeads, out string error)
         {
             var references = new List<Reference> { new Reference(bar) };
             try { var sub = bar.GetSubelements().FirstOrDefault(); if (sub != null) references.Add(sub.GetReference()); }

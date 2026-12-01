@@ -18,6 +18,11 @@ static class Program
         Require(!V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 0, 8, t), "missing horizontal leg");
         Require(!V3TagValidationPolicy.Near(double.NaN, 0, t), "nonfinite");
         Require(!V3TagValidationPolicy.Near(1, 1.2, t), "coordinate drift");
+        var box = new V3TagBox(0, 0, 10, 5);
+        Require(box.Conflicts(new V3TagBox(9, 4, 15, 7), 1), "overlapping labels");
+        Require(box.Conflicts(new V3TagBox(10.5, 0, 15, 5), 1), "insufficient gap");
+        Require(!box.Conflicts(new V3TagBox(11, 0, 15, 5), 1), "exact horizontal gap");
+        Require(!box.Conflicts(new V3TagBox(0, 6, 10, 9), 1), "exact vertical gap");
         Console.WriteLine("PASS: column tag geometry validation policy");
     }
 }

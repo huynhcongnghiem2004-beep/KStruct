@@ -368,33 +368,6 @@ namespace ColumnRebarPro.V3
             double s = view.Scale;
             XYZ right = view.RightDirection, up = view.UpDirection;
             XYZ center = Project(view, g.At(0, 0, 0));
-            // Main bars in a cross-section are intentionally not individually
-            // tagged. They must be covered by Multi-Rebar Annotation.
-            FamilySymbol mainTag = null;
-
-            HashSet<ElementId> covered = mains.Count > 0 && AnnotationEnabled("CrossMainTagEnabled", "CrossShowTag")
-                ? AnnotateMultiRebar(doc, work, view, mains)
-                : new HashSet<ElementId>();
-
-            if (mainTag != null)
-            {
-                foreach (Rebar bar in mains.OrderBy(b => b.Id.Value))
-                {
-                    if (covered.Contains(bar.Id)) continue;
-                    XYZ at;
-                    if (!BarPoint(bar, out at)) continue;
-                    XYZ onView = Project(view, at);
-                    XYZ outward = onView - center;
-                    outward = new XYZ(outward.DotProduct(right), outward.DotProduct(up), 0);
-                    outward = outward.GetLength() < 1e-6 ? XYZ.BasisX : outward.Normalize();
-                    XYZ direction = right * outward.X + up * outward.Y;
-                    string tagError;
-                    XYZ head = onView + direction * V3Units.Ft(10 * s);
-                    if (!TryTag(doc, view, mainTag, bar, onView, head, out tagError))
-                        throw new InvalidOperationException("Không thể gắn Tag thép chủ " + bar.Id.Value + " tại " + view.Name + ": " + tagError);
-                }
-            }
-
             if (stirrupTag != null && stirrups.Count > 0)
             {
                 double tol = doc.Application.ShortCurveTolerance;
@@ -416,6 +389,10 @@ namespace ColumnRebarPro.V3
                 if (!TryTag(doc, view, stirrupTag, chosen, anchor, head, out tagError))
                     throw new InvalidOperationException("Không thể gắn Tag đai tại " + view.Name + ": " + tagError);
             }
+
+            // Keep stirrup placement unchanged; main tags avoid the existing stirrup label.
+            if (mains.Count > 0 && AnnotationEnabled("CrossMainTagEnabled", "CrossShowTag"))
+                AnnotateMultiRebar(doc, work, view, mains);
         }
 
         // Use an existing stirrup nearest the section plane; anchor the midpoint
