@@ -9,6 +9,12 @@ namespace ColumnRebarPro.V3
         internal const double RowSpacingPaperMm = 4.0;
         internal const double SpacingIncrementPaperMm = 1.0;
 
+        internal static double LeaderSpacingPaperMm(int leaderIndex)
+        {
+            if (leaderIndex < 0) throw new ArgumentOutOfRangeException(nameof(leaderIndex));
+            return leaderIndex == 0 ? EdgeOffsetPaperMm : RowSpacingPaperMm;
+        }
+
         internal static double FirstRow(double centerV, double halfDepth, double offset, int direction)
             => centerV + direction * (halfDepth + offset);
 
