@@ -61,13 +61,37 @@ namespace ColumnRebarPro.V3
         internal static List<V3TagBox> ExistingTagBoxes(Document doc, View view)
         {
             doc.Regenerate();
-            return new FilteredElementCollector(doc, view.Id).OfClass(typeof(IndependentTag))
-                .Cast<IndependentTag>().Where(t => t.OwnerViewId == view.Id)
-                .Select(t => Box(view, t)).ToList();
+            var tags = new FilteredElementCollector(doc, view.Id).OfClass(typeof(IndependentTag))
+                .Cast<IndependentTag>().Where(t => t.OwnerViewId == view.Id).ToList();
+            var boxes = new List<V3TagBox>();
+            foreach (var tag in tags)
+            {
+                // Measure existing labels in a rollback-only subtransaction.
+                // The stirrup's original leader and head are restored unchanged.
+                V3TagBox label;
+                using (var probe = new SubTransaction(doc))
+                {
+                    probe.Start();
+                    try
+                    {
+                        tag.HasLeader = false;
+                        doc.Regenerate();
+                        label = Box(view, tag);
+                    }
+                    catch (Autodesk.Revit.Exceptions.ApplicationException)
+                    {
+                        label = null;
+                    }
+                    finally { probe.RollBack(); }
+                }
+                if (label != null) boxes.Add(label);
+                else { doc.Regenerate(); boxes.Add(Box(view, tag)); }
+            }
+            return boxes;
         }
 
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
@@ -88,6 +112,12 @@ namespace ColumnRebarPro.V3
             double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
                 startV, centerV, vertical, placedRows, step);
 
+            // Reuse the first row's horizontal axis for subsequent rows in that half.
+            if (!firstRow)
+            {
+                var previous = placedHeads.First(p => V3CompactTagPolicy.VerticalDirection(p.DotProduct(up) - centerV) == vertical);
+                u = previous.DotProduct(right);
+            }
             XYZ head = anchor + right * (u - anchor.DotProduct(right)) +
                 up * (candidateV - anchor.DotProduct(up));
 
@@ -95,19 +125,17 @@ namespace ColumnRebarPro.V3
             // itself as text. Re-enable and validate the requested Free End afterwards.
             tag.HasLeader = false;
             tag.TagOrientation = TagOrientation.Horizontal;
-            for (int attempt = 0; attempt < 64; attempt++)
+            double maxHorizontal = RebarTagPlacement.PaperMillimetres(view, 30);
+            double horizontalShift = 0;
+            for (int attempt = 0; attempt < 128; attempt++)
             {
                 if (Math.Abs(head.DotProduct(up) - startV) > maxExtra) break;
                 tag.TagHeadPosition = head;
                 doc.Regenerate();
                 V3TagBox label = Box(view, tag);
                 var collisions = occupied.Where(b => label.Conflicts(b, gap)).ToList();
-                if (firstRow || collisions.Count == 0)
+                if (collisions.Count == 0)
                 {
-                    // A locked first row must not silently move. Reject an actual
-                    // collision rather than breaking the requested edge distance.
-                    if (firstRow && collisions.Count != 0)
-                        throw new InvalidOperationException("Tag Engine V1.3: hàng Tag khóa 6 mm bị va chạm tại " + view.Name);
                     RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
                     V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
                     if (!V3CompactTagPolicy.IsOutward(anchorV,
@@ -118,14 +146,27 @@ namespace ColumnRebarPro.V3
                         throw new InvalidOperationException("Tag Engine V1.3: Leader không nằm đúng hàng 6 mm tại " + view.Name);
                     occupied.Add(label);
                     placedRows.Add(actualV);
+                    placedHeads.Add(tag.TagHeadPosition);
                     return;
+                }
+                // Keep the first row's V fixed; search outward in U instead.
+                if (firstRow)
+                {
+                    double move = side > 0
+                        ? collisions.Max(b => b.MaxU) + gap - label.MinU
+                        : label.MaxU - collisions.Min(b => b.MinU) + gap;
+                    move = Math.Max(step, move + gap * 0.01);
+                    horizontalShift += move;
+                    if (horizontalShift > maxHorizontal) break;
+                    head += right * (side * move);
+                    continue;
                 }
                 double shift = vertical > 0
                     ? collisions.Max(b => b.MaxV) + gap - label.MinV
                     : label.MaxV - collisions.Min(b => b.MinV) + gap;
                 head += up * (vertical * Math.Max(step, shift + gap * 0.01));
             }
-            throw new InvalidOperationException("KStruct Tag Engine V1.3: không đủ chỗ bố trí Tag gọn trong giới hạn 30 mm trên giấy tại " + view.Name);
+            throw new InvalidOperationException("KStruct Tag Engine V1.3.1: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
     }
 }

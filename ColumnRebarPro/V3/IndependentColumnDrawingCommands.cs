@@ -407,6 +407,7 @@ namespace ColumnRebarPro.V3
 
                 int completed = 0;
                 var failures = new List<string>();
+                var tagWarnings = new List<string>();
                 using (var group = new TransactionGroup(doc, update ? "KStruct - Cập nhật triển khai cột" : "KStruct - Triển khai bản vẽ cột"))
                 {
                     group.Start();
@@ -421,6 +422,7 @@ namespace ColumnRebarPro.V3
                                 if (tx.Commit() != TransactionStatus.Committed)
                                     throw new InvalidOperationException("Revit không chấp nhận bản vẽ.");
                                 completed++;
+                                tagWarnings.AddRange(builders[i].MainTagWarnings);
                             }
                             catch (Exception ex)
                             {
@@ -438,6 +440,7 @@ namespace ColumnRebarPro.V3
                     " bộ bản vẽ V3 dạng DRAFT (mặt cắt dọc, mặt cắt ngang, kích thước, tag và bảng thép theo thiết lập). " +
                     "DRAFT không thay thế phê duyệt thiết kế hoặc kiểm tra phát hành.";
                 if (failures.Count > 0) report += "\nBỏ qua:\n" + string.Join("\n", failures.Take(8));
+                if (tagWarnings.Count > 0) report += "\nDRAFT - THIẾU TAG THÉP CHỦ (" + tagWarnings.Count + "):\n" + string.Join("\n", tagWarnings.Take(10)) + "\nKiểm tra và bổ sung trước khi phát hành.";
                 TaskDialog.Show("KStruct - Triển khai cột", report);
                 return Result.Succeeded;
             }

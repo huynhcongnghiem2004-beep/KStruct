@@ -54,9 +54,16 @@ namespace ColumnRebarPro.V3
             XYZ right = view.RightDirection, up = view.UpDirection;
             var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
             var placedRows = new List<double>();
+            var placedHeads = new List<XYZ>();
 
             foreach (var bar in bars.OrderBy(item => item.Id.Value))
             {
+                int boxCount = occupiedHeads.Count, rowCount = placedRows.Count, headCount = placedHeads.Count;
+                using (var barAttempt = new SubTransaction(doc))
+                {
+                    barAttempt.Start();
+                    try
+                    {
                 var cutPoints = V3CrossMainTagEngine.CutPoints(bar, view);
                 if (cutPoints.Count == 0)
                     throw new InvalidOperationException("Rebar " + bar.Id.Value + " không giao mặt phẳng cắt " + view.Name + ".");
@@ -69,8 +76,10 @@ namespace ColumnRebarPro.V3
                     var tag = configuredMainTag ?? ActiveTagSymbol(doc, tagId);
                     string error = "Chưa chọn Tag thép dọc cho mặt cắt ngang.";
                     if (tag == null || !TryCrossMainTag(doc, view, tag, bar, a, columnCenter,
-                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, out error))
+                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, placedHeads, out error))
                         throw new InvalidOperationException("Không gắn được tag cho Rebar " + bar.Id.Value + ": " + error);
+                    if (barAttempt.Commit() != TransactionStatus.Committed)
+                        throw new InvalidOperationException("Revit không chấp nhận Tag.");
                     covered.Add(bar.Id);
                     continue;
                 }
@@ -117,30 +126,53 @@ namespace ColumnRebarPro.V3
                     if (refs.Count != 1)
                         throw new InvalidOperationException("Khong xac dinh duoc tham chieu leader cua Multi-Rebar Annotation.");
                     ApplyCrossMainLeader(doc, view, child, refs[0], multiTag, cutPoints.OrderBy(p => p.DistanceTo(midpoint)).First(),
-                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows);
-                    covered.Add(bar.Id);
+                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, placedHeads);
                 }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                 catch (Exception ex)
                 {
                     throw new InvalidOperationException(
                         "Không tạo được Multi-Rebar Annotation cho Rebar " + bar.Id.Value + ".", ex);
+                }
+                if (barAttempt.Commit() != TransactionStatus.Committed)
+                    throw new InvalidOperationException("Revit không chấp nhận Multi-Rebar Tag.");
+                covered.Add(bar.Id);
+                    }
+                    catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                    catch (Exception ex)
+                    {
+                        if (barAttempt.GetStatus() == TransactionStatus.Started) barAttempt.RollBack();
+                        if (occupiedHeads.Count > boxCount) occupiedHeads.RemoveRange(boxCount, occupiedHeads.Count - boxCount);
+                        if (placedRows.Count > rowCount) placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
+                        if (placedHeads.Count > headCount) placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
+                        MainTagWarnings.Add(view.Name + " / Rebar " + bar.Id.Value + ": " + ex.Message);
+                    }
                 }
             }
             return covered;
         }
 
         private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
-            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows)
+            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
         }
 
         private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
-            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, out string error)
+            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads, out string error)
         {
-            var references = new List<Reference> { new Reference(bar) };
-            try { var sub = bar.GetSubelements().FirstOrDefault(); if (sub != null) references.Add(sub.GetReference()); }
+            var references = new List<Reference>();
+            // Try the actual subelement references before the set reference.
+            try
+            {
+                foreach (var sub in bar.GetSubelements())
+                {
+                    var candidate = sub.GetReference();
+                    if (candidate != null) references.Add(candidate);
+                }
+            }
             catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            references.Add(new Reference(bar));
             var failures = new List<string>();
             foreach (var reference in references.Where(r => r != null))
             {
@@ -149,25 +181,34 @@ namespace ColumnRebarPro.V3
                     attempt.Start();
                     int occupiedCount = occupiedHeads.Count;
                     int rowCount = placedRows.Count;
+                    int headCount = placedHeads.Count;
                     try
                     {
                         var tag = IndependentTag.Create(doc, symbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
-                        ApplyCrossMainLeader(doc, view, tag, reference, symbol, anchor,
-                            center, halfWidth, halfDepth, occupiedHeads, placedRows);
+                        var actualReferences = tag.GetTaggedReferences();
+                        if (actualReferences.Count != 1)
+                            throw new InvalidOperationException("Không xác định được Reference thực tế của Tag.");
+                        ApplyCrossMainLeader(doc, view, tag, actualReferences[0], symbol, anchor,
+                            center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
                         if (attempt.Commit() == TransactionStatus.Committed) { error = null; return true; }
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
                         if (placedRows.Count > rowCount)
                             placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
+                        if (placedHeads.Count > headCount)
+                            placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
                         failures.Add("Khong the commit tag.");
                     }
+                    catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                     catch (Exception ex)
                     {
-                        attempt.RollBack();
+                        if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
                         if (placedRows.Count > rowCount)
                             placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
+                        if (placedHeads.Count > headCount)
+                            placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
                         failures.Add(ex.Message);
                     }
                 }
