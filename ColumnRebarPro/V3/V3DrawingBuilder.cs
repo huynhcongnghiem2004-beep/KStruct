@@ -11,6 +11,7 @@ namespace ColumnRebarPro.V3
     {
         private readonly Dictionary<string, string> values;
         private int sheetIndex;
+        internal List<string> MainTagWarnings { get; } = new List<string>();
         private readonly bool replaceExistingSheet;
         private readonly bool documentExistingRebar;
 
@@ -206,6 +207,7 @@ namespace ColumnRebarPro.V3
         // Một điểm vào duy nhất; phần dựng thực tế nằm ở BuildStack (V3DrawingLayout.cs).
         internal List<ElementId> Build(Document doc, IList<V3SegmentWork> works)
         {
+            MainTagWarnings.Clear();
             return BuildStack(doc, works);
         }
 
@@ -392,7 +394,18 @@ namespace ColumnRebarPro.V3
 
             // Keep stirrup placement unchanged; main tags avoid the existing stirrup label.
             if (mains.Count > 0 && AnnotationEnabled("CrossMainTagEnabled", "CrossShowTag"))
+            {
+                int warningStart = MainTagWarnings.Count;
                 AnnotateMultiRebar(doc, work, view, mains);
+                if (MainTagWarnings.Count > warningStart)
+                {
+                    // Persistent warning in the view title on the sheet, not just the dialog.
+                    var description = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION);
+                    if (description != null && !description.IsReadOnly)
+                        description.Set((description.AsString() ?? view.Name) + " - DRAFT: THIẾU TAG THÉP CHỦ");
+                    view.Name = UniqueViewName(doc, view.Name + " - DRAFT THIEU TAG");
+                }
+            }
         }
 
         // Use an existing stirrup nearest the section plane; anchor the midpoint
