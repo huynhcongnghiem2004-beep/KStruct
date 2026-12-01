@@ -23,6 +23,14 @@ static class Program
         Require(box.Conflicts(new V3TagBox(10.5, 0, 15, 5), 1), "insufficient gap");
         Require(!box.Conflicts(new V3TagBox(11, 0, 15, 5), 1), "exact horizontal gap");
         Require(!box.Conflicts(new V3TagBox(0, 6, 10, 9), 1), "exact vertical gap");
+        Require(V3CompactTagPolicy.VerticalDirection(5) == 1, "upper right");
+        Require(V3CompactTagPolicy.VerticalDirection(5) == 1, "upper left");
+        Require(V3CompactTagPolicy.VerticalDirection(-5) == -1, "lower right");
+        Require(V3CompactTagPolicy.VerticalDirection(-5) == -1, "lower left");
+        Require(V3CompactTagPolicy.IsOutward(5, 9, 1), "upper outward");
+        Require(V3CompactTagPolicy.IsOutward(-5, -9, -1), "lower outward");
+        Require(!V3CompactTagPolicy.IsOutward(5, -9, 1), "reject crossed upper");
+        Require(!V3CompactTagPolicy.IsOutward(-5, 9, -1), "reject crossed lower");
         Console.WriteLine("PASS: column tag geometry validation policy");
     }
 }

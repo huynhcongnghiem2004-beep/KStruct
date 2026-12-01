@@ -67,17 +67,21 @@ namespace ColumnRebarPro.V3
         }
 
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, List<V3TagBox> occupied)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
-            int vertical = V3TagPlacement.ResolveVerticalPosition(symbol.FamilyName, symbol.Name);
-            if (vertical == 0) vertical = (anchor - center).DotProduct(up) < 0 ? -1 : 1;
-            double gap = RebarTagPlacement.PaperMillimetres(view, 2);
-            double step = RebarTagPlacement.PaperMillimetres(view, 5);
-            double horizontal = RebarTagPlacement.PaperMillimetres(view, 15);
-            double lift = RebarTagPlacement.PaperMillimetres(view, 8);
-            XYZ head = anchor + right * (side * horizontal) + up * (vertical * lift);
+            double anchorV = (anchor - center).DotProduct(up);
+            int vertical = V3CompactTagPolicy.VerticalDirection(anchorV);
+            double gap = RebarTagPlacement.PaperMillimetres(view, 1);
+            double step = RebarTagPlacement.PaperMillimetres(view, 0.5);
+            double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
+            double lift = RebarTagPlacement.PaperMillimetres(view, 2);
+            double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
+            double u = center.DotProduct(right) + side * (halfWidth + horizontal);
+            double startV = center.DotProduct(up) + vertical * (halfDepth + lift);
+            XYZ head = anchor + right * (u - anchor.DotProduct(right)) +
+                up * (startV - anchor.DotProduct(up));
 
             // Measure label geometry without leader, to avoid treating the leader
             // itself as text. Re-enable and validate the requested Free End afterwards.
@@ -85,6 +89,7 @@ namespace ColumnRebarPro.V3
             tag.TagOrientation = TagOrientation.Horizontal;
             for (int attempt = 0; attempt < 64; attempt++)
             {
+                if (Math.Abs(head.DotProduct(up) - startV) > maxExtra) break;
                 tag.TagHeadPosition = head;
                 doc.Regenerate();
                 V3TagBox label = Box(view, tag);
@@ -93,6 +98,9 @@ namespace ColumnRebarPro.V3
                 {
                     RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
                     V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, true);
+                    if (!V3CompactTagPolicy.IsOutward(anchorV,
+                        (tag.TagHeadPosition - center).DotProduct(up), vertical))
+                        throw new InvalidOperationException("Tag must remain on its own upper/lower side.");
                     occupied.Add(label);
                     return;
                 }
@@ -101,7 +109,7 @@ namespace ColumnRebarPro.V3
                     : label.MaxV - collisions.Min(b => b.MinV) + gap;
                 head += up * (vertical * Math.Max(step, shift + gap * 0.01));
             }
-            throw new InvalidOperationException("KStruct Tag Engine V1.1: không tìm được vị trí Tag không chồng lấn tại " + view.Name);
+            throw new InvalidOperationException("KStruct Tag Engine V1.2: không đủ chỗ bố trí Tag gọn trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
     }
 }
