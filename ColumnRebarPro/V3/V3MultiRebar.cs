@@ -132,7 +132,7 @@ namespace ColumnRebarPro.V3
         private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
             Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows);
         }
 
         private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
@@ -153,7 +153,7 @@ namespace ColumnRebarPro.V3
                     {
                         var tag = IndependentTag.Create(doc, symbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
                         ApplyCrossMainLeader(doc, view, tag, reference, symbol, anchor,
-                            center, halfWidth, halfDepth, occupiedHeads);
+                            center, halfWidth, halfDepth, occupiedHeads, placedRows);
                         if (attempt.Commit() == TransactionStatus.Committed) { error = null; return true; }
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
