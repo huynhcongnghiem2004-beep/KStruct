@@ -54,9 +54,7 @@ namespace ColumnRebarPro.V3
             tag.HasLeader = false;
             tag.TagOrientation = TagOrientation.Vertical;
             tag.TagHeadPosition = head;
-            doc.Regenerate();
-            if (tag.HasLeader || tag.TagOrientation != TagOrientation.Vertical)
-                throw new InvalidOperationException("Tag đai mặt cắt dọc phải đứng và không có Leader.");
+            V3TagValidator.VerticalLeaderless(doc, view, tag, head);
             occupiedHeads.Add(head);
         }
     }
