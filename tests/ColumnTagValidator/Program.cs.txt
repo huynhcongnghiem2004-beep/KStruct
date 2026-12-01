@@ -43,6 +43,13 @@ static class Program
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0, 16.0, 19.0 }, 0.5) == 19.5, "upper rows outward");
         Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0, -19.0, 25.0 }, 0.5) == -19.5, "lower rows outward");
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0 }, 0.5) == 16, "opposite row ignored");
+        Require(V3CompactTagPolicy.RowSpacingPaperMm == 4, "initial row spacing");
+        Require(V3CompactTagPolicy.SpacingIncrementPaperMm == 1, "adaptive increment");
+        Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { 16.0 }, 4) == 20, "upper 4mm");
+        Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0 }, 4) == -20, "lower 4mm");
+        Require(V3CompactTagPolicy.AlignedHeadU(100, 3) == 97, "bubble right offset");
+        Require(V3CompactTagPolicy.AlignedHeadU(100, -3) == 103, "bubble left offset");
+        Require(V3CompactTagPolicy.MaxAdaptiveAttempts == 30, "bounded adaptive spacing");
         Console.WriteLine("PASS: column tag geometry validation policy");
     }
 }
