@@ -75,33 +75,7 @@ namespace ColumnRebarPro.V3
                     sections.Add(cross);index++;
                 }
             }
-            // A real 3D rebar view belongs to the generated sheet, not a disposable preview.
-            var threeDType = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
-                .Cast<ViewFamilyType>().FirstOrDefault(type => type.ViewFamily == ViewFamily.ThreeDimensional);
-            if (threeDType == null)
-                throw new InvalidOperationException("Không có ViewFamilyType 3D để tạo View thép cột.");
-            var rebar3D = View3D.CreateIsometric(doc, threeDType.Id);
-            rebar3D.Name = UniqueViewName(doc, "KSTR V3 3D " + first.Column.Id.Value + " - DRAFT");
-            double boxMargin = V3Units.Ft(200);
-            // The section box is world-axis aligned. The radius encloses columns
-            // rotated relative to project X/Y; a local Width/Depth box would crop them.
-            double radius = Math.Sqrt(aggregate.Width*aggregate.Width +
-                aggregate.Depth*aggregate.Depth)/2 + boxMargin;
-            rebar3D.SetSectionBox(new BoundingBoxXYZ {
-                Min = new XYZ(aggregate.Center.X-radius, aggregate.Center.Y-radius, aggregate.Bottom-boxMargin),
-                Max = new XYZ(aggregate.Center.X+radius, aggregate.Center.Y+radius, aggregate.Top+boxMargin)
-            });
-            rebar3D.IsSectionBoxActive = true;
-            rebar3D.DetailLevel = ViewDetailLevel.Fine;
-            foreach (var bar in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>())
-            {
-                if (!partitions.Contains(bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString()))
-                    continue;
-                bar.SetUnobscuredInView(rebar3D, true);
-                // Revit 2024's Rebar API does not expose SetSolidInView.
-                // Unobscured visibility is supported; solid appearance depends on View detail/style.
-            }
-            sections.Add(rebar3D);
+            // Column documentation contains only longitudinal and transverse sections.
             string stackMark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             string markName=string.IsNullOrWhiteSpace(stackMark)?("C"+first.Column.Id.Value):stackMark.Trim();
             string sheetName=B("UseMarkForSheetName")?markName:S("SheetName");

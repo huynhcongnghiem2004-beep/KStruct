@@ -54,6 +54,8 @@ Các kiểm tra hình học, loại thép và cấu hình bản vẽ vẫn chạ
 ## Bố cục hồ sơ
 
 - Một sheet cho một tuyến: một mặt cắt dọc toàn tuyến và một mặt cắt ngang mỗi đoạn cột.
+  Không tự tạo hoặc đặt view 3D lên sheet; view kiểm tra neo L vẫn độc lập.
+  Khi cập nhật sheet cũ, quy tắc kiểm tra quyền sở hữu hiện có vẫn áp dụng.
   Xem thêm [bố cục tuyến cột](DRAWING_STACK_LAYOUT.md).
 - Nhiều tuyến thêm hậu tố số sheet; không ghi đè sheet ngoài KStruct V3.
 - Dùng Title Block, Section/Detail View Family Type, View Template, tỷ lệ, Dimension Type,
