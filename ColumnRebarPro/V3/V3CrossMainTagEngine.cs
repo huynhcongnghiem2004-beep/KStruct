@@ -58,6 +58,46 @@ namespace ColumnRebarPro.V3
                 points.Max(p => p.DotProduct(right)), points.Max(p => p.DotProduct(up)));
         }
 
+        // Revit can include invisible leader/host extents in a tag's element box.
+        // Measure two leaderless positions in a rollback-only probe. Moving the
+        // head while holding the host fixed separates head-following extents
+        // from stationary extents; never invent a clipped label size.
+        private static V3TagBox MeasureLabel(Document doc, View view, IndependentTag tag)
+        {
+            XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
+            double delta = RebarTagPlacement.PaperMillimetres(view, 60);
+            double tol = RebarTagPlacement.PaperMillimetres(view, 0.1);
+            using (var probe = new SubTransaction(doc))
+            {
+                probe.Start();
+                try
+                {
+                    tag.HasLeader = false;
+                    XYZ head = tag.TagHeadPosition;
+                    doc.Regenerate();
+                    V3TagBox original = Box(view, tag);
+                    tag.TagHeadPosition = head + right * delta + up * delta;
+                    doc.Regenerate();
+                    V3TagBox positive = Box(view, tag);
+                    tag.TagHeadPosition = head - right * delta - up * delta;
+                    doc.Regenerate();
+                    V3TagBox negative = Box(view, tag);
+                    V3TagBox label;
+                    if (V3TagBox.TryRecoverMovingLabel(original, positive, negative,
+                        delta, tol, out label))
+                        return label;
+                    // A failed measurement is not evidence of a collision.
+                    // Preserve the draft workflow and require manual inspection.
+                    throw new InvalidOperationException("Tag " + tag.Id.Value +
+                        ": không tách được BoundingBox nhãn khỏi Leader/Host; cần kiểm tra Family.");
+                }
+                finally
+                {
+                    if (probe.GetStatus() == TransactionStatus.Started) probe.RollBack();
+                }
+            }
+        }
+
         internal static List<V3TagBox> ExistingTagBoxes(Document doc, View view)
         {
             doc.Regenerate();
@@ -66,26 +106,11 @@ namespace ColumnRebarPro.V3
             var boxes = new List<V3TagBox>();
             foreach (var tag in tags)
             {
-                // Measure existing labels in a rollback-only subtransaction.
-                // The stirrup's original leader and head are restored unchanged.
-                V3TagBox label;
-                using (var probe = new SubTransaction(doc))
-                {
-                    probe.Start();
-                    try
-                    {
-                        tag.HasLeader = false;
-                        doc.Regenerate();
-                        label = Box(view, tag);
-                    }
-                    catch (Autodesk.Revit.Exceptions.ApplicationException)
-                    {
-                        label = null;
-                    }
-                    finally { probe.RollBack(); }
-                }
-                if (label != null) boxes.Add(label);
-                else { doc.Regenerate(); boxes.Add(Box(view, tag)); }
+                // No committed edits to existing stirrup tags.
+                try { boxes.Add(MeasureLabel(doc, view, tag)); }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Autodesk.Revit.Exceptions.ApplicationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
+                catch (System.InvalidOperationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
             }
             return boxes;
         }
@@ -98,7 +123,8 @@ namespace ColumnRebarPro.V3
             double anchorV = (anchor - center).DotProduct(up);
             int vertical = V3CompactTagPolicy.VerticalDirection(anchorV);
             double gap = RebarTagPlacement.PaperMillimetres(view, 1);
-            double step = RebarTagPlacement.PaperMillimetres(view, 0.5);
+            double step = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.SpacingIncrementPaperMm);
+            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm);
             double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
             double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm);
             double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
@@ -110,7 +136,7 @@ namespace ColumnRebarPro.V3
             // Reserve the first row exactly at 6 mm. For later tags start just
             // outside the previous outermost row, then resolve label collisions.
             double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
-                startV, centerV, vertical, placedRows, step);
+                startV, centerV, vertical, placedRows, spacing);
 
             // Reuse the first row's horizontal axis for subsequent rows in that half.
             if (!firstRow)
@@ -127,12 +153,12 @@ namespace ColumnRebarPro.V3
             tag.TagOrientation = TagOrientation.Horizontal;
             double maxHorizontal = RebarTagPlacement.PaperMillimetres(view, 30);
             double horizontalShift = 0;
-            for (int attempt = 0; attempt < 128; attempt++)
+            for (int attempt = 0; attempt <= 30; attempt++)
             {
-                if (Math.Abs(head.DotProduct(up) - startV) > maxExtra) break;
+                if (Math.Abs(head.DotProduct(up) - candidateV) > maxExtra + rowTolerance) break;
                 tag.TagHeadPosition = head;
                 doc.Regenerate();
-                V3TagBox label = Box(view, tag);
+                V3TagBox label = MeasureLabel(doc, view, tag);
                 var collisions = occupied.Where(b => label.Conflicts(b, gap)).ToList();
                 if (collisions.Count == 0)
                 {
@@ -142,8 +168,8 @@ namespace ColumnRebarPro.V3
                         (tag.TagHeadPosition - center).DotProduct(up), vertical))
                         throw new InvalidOperationException("Tag must remain on its own upper/lower side.");
                     double actualV = tag.GetLeaderElbow(reference).DotProduct(up);
-                    if (firstRow && !V3CompactTagPolicy.IsLockedRow(actualV, startV, rowTolerance))
-                        throw new InvalidOperationException("Tag Engine V1.3: Leader không nằm đúng hàng 6 mm tại " + view.Name);
+                    if (!V3CompactTagPolicy.IsLockedRow(actualV, head.DotProduct(up), rowTolerance))
+                        throw new InvalidOperationException("Tag Engine V1.3.2: Leader không nằm đúng hàng yêu cầu tại " + view.Name);
                     occupied.Add(label);
                     placedRows.Add(actualV);
                     placedHeads.Add(tag.TagHeadPosition);
@@ -152,21 +178,15 @@ namespace ColumnRebarPro.V3
                 // Keep the first row's V fixed; search outward in U instead.
                 if (firstRow)
                 {
-                    double move = side > 0
-                        ? collisions.Max(b => b.MaxU) + gap - label.MinU
-                        : label.MaxU - collisions.Min(b => b.MinU) + gap;
-                    move = Math.Max(step, move + gap * 0.01);
+                    double move = step;
                     horizontalShift += move;
                     if (horizontalShift > maxHorizontal) break;
                     head += right * (side * move);
                     continue;
                 }
-                double shift = vertical > 0
-                    ? collisions.Max(b => b.MaxV) + gap - label.MinV
-                    : label.MaxV - collisions.Min(b => b.MinV) + gap;
-                head += up * (vertical * Math.Max(step, shift + gap * 0.01));
+                head += up * (vertical * step);
             }
-            throw new InvalidOperationException("KStruct Tag Engine V1.3.1: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
+            throw new InvalidOperationException("KStruct Tag Engine V1.3.2: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
     }
 }
