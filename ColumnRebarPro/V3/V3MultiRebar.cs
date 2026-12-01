@@ -41,7 +41,7 @@ namespace ColumnRebarPro.V3
         }
 
         private HashSet<ElementId> AnnotateMultiRebar(Document doc, V3SegmentWork work,
-            ViewSection view, List<Rebar> bars, IndependentTag stirrup)
+            ViewSection view, List<Rebar> bars)
         {
             var covered = new HashSet<ElementId>();
             var type = FindMultiRebarType(doc);
@@ -54,11 +54,11 @@ namespace ColumnRebarPro.V3
             XYZ right = view.RightDirection, up = view.UpDirection;
             var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
             var placedRows = new List<double>();
-            var alignment = V3CrossMainTagEngine.Alignment(doc, view, stirrup);
+            var placedHeads = new List<XYZ>();
 
             foreach (var bar in bars.OrderBy(item => item.Id.Value))
             {
-                int boxCount = occupiedHeads.Count, rowCount = placedRows.Count, warningCount = alignment.Unverified.Count;
+                int boxCount = occupiedHeads.Count, rowCount = placedRows.Count, headCount = placedHeads.Count;
                 using (var barAttempt = new SubTransaction(doc))
                 {
                     barAttempt.Start();
@@ -76,7 +76,7 @@ namespace ColumnRebarPro.V3
                     var tag = configuredMainTag ?? ActiveTagSymbol(doc, tagId);
                     string error = "Chưa chọn Tag thép dọc cho mặt cắt ngang.";
                     if (tag == null || !TryCrossMainTag(doc, view, tag, bar, a, columnCenter,
-                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, alignment, out error))
+                        geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, placedHeads, out error))
                         throw new InvalidOperationException("Không gắn được tag cho Rebar " + bar.Id.Value + ": " + error);
                     if (barAttempt.Commit() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Revit không chấp nhận Tag.");
@@ -126,7 +126,7 @@ namespace ColumnRebarPro.V3
                     if (refs.Count != 1)
                         throw new InvalidOperationException("Khong xac dinh duoc tham chieu leader cua Multi-Rebar Annotation.");
                     ApplyCrossMainLeader(doc, view, child, refs[0], multiTag, cutPoints.OrderBy(p => p.DistanceTo(midpoint)).First(),
-                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, alignment);
+                        columnCenter, geometry.Width / 2, geometry.Depth / 2, occupiedHeads, placedRows, placedHeads);
                 }
                 catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                 catch (Exception ex)
@@ -144,23 +144,22 @@ namespace ColumnRebarPro.V3
                         if (barAttempt.GetStatus() == TransactionStatus.Started) barAttempt.RollBack();
                         if (occupiedHeads.Count > boxCount) occupiedHeads.RemoveRange(boxCount, occupiedHeads.Count - boxCount);
                         if (placedRows.Count > rowCount) placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
-                        if (alignment.Unverified.Count > warningCount) alignment.Unverified.RemoveRange(warningCount, alignment.Unverified.Count - warningCount);
+                        if (placedHeads.Count > headCount) placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
                         MainTagWarnings.Add(view.Name + " / Rebar " + bar.Id.Value + ": " + ex.Message);
                     }
                 }
             }
-            MainTagWarnings.AddRange(alignment.Unverified);
             return covered;
         }
 
         private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
-            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, V3CrossMainTagEngine.BubbleAlignment alignment)
+            Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows, alignment);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
         }
 
         private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
-            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, V3CrossMainTagEngine.BubbleAlignment alignment, out string error)
+            Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads, out string error)
         {
             var references = new List<Reference>();
             // Try the actual subelement references before the set reference.
@@ -182,7 +181,7 @@ namespace ColumnRebarPro.V3
                     attempt.Start();
                     int occupiedCount = occupiedHeads.Count;
                     int rowCount = placedRows.Count;
-                    int warningCount = alignment.Unverified.Count;
+                    int headCount = placedHeads.Count;
                     try
                     {
                         var tag = IndependentTag.Create(doc, symbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
@@ -190,14 +189,14 @@ namespace ColumnRebarPro.V3
                         if (actualReferences.Count != 1)
                             throw new InvalidOperationException("Không xác định được Reference thực tế của Tag.");
                         ApplyCrossMainLeader(doc, view, tag, actualReferences[0], symbol, anchor,
-                            center, halfWidth, halfDepth, occupiedHeads, placedRows, alignment);
+                            center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
                         if (attempt.Commit() == TransactionStatus.Committed) { error = null; return true; }
                         if (occupiedHeads.Count > occupiedCount)
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
                         if (placedRows.Count > rowCount)
                             placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
-                        if (alignment.Unverified.Count > warningCount)
-                            alignment.Unverified.RemoveRange(warningCount, alignment.Unverified.Count - warningCount);
+                        if (placedHeads.Count > headCount)
+                            placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
                         failures.Add("Khong the commit tag.");
                     }
                     catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
@@ -208,8 +207,8 @@ namespace ColumnRebarPro.V3
                             occupiedHeads.RemoveRange(occupiedCount, occupiedHeads.Count - occupiedCount);
                         if (placedRows.Count > rowCount)
                             placedRows.RemoveRange(rowCount, placedRows.Count - rowCount);
-                        if (alignment.Unverified.Count > warningCount)
-                            alignment.Unverified.RemoveRange(warningCount, alignment.Unverified.Count - warningCount);
+                        if (placedHeads.Count > headCount)
+                            placedHeads.RemoveRange(headCount, placedHeads.Count - headCount);
                         failures.Add(ex.Message);
                     }
                 }
