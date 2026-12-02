@@ -83,6 +83,8 @@ namespace ColumnRebarPro.V3
         internal void Validate(Document doc, IList<V3SegmentWork> works)
         {
             if (!Enabled) return;
+            if (!string.IsNullOrWhiteSpace(S("CrossLeaderEdgeGap")))
+                V3CompactTagPolicy.ParseEdgeGap(S("CrossLeaderEdgeGap"));
             if (works != null)
             {
                 // Drawing production is allowed only after every column in the

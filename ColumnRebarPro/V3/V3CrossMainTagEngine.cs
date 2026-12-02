@@ -126,7 +126,7 @@ namespace ColumnRebarPro.V3
         }
 
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, double edgeGapPaperMm, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
@@ -136,7 +136,7 @@ namespace ColumnRebarPro.V3
             double step = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.SpacingIncrementPaperMm);
             double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm(vertical));
             double horizontal = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.HeadOffsetPaperMm);
-            double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm(vertical));
+            double lift = RebarTagPlacement.PaperMillimetres(view, edgeGapPaperMm);
             double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
             double u = center.DotProduct(right) + side * (halfWidth + horizontal);
             double centerV = center.DotProduct(up);

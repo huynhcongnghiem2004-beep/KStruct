@@ -9,6 +9,15 @@ static class Program
     static void Main()
     {
         const double t = 0.1;
+        Require(V3CompactTagPolicy.ParseEdgeGap("5,5") == 5.5, "decimal comma");
+        Require(V3CompactTagPolicy.ParseEdgeGap("6") == 6, "edge gap input");
+        foreach (string invalid in new[] { "", "0", "-1", "101", "NaN", "Infinity" })
+        {
+            bool rejected = false;
+            try { V3CompactTagPolicy.ParseEdgeGap(invalid); }
+            catch (ArgumentException) { rejected = true; }
+            Require(rejected, "reject invalid edge gap " + invalid);
+        }
         Require(V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 10, 8, t), "right/up");
         Require(V3TagValidationPolicy.RightAngle(0, 0, 0, -8, -10, -8, t), "left/down");
         Require(V3TagValidationPolicy.RightAngle(10, 20, 10.05, 28, 0, 28.05, t), "within tolerance");

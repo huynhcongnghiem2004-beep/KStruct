@@ -167,13 +167,15 @@ namespace ColumnRebarPro.V3
             return covered;
         }
 
-        private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
+        private void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
             Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
+            string value = S("CrossLeaderEdgeGap");
+            double edgeGap = string.IsNullOrWhiteSpace(value) ? 6.0 : V3CompactTagPolicy.ParseEdgeGap(value);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, edgeGap, occupiedHeads, placedRows, placedHeads);
         }
 
-        private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
+        private bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
             Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads, out string error)
         {
             var references = new List<Reference>();

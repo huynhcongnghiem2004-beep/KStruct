@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace ColumnRebarPro.V3
 {
@@ -12,6 +13,16 @@ namespace ColumnRebarPro.V3
         internal const double LowerRowSpacingPaperMm = 5.126015;
         internal const double HeadOffsetPaperMm = 15.808164;
         internal const double SpacingIncrementPaperMm = 1.0;
+
+        internal static double ParseEdgeGap(string value)
+        {
+            double result;
+            if (string.IsNullOrWhiteSpace(value) ||
+                !double.TryParse(value.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out result) ||
+                double.IsNaN(result) || double.IsInfinity(result) || result <= 0 || result > 100)
+                throw new ArgumentException("Khoảng hở leader đến mép cột phải lớn hơn 0 và không quá 100 mm trên giấy.");
+            return result;
+        }
 
         internal static double EdgeOffsetPaperMm(int direction) => direction > 0 ? UpperEdgeOffsetPaperMm : LowerEdgeOffsetPaperMm;
         internal static double RowSpacingPaperMm(int direction) => direction > 0 ? UpperRowSpacingPaperMm : LowerRowSpacingPaperMm;

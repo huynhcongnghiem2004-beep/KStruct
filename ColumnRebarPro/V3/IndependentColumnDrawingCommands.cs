@@ -77,6 +77,24 @@ namespace ColumnRebarPro.V3
             DockPanel.SetDock(reviewHeader, Dock.Top);
             reviewLayout.Children.Add(reviewHeader);
 
+            var gapEditor = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            gapEditor.Children.Add(new TextBlock
+            {
+                Text = "Hở leader thép chủ đến mép cột (mm trên giấy)",
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            var gapInput = new System.Windows.Controls.TextBox { MinHeight = 28, ToolTip = "Khoảng cách từ mép bê tông đến hàng leader gần nhất, áp dụng phía trên và dưới." };
+            gapInput.SetBinding(System.Windows.Controls.TextBox.TextProperty, new System.Windows.Data.Binding("Text")
+            {
+                Source = _settingsControl.CrossLeaderEdgeGapEditor,
+                Mode = System.Windows.Data.BindingMode.TwoWay,
+                UpdateSourceTrigger = System.Windows.Data.UpdateSourceTrigger.PropertyChanged
+            });
+            gapEditor.Children.Add(gapInput);
+            DockPanel.SetDock(gapEditor, Dock.Top);
+            reviewLayout.Children.Add(gapEditor);
+
             var reviewFooter = new Border
             {
                 Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 243, 251)),
@@ -115,6 +133,8 @@ namespace ColumnRebarPro.V3
                 new RoutedEventHandler((sender, args) => DrawTagDimensionReview()), true);
             _settingsControl.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,
                 new RoutedEventHandler((sender, args) => DrawTagDimensionReview()), true);
+            _settingsControl.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+                new TextChangedEventHandler((sender, args) => DrawTagDimensionReview()), true);
             Loaded += (sender, args) => DrawTagDimensionReview();
 
             var actions = new StackPanel
@@ -205,7 +225,10 @@ namespace ColumnRebarPro.V3
                 // MRA giữ đường kích thước theo dãy thanh; đầu tag dịch trái/phải theo token T/P.
                 V3TagHorizontalSide mainSide = _settingsControl.SelectedTagSide("CrossMainTag",
                     V3TagHorizontalSide.Left);
-                double mraY = boxY + boxH + 18;
+                double reviewGap;
+                try { reviewGap = V3CompactTagPolicy.ParseEdgeGap(_settingsControl.CrossLeaderEdgeGapEditor.Text); }
+                catch (ArgumentException) { reviewGap = 6; }
+                double mraY = boxY + boxH + Math.Min(35, 8 + reviewGap * 1.5);
                 AddReviewLine(boxX + 8, mraY, boxX + boxW - 8, mraY, steel, 1);
                 double mainTagX = mainSide == V3TagHorizontalSide.Right
                     ? Math.Min(width - 82, boxX + boxW + 20) : Math.Max(2, boxX - 58);
