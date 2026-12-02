@@ -55,11 +55,10 @@ namespace ColumnRebarPro.V3
             var sections=new List<View>();int index=2;
             foreach(var w in ordered)
             {
-                // Each story has three true horizontal cuts, not three duplicated mid-height views.
+                // Each story has a mid-height cut and a cut near the upper joint.
                 double height=w.Geometry.Height;
                 double inset=Math.Min(V3Units.Ft(100),height*0.12);
                 var levels=new[]{
-                    Tuple.Create("BASE",w.Geometry.Bottom+inset),
                     Tuple.Create("MID",w.Geometry.Bottom+height/2),
                     Tuple.Create("NODE",w.Geometry.Top-inset)
                 };
