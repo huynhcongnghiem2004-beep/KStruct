@@ -44,7 +44,7 @@ namespace ColumnRebarPro.V3
             return result;
         }
 
-        private static V3TagBox Box(View view, IndependentTag tag)
+        private static V3TagBox Box(View view, Element tag)
         {
             BoundingBoxXYZ box = tag.get_BoundingBox(view);
             if (box == null) throw new InvalidOperationException("Không đọc được BoundingBox của Tag " + tag.Id.Value);
@@ -111,6 +111,16 @@ namespace ColumnRebarPro.V3
                 catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                 catch (Autodesk.Revit.Exceptions.ApplicationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
                 catch (System.InvalidOperationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
+            }
+            // Section dimensions are created before the tags and their text and
+            // witness lines occupy real space in this view. Treat their complete
+            // view-specific bounds as obstacles, not just other tag labels.
+            foreach (var dimension in new FilteredElementCollector(doc, view.Id)
+                .OfClass(typeof(Dimension)).Cast<Dimension>()
+                .Where(d => d.OwnerViewId == view.Id))
+            {
+                if (dimension.get_BoundingBox(view) != null)
+                    boxes.Add(Box(view, dimension));
             }
             return boxes;
         }
@@ -184,7 +194,7 @@ namespace ColumnRebarPro.V3
                     head += right * (side * move);
                     continue;
                 }
-                head += up * (vertical * spacing);
+                head += up * (vertical * step);
             }
             throw new InvalidOperationException("KStruct Tag Engine V1.3.2: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
         }
