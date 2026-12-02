@@ -84,8 +84,8 @@ namespace ColumnRebarPro.V3
                     cross.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(
                         "MC: "+index+"-"+index+" "+level.Item1);
                     doc.Regenerate();Annotate(doc,w,cross,"Cross");
-                    if (B("CrossShowValue")) FamilySectionTable(doc, w, cross);
-                    FitCrop(doc,cross);
+                    var table = B("CrossShowValue") ? FamilySectionTable(doc, w, cross) : null;
+                    FitCrop(doc, cross, table);
                     XYZ cut = Project(longitudinal, w.Geometry.At(0, 0, level.Item2));
                     XYZ span = longitudinal.RightDirection *
                         (w.Geometry.Width / 2 + V3DrawStyle.P(longitudinal, 3));
@@ -186,7 +186,7 @@ namespace ColumnRebarPro.V3
         }
 
         // Bảng thép dưới mặt cắt: canh mép trái theo mặt cắt, khung đỏ, 3 dòng như bản vẽ mẫu.
-        private void FamilySectionTable(Document doc, V3SegmentWork work, View view)
+        private FamilyInstance FamilySectionTable(Document doc, V3SegmentWork work, View view)
         {
             const string familyOrTypeName = "BS_Rebar_Detail 2D";
             FamilySymbol symbol = new FilteredElementCollector(doc)
@@ -257,6 +257,7 @@ namespace ColumnRebarPro.V3
             double shift = anchor.DotProduct(up) - actualTop;
             if (Math.Abs(shift) > 1e-8)
                 ElementTransformUtils.MoveElement(doc, table.Id, up * shift);
+            return table;
         }
 
         private static void SetTableNumber(FamilyInstance table, string name, double value, bool isLength)
