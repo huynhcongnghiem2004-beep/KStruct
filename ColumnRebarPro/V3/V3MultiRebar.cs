@@ -52,7 +52,7 @@ namespace ColumnRebarPro.V3
             double tolerance = doc.Application.ShortCurveTolerance;
             XYZ columnCenter = Project(view, geometry.At(0, 0, 0));
             XYZ right = view.RightDirection, up = view.UpDirection;
-            var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
+            var occupiedHeads = V3CrossMainTagEngine.DimensionBoxes(doc, view);
             var placedRows = new List<double>();
             var placedHeads = new List<XYZ>();
 

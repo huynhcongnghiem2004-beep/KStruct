@@ -98,20 +98,10 @@ namespace ColumnRebarPro.V3
             }
         }
 
-        internal static List<V3TagBox> ExistingTagBoxes(Document doc, View view)
+        internal static List<V3TagBox> DimensionBoxes(Document doc, View view)
         {
             doc.Regenerate();
-            var tags = new FilteredElementCollector(doc, view.Id).OfClass(typeof(IndependentTag))
-                .Cast<IndependentTag>().Where(t => t.OwnerViewId == view.Id).ToList();
             var boxes = new List<V3TagBox>();
-            foreach (var tag in tags)
-            {
-                // No committed edits to existing stirrup tags.
-                try { boxes.Add(MeasureLabel(doc, view, tag)); }
-                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
-                catch (Autodesk.Revit.Exceptions.ApplicationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
-                catch (System.InvalidOperationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
-            }
             // Section dimensions are created before the tags and their text and
             // witness lines occupy real space in this view. Treat their complete
             // view-specific bounds as obstacles, not just other tag labels.
@@ -179,7 +169,7 @@ namespace ColumnRebarPro.V3
                     double actualV = tag.GetLeaderElbow(reference).DotProduct(up);
                     if (!V3CompactTagPolicy.IsLockedRow(actualV, head.DotProduct(up), rowTolerance))
                         throw new InvalidOperationException("Tag Engine V1.3.2: Leader không nằm đúng hàng yêu cầu tại " + view.Name);
-                    occupied.Add(label);
+                    // Tag labels may overlap; dimensions remain obstacles.
                     placedRows.Add(actualV);
                     placedHeads.Add(tag.TagHeadPosition);
                     return;
