@@ -56,7 +56,22 @@ namespace ColumnRebarPro.V3
             var placedRows = new List<double>();
             var placedHeads = new List<XYZ>();
 
-            foreach (var bar in bars.OrderBy(item => item.Id.Value))
+            // On each half, the bar nearest the chosen tag side gets the inner
+            // row; the opposite bar gets the outer row, as in MC-2-2.
+            int tagSide = configuredMainTag == null ? 1 : (int)V3TagPlacement.Resolve(
+                configuredMainTag.FamilyName, configuredMainTag.Name, V3TagHorizontalSide.Right);
+            Func<Rebar, double> sidePosition = item =>
+            {
+                try
+                {
+                    var cuts = V3CrossMainTagEngine.CutPoints(item, view);
+                    return cuts.Count == 0 ? double.NegativeInfinity :
+                        tagSide * cuts.Average(p => p.DotProduct(right));
+                }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Exception) { return double.NegativeInfinity; }
+            };
+            foreach (var bar in bars.OrderByDescending(sidePosition).ThenBy(item => item.Id.Value))
             {
                 int boxCount = occupiedHeads.Count, rowCount = placedRows.Count, headCount = placedHeads.Count;
                 using (var barAttempt = new SubTransaction(doc))

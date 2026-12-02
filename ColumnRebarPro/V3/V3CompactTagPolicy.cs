@@ -5,15 +5,16 @@ namespace ColumnRebarPro.V3
 {
     internal static class V3CompactTagPolicy
     {
-        internal const double EdgeOffsetPaperMm = 6.0;
-        internal const double RowSpacingPaperMm = 4.0;
+        // MC-2-2, scale 1:25; measured from the actual Revit geometry.
+        internal const double UpperEdgeOffsetPaperMm = 5.417513;
+        internal const double LowerEdgeOffsetPaperMm = 5.836558;
+        internal const double UpperRowSpacingPaperMm = 5.093721;
+        internal const double LowerRowSpacingPaperMm = 5.126015;
+        internal const double HeadOffsetPaperMm = 15.808164;
         internal const double SpacingIncrementPaperMm = 1.0;
 
-        internal static double LeaderSpacingPaperMm(int leaderIndex)
-        {
-            if (leaderIndex < 0) throw new ArgumentOutOfRangeException(nameof(leaderIndex));
-            return leaderIndex == 0 ? EdgeOffsetPaperMm : RowSpacingPaperMm;
-        }
+        internal static double EdgeOffsetPaperMm(int direction) => direction > 0 ? UpperEdgeOffsetPaperMm : LowerEdgeOffsetPaperMm;
+        internal static double RowSpacingPaperMm(int direction) => direction > 0 ? UpperRowSpacingPaperMm : LowerRowSpacingPaperMm;
 
         internal static double FirstRow(double centerV, double halfDepth, double offset, int direction)
             => centerV + direction * (halfDepth + offset);

@@ -134,17 +134,16 @@ namespace ColumnRebarPro.V3
             int vertical = V3CompactTagPolicy.VerticalDirection(anchorV);
             double gap = RebarTagPlacement.PaperMillimetres(view, 1);
             double step = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.SpacingIncrementPaperMm);
-            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm);
-            double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
-            double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm);
+            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm(vertical));
+            double horizontal = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.HeadOffsetPaperMm);
+            double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm(vertical));
             double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
             double u = center.DotProduct(right) + side * (halfWidth + horizontal);
             double centerV = center.DotProduct(up);
             double startV = V3CompactTagPolicy.FirstRow(centerV, halfDepth, lift, vertical);
             double rowTolerance = RebarTagPlacement.PaperMillimetres(view, 0.1);
             bool firstRow = !placedRows.Any(v => V3CompactTagPolicy.VerticalDirection(v - centerV) == vertical);
-            // Reserve the first row exactly at 6 mm. For later tags start just
-            // outside the previous outermost row, then resolve label collisions.
+            // Start at the measured edge offset and row spacing for this side.
             double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
                 startV, centerV, vertical, placedRows, spacing);
 
