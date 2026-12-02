@@ -13,6 +13,21 @@ namespace ColumnRebarPro.V3
             var result=new List<ElementId>();if(!Enabled)return result;
             if(works==null||works.Count==0)return result;
             RemoveExistingKStructV3Sheet(doc, works);
+            var sections = BuildSectionViews(doc, works, out ViewSection longitudinal);
+            var first = works[0];
+            string stackMark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            string markName=string.IsNullOrWhiteSpace(stackMark)?("C"+first.Column.Id.Value):stackMark.Trim();
+            string sheetName=SafeSheetTitle(B("UseMarkForSheetName")?markName:S("SheetName"), 240);
+            var sheet=ViewSheet.Create(doc,Id("TitleBlock"));sheet.SheetNumber=SheetNumberFor();
+            sheet.Name=sheetName;
+            doc.Regenerate();PlaceStack(doc,sheet,longitudinal,sections);
+            InspectCompleteSheetLayout(doc, sheet);
+            V4SheetOwnership.Stamp(doc, sheet, works);
+            result.Add(sheet.Id);return result;
+        }
+
+        internal List<View> BuildSectionViews(Document doc, IList<V3SegmentWork> works, out ViewSection longitudinal)
+        {
             var first=works[0];var baseGeometry=first.Geometry;
             XYZ x=baseGeometry.X,y=new XYZ(-x.Y,x.X,0),origin=baseGeometry.Center;
             var points=new List<XYZ>();
@@ -43,7 +58,7 @@ namespace ColumnRebarPro.V3
                 Width=maxX-minX,Depth=maxY-minY,Bottom=bottom,Top=top
             };
             var overview=new V3SegmentWork {Column=first.Column,Segment=first.Segment,Geometry=aggregate,Config=first.Config};
-            var longitudinal=Section(doc,overview,"Long",aggregate.Bottom,top);
+            longitudinal=Section(doc,overview,"Long",aggregate.Bottom,top);
             string mark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             longitudinal.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(string.IsNullOrWhiteSpace(mark)?"MẶT CẮT DỌC TUYẾN CỘT":mark.Trim()+"_MCD1");
             doc.Regenerate();
@@ -55,11 +70,10 @@ namespace ColumnRebarPro.V3
             var sections=new List<View>();int index=2;
             foreach(var w in ordered)
             {
-                // Each story has three true horizontal cuts, not three duplicated mid-height views.
+                // Each story has a mid-height cut and a cut near the upper joint.
                 double height=w.Geometry.Height;
                 double inset=Math.Min(V3Units.Ft(100),height*0.12);
                 var levels=new[]{
-                    Tuple.Create("BASE",w.Geometry.Bottom+inset),
                     Tuple.Create("MID",w.Geometry.Bottom+height/2),
                     Tuple.Create("NODE",w.Geometry.Top-inset)
                 };
@@ -70,24 +84,16 @@ namespace ColumnRebarPro.V3
                     cross.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(
                         "MC: "+index+"-"+index+" "+level.Item1);
                     doc.Regenerate();Annotate(doc,w,cross,"Cross");
-                    if(B("CrossShowValue") && level.Item1=="MID")FamilySectionTable(doc,w,cross);
-                    FitCrop(doc,cross);
+                    var table = B("CrossShowValue") ? FamilySectionTable(doc, w, cross) : null;
+                    FitCrop(doc, cross, table);
+                    XYZ cut = Project(longitudinal, w.Geometry.At(0, 0, level.Item2));
+                    XYZ span = longitudinal.RightDirection *
+                        (w.Geometry.Width / 2 + V3DrawStyle.P(longitudinal, 3));
+                    ViewSection.CreateReferenceSection(doc, longitudinal.Id, cross.Id, cut - span, cut + span);
                     sections.Add(cross);index++;
                 }
             }
-            // Column documentation contains only longitudinal and transverse sections.
-            string stackMark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
-            string markName=string.IsNullOrWhiteSpace(stackMark)?("C"+first.Column.Id.Value):stackMark.Trim();
-            string sheetName=B("UseMarkForSheetName")?markName:S("SheetName");
-            // Project Marks and user-provided Sheet Names may contain symbols which
-            // are not allowed in Revit element names. Normalize before assigning.
-            sheetName = SafeSheetTitle(sheetName, 240);
-            var sheet=ViewSheet.Create(doc,Id("TitleBlock"));sheet.SheetNumber=SheetNumberFor();
-            sheet.Name=sheetName;
-            doc.Regenerate();PlaceStack(doc,sheet,longitudinal,sections);
-            InspectCompleteSheetLayout(doc, sheet);
-            V4SheetOwnership.Stamp(doc, sheet, works);
-            result.Add(sheet.Id);return result;
+            return sections;
         }
 
         // Inspect the completed sheet, including any non-revision schedules.
@@ -180,7 +186,7 @@ namespace ColumnRebarPro.V3
         }
 
         // Bảng thép dưới mặt cắt: canh mép trái theo mặt cắt, khung đỏ, 3 dòng như bản vẽ mẫu.
-        private void FamilySectionTable(Document doc, V3SegmentWork work, View view)
+        private FamilyInstance FamilySectionTable(Document doc, V3SegmentWork work, View view)
         {
             const string familyOrTypeName = "BS_Rebar_Detail 2D";
             FamilySymbol symbol = new FilteredElementCollector(doc)
@@ -203,9 +209,10 @@ namespace ColumnRebarPro.V3
 
             var c = work.Config;
             bool fixedNumber = c.TieLayout == V3TieLayout.FixedNumber;
-            XYZ anchor = Project(view, work.Geometry.At(0, 0, work.Geometry.Bottom + work.Geometry.Height / 2)) -
-                         view.RightDirection * (work.Geometry.Width / 2) -
-                         view.UpDirection * (work.Geometry.Depth / 2 + V3DrawStyle.P(view, V3DrawStyle.TableGap));
+            XYZ concreteBottom = Project(view, work.Geometry.At(0, 0, work.Geometry.Bottom)) -
+                                 view.UpDirection * (work.Geometry.Depth / 2);
+            XYZ anchor = concreteBottom - view.RightDirection * (work.Geometry.Width / 2) -
+                         view.UpDirection * V3DrawStyle.P(view, 10);
             FamilyInstance table;
             try
             {
@@ -236,6 +243,21 @@ namespace ColumnRebarPro.V3
             SetTableNumber(table, "Spacing_Stirrup Mid", fixedNumber ? c.MidTieCount : c.MidSpacing, !fixedNumber);
             SetTableBoolean(table, "VNI", true);
             SetTableBoolean(table, "ENG", false);
+
+            // Detail families can have their insertion point away from the top edge.
+            doc.Regenerate();
+            var bounds = table.get_BoundingBox(view);
+            if (bounds == null)
+                throw new InvalidOperationException("Không xác định được mép trên của bảng thép.");
+            XYZ up = view.UpDirection;
+            double actualTop = (from x in new[] { bounds.Min.X, bounds.Max.X }
+                                from y in new[] { bounds.Min.Y, bounds.Max.Y }
+                                from z in new[] { bounds.Min.Z, bounds.Max.Z }
+                                select bounds.Transform.OfPoint(new XYZ(x, y, z)).DotProduct(up)).Max();
+            double shift = anchor.DotProduct(up) - actualTop;
+            if (Math.Abs(shift) > 1e-8)
+                ElementTransformUtils.MoveElement(doc, table.Id, up * shift);
+            return table;
         }
 
         private static void SetTableNumber(FamilyInstance table, string name, double value, bool isLength)

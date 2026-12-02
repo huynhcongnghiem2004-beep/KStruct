@@ -25,12 +25,11 @@ namespace ColumnRebarPro.V3
     {
         private readonly Document _document;
         private readonly V3DeploymentControl _settingsControl;
-        private readonly Canvas _reviewCanvas;
         private readonly TextBlock _reviewStatus;
 
         internal DeploymentSettingsFile Settings { get; private set; }
 
-        internal ColumnDrawingSettingsWindow(Document document)
+        internal ColumnDrawingSettingsWindow(Document document, IList<V3SegmentWork> previewWorks)
         {
             _document = document ?? throw new ArgumentNullException(nameof(document));
             Title = "KStruct - Thông số triển khai hồ sơ cột";
@@ -95,6 +94,10 @@ namespace ColumnRebarPro.V3
             DockPanel.SetDock(gapEditor, Dock.Top);
             reviewLayout.Children.Add(gapEditor);
 
+            var previewButton = new Button { Content = "Xem mặt cắt Revit", Margin = new Thickness(0, 0, 0, 8) };
+            DockPanel.SetDock(previewButton, Dock.Top);
+            reviewLayout.Children.Add(previewButton);
+
             var reviewFooter = new Border
             {
                 Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 243, 251)),
@@ -114,28 +117,32 @@ namespace ColumnRebarPro.V3
             DockPanel.SetDock(reviewFooter, Dock.Bottom);
             reviewLayout.Children.Add(reviewFooter);
 
-            _reviewCanvas = new Canvas
+            _reviewStatus.Text = "Bấm Xem mặt cắt Revit để kiểm tra ký hiệu và vị trí cắt của tuyến cột đầu tiên.";
+            var previewScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            reviewLayout.Children.Add(previewScroll);
+            previewButton.Click += (sender, args) =>
             {
-                Background = System.Windows.Media.Brushes.White,
-                ClipToBounds = true,
-                MinHeight = 440
+                try
+                {
+                    var previews = V3SectionReview.Render(document, previewWorks, _settingsControl.CaptureValidated());
+                    var images = new StackPanel();
+                    foreach (var preview in previews)
+                    {
+                        images.Children.Add(new TextBlock { Text = preview.Item1, TextWrapping = TextWrapping.Wrap });
+                        images.Children.Add(new Image { Source = preview.Item2, Margin = new Thickness(0, 4, 0, 12) });
+                    }
+                    previewScroll.Content = images;
+                    _reviewStatus.Text = "Ảnh từ Revit · Bấm Xem mặt cắt Revit sau khi đổi thiết lập.";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, ex.Message, "KStruct - Xem mặt cắt", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             };
-            _reviewCanvas.SizeChanged += (sender, args) => DrawTagDimensionReview();
-            reviewLayout.Children.Add(_reviewCanvas);
             review.Child = reviewLayout;
             System.Windows.Controls.Grid.SetColumn(review, 1);
             content.Children.Add(review);
             layout.Children.Add(content);
-
-            _settingsControl.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent,
-                new SelectionChangedEventHandler((sender, args) => DrawTagDimensionReview()), true);
-            _settingsControl.AddHandler(System.Windows.Controls.Primitives.ToggleButton.CheckedEvent,
-                new RoutedEventHandler((sender, args) => DrawTagDimensionReview()), true);
-            _settingsControl.AddHandler(System.Windows.Controls.Primitives.ToggleButton.UncheckedEvent,
-                new RoutedEventHandler((sender, args) => DrawTagDimensionReview()), true);
-            _settingsControl.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
-                new TextChangedEventHandler((sender, args) => DrawTagDimensionReview()), true);
-            Loaded += (sender, args) => DrawTagDimensionReview();
 
             var actions = new StackPanel
             {
@@ -166,182 +173,6 @@ namespace ColumnRebarPro.V3
             Content = layout;
         }
 
-        private void DrawTagDimensionReview()
-        {
-            if (_reviewCanvas == null || _reviewStatus == null) return;
-            _reviewCanvas.Children.Clear();
-            double width = _reviewCanvas.ActualWidth;
-            double height = _reviewCanvas.ActualHeight;
-            if (width < 220 || height < 360) return;
-
-            var navy = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(22, 44, 70));
-            var blue = System.Windows.Media.Brushes.SteelBlue;
-            var steel = System.Windows.Media.Brushes.Firebrick;
-            var concrete = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(231, 237, 244));
-            double split = Math.Min(height * .44, 270);
-
-            AddReviewText("MẶT CẮT NGANG", 8, 7, navy, 11, true);
-            double boxW = Math.Min(112, width * .33);
-            double boxH = Math.Min(94, split - 88);
-            double boxX = Math.Max(54, width * .25 - boxW / 2);
-            double boxY = 40;
-            AddReviewRectangle(boxX, boxY, boxW, boxH, concrete, navy, 1.1);
-            AddReviewRectangle(boxX + 9, boxY + 9, boxW - 18, boxH - 18,
-                System.Windows.Media.Brushes.Transparent, steel, 1.4);
-            foreach (var point in new[]
-            {
-                new[] { boxX + 12, boxY + 12 }, new[] { boxX + boxW - 12, boxY + 12 },
-                new[] { boxX + 12, boxY + boxH - 12 }, new[] { boxX + boxW - 12, boxY + boxH - 12 }
-            }) AddReviewDot(point[0], point[1], steel);
-
-            bool crossShowTag = _settingsControl.IsOptionChecked("CrossShowTag");
-            bool crossShowValue = _settingsControl.IsOptionChecked("CrossShowValue");
-            if (crossShowValue)
-            {
-                // Builder thật đặt kích thước bề rộng ở phía trên và chiều sâu ở bên trái.
-                double topDimY = boxY - 17;
-                AddReviewLine(boxX, boxY, boxX, topDimY - 3, blue, .8);
-                AddReviewLine(boxX + boxW, boxY, boxX + boxW, topDimY - 3, blue, .8);
-                AddReviewLine(boxX, topDimY, boxX + boxW, topDimY, blue, 1.1);
-                AddReviewText("400", boxX + boxW / 2 - 13, topDimY - 16, blue, 9, false);
-                double leftDimX = boxX - 18;
-                AddReviewLine(leftDimX, boxY, leftDimX, boxY + boxH, blue, 1.1);
-                AddReviewLine(leftDimX, boxY, boxX, boxY, blue, .8);
-                AddReviewLine(leftDimX, boxY + boxH, boxX, boxY + boxH, blue, .8);
-                AddReviewText("500", Math.Max(2, leftDimX - 23), boxY + boxH / 2 - 6, blue, 9, false);
-            }
-
-            if (crossShowTag)
-            {
-                V3TagHorizontalSide stirrupSide = _settingsControl.SelectedTagSide("CrossStirrupTag",
-                    V3TagHorizontalSide.Right);
-                bool stirrupRight = stirrupSide == V3TagHorizontalSide.Right;
-                double stirrupTargetX = stirrupRight ? boxX + boxW - 8 : boxX + 8;
-                double stirrupTagX = stirrupRight ? Math.Min(width - 105, boxX + boxW + 38) : 5;
-                double stirrupLineX = stirrupRight ? stirrupTagX - 7 : stirrupTagX + 58;
-                AddReviewLine(stirrupTargetX, boxY + 8, stirrupLineX, boxY + 8, steel, 1);
-                AddReviewText("Ø8a100", stirrupTagX, boxY - 7, steel, 9, true);
-
-                // MRA giữ đường kích thước theo dãy thanh; đầu tag dịch trái/phải theo token T/P.
-                V3TagHorizontalSide mainSide = _settingsControl.SelectedTagSide("CrossMainTag",
-                    V3TagHorizontalSide.Left);
-                double reviewGap;
-                try { reviewGap = V3CompactTagPolicy.ParseEdgeGap(_settingsControl.CrossLeaderEdgeGapEditor.Text); }
-                catch (ArgumentException) { reviewGap = 6; }
-                double mraY = boxY + boxH + Math.Min(35, 8 + reviewGap * 1.5);
-                AddReviewLine(boxX + 8, mraY, boxX + boxW - 8, mraY, steel, 1);
-                double mainTagX = mainSide == V3TagHorizontalSide.Right
-                    ? Math.Min(width - 82, boxX + boxW + 20) : Math.Max(2, boxX - 58);
-                AddReviewText("4D20 · MRA", mainTagX, mraY - 8, steel, 8, true);
-            }
-
-            double longTop = split + 12;
-            AddReviewLine(8, longTop, width - 8, longTop, System.Windows.Media.Brushes.LightGray, .8);
-            AddReviewText("MẶT CẮT ĐỨNG (DỌC)", 8, longTop + 10, navy, 11, true);
-            double columnX = Math.Max(62, width * .28);
-            double columnY = longTop + 43;
-            double columnW = Math.Min(76, width * .23);
-            double columnH = Math.Max(120, height - columnY - 38);
-            AddReviewRectangle(columnX, columnY, columnW, columnH, concrete, navy, 1.1);
-            AddReviewLine(columnX + 13, columnY + 5, columnX + 13, columnY + columnH - 5, steel, 2);
-            AddReviewLine(columnX + columnW - 13, columnY + 5, columnX + columnW - 13, columnY + columnH - 5, steel, 2);
-            for (double y = columnY + 15; y < columnY + columnH - 5; y += 23)
-                AddReviewLine(columnX + 8, y, columnX + columnW - 8, y, steel, .9);
-
-            bool longShowTag = _settingsControl.IsOptionChecked("LongShowTag");
-            bool longShowValue = _settingsControl.IsOptionChecked("LongShowValue");
-            if (longShowTag)
-            {
-                V3TagHorizontalSide stirrupSide = _settingsControl.SelectedTagSide("LongStirrupTag",
-                    V3TagHorizontalSide.Left);
-                bool stirrupRight = stirrupSide == V3TagHorizontalSide.Right;
-                var stirrupLabel = new TextBlock
-                {
-                    Text = "Ø8a200", Foreground = steel, FontSize = 9, FontWeight = FontWeights.SemiBold,
-                    RenderTransform = new System.Windows.Media.RotateTransform(-90)
-                };
-                Canvas.SetLeft(stirrupLabel, stirrupRight
-                    ? Math.Min(width - 22, columnX + columnW + 19) : Math.Max(3, columnX - 39));
-                Canvas.SetTop(stirrupLabel, columnY + columnH / 2 + 25);
-                _reviewCanvas.Children.Add(stirrupLabel);
-            }
-            if (longShowValue)
-            {
-                // Thép dọc được triển khai bên phải; dim ở trái hình thanh và tag ở phải, không leader.
-                double shapeX = Math.Min(width - 58, columnX + columnW + 42);
-                double shapeTop = columnY + 15;
-                double shapeBottom = columnY + columnH - 15;
-                AddReviewLine(shapeX, shapeTop, shapeX, shapeBottom, steel, 1.2);
-                AddReviewLine(shapeX, shapeTop, shapeX + 14, shapeTop, steel, 1.2);
-                AddReviewLine(shapeX - 10, shapeTop, shapeX - 10, shapeBottom, blue, .9);
-                AddReviewText("L", shapeX - 23, (shapeTop + shapeBottom) / 2 - 6, blue, 9, false);
-                V3TagHorizontalSide mainSide = _settingsControl.SelectedTagSide("LongMainTag",
-                    V3TagHorizontalSide.Right);
-                double mainTagX = mainSide == V3TagHorizontalSide.Right ? shapeX + 18 : shapeX - 54;
-                AddReviewText("4D20", mainTagX, (shapeTop + shapeBottom) / 2 - 7, steel, 9, true);
-            }
-
-            string crossDim = crossShowValue ? ShortChoice("CrossDimension") : "Tắt";
-            string crossTie = crossShowTag ? ShortChoice("CrossStirrupTag") : "Tắt";
-            string crossMain = crossShowTag ? ShortChoice("CrossMainTag") : "Tắt";
-            string longDim = longShowValue ? ShortChoice("LongDimension") : "Tắt";
-            string longTie = longShowTag ? ShortChoice("LongStirrupTag") : "Tắt";
-            string longMain = longShowValue ? ShortChoice("LongMainTag") : "Tắt";
-            _reviewStatus.Text =
-                "MCN · Dim: " + crossDim + "\nTag đai: " + crossTie + " · Tag dọc: " + crossMain +
-                "\nMCD · Dim: " + longDim + "\nTag đai: " + longTie + " · Tag dọc: " + longMain +
-                "\nQuy tắc hướng: token P trong tên loại đặt tag bên phải; token T đặt bên trái. " +
-                "Tên không có P/T giữ hướng mặc định của từng loại ghi chú.";
-        }
-
-        private string ShortChoice(string name)
-        {
-            string label = _settingsControl.SelectedChoiceLabel(name);
-            int separator = label.LastIndexOf(" : ", StringComparison.Ordinal);
-            if (separator >= 0) label = label.Substring(separator + 3);
-            int viewType = label.LastIndexOf(" [", StringComparison.Ordinal);
-            if (viewType > 0) label = label.Substring(0, viewType);
-            return label;
-        }
-
-        private void AddReviewRectangle(double x, double y, double width, double height,
-            System.Windows.Media.Brush fill, System.Windows.Media.Brush stroke, double thickness)
-        {
-            var shape = new System.Windows.Shapes.Rectangle
-            {
-                Width = Math.Max(1, width), Height = Math.Max(1, height), Fill = fill,
-                Stroke = stroke, StrokeThickness = thickness
-            };
-            Canvas.SetLeft(shape, x); Canvas.SetTop(shape, y); _reviewCanvas.Children.Add(shape);
-        }
-
-        private void AddReviewLine(double x1, double y1, double x2, double y2,
-            System.Windows.Media.Brush stroke, double thickness)
-        {
-            _reviewCanvas.Children.Add(new System.Windows.Shapes.Line
-            {
-                X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = stroke, StrokeThickness = thickness
-            });
-        }
-
-        private void AddReviewDot(double x, double y, System.Windows.Media.Brush fill)
-        {
-            var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = fill };
-            Canvas.SetLeft(dot, x - 3.5); Canvas.SetTop(dot, y - 3.5); _reviewCanvas.Children.Add(dot);
-        }
-
-        private void AddReviewText(string text, double x, double y, System.Windows.Media.Brush color,
-            double size, bool bold)
-        {
-            var label = new TextBlock
-            {
-                Text = text, Foreground = color, FontSize = size,
-                FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
-                TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = Math.Max(70, _reviewCanvas.ActualWidth - x - 5)
-            };
-            Canvas.SetLeft(label, x); Canvas.SetTop(label, y); _reviewCanvas.Children.Add(label);
-        }
 
         private void Accept_Click(object sender, RoutedEventArgs e)
         {
@@ -387,11 +218,6 @@ namespace ColumnRebarPro.V3
                         .Select(r => doc.GetElement(r)).OfType<FamilyInstance>().Distinct().ToList();
                 if (picked.Count == 0) return Result.Cancelled;
 
-                var settingsWindow = new ColumnDrawingSettingsWindow(doc);
-                new WindowInteropHelper(settingsWindow).Owner = data.Application.MainWindowHandle;
-                if (settingsWindow.ShowDialog() != true) return Result.Cancelled;
-                DeploymentSettingsFile settings = settingsWindow.Settings;
-
                 var seen = new HashSet<ElementId>();
                 var jobs = new List<List<V3SegmentWork>>();
                 foreach (FamilyInstance selected in picked)
@@ -419,6 +245,10 @@ namespace ColumnRebarPro.V3
                 }
 
                 if (jobs.Count == 0) return Result.Cancelled;
+                var settingsWindow = new ColumnDrawingSettingsWindow(doc, jobs[0]);
+                new WindowInteropHelper(settingsWindow).Owner = data.Application.MainWindowHandle;
+                if (settingsWindow.ShowDialog() != true) return Result.Cancelled;
+                DeploymentSettingsFile settings = settingsWindow.Settings;
                 var builders = jobs.Select(_ => new V3DrawingBuilder(settings, update, true)).ToList();
                 for (int i = 0; i < jobs.Count; i++)
                 {
