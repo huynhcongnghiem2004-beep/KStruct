@@ -69,7 +69,7 @@ namespace ColumnRebarPro.V3
                     cross.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(
                         "MC: "+index+"-"+index+" "+level.Item1);
                     doc.Regenerate();Annotate(doc,w,cross,"Cross");
-                    if(B("CrossShowValue") && level.Item1=="MID")FamilySectionTable(doc,w,cross);
+                    if (B("CrossShowValue")) FamilySectionTable(doc, w, cross);
                     FitCrop(doc,cross);
                     sections.Add(cross);index++;
                 }
@@ -202,9 +202,10 @@ namespace ColumnRebarPro.V3
 
             var c = work.Config;
             bool fixedNumber = c.TieLayout == V3TieLayout.FixedNumber;
-            XYZ anchor = Project(view, work.Geometry.At(0, 0, work.Geometry.Bottom + work.Geometry.Height / 2)) -
-                         view.RightDirection * (work.Geometry.Width / 2) -
-                         view.UpDirection * (work.Geometry.Depth / 2 + V3DrawStyle.P(view, V3DrawStyle.TableGap));
+            XYZ concreteBottom = Project(view, work.Geometry.At(0, 0, work.Geometry.Bottom)) -
+                                 view.UpDirection * (work.Geometry.Depth / 2);
+            XYZ anchor = concreteBottom - view.RightDirection * (work.Geometry.Width / 2) -
+                         view.UpDirection * V3DrawStyle.P(view, 10);
             FamilyInstance table;
             try
             {
@@ -235,6 +236,20 @@ namespace ColumnRebarPro.V3
             SetTableNumber(table, "Spacing_Stirrup Mid", fixedNumber ? c.MidTieCount : c.MidSpacing, !fixedNumber);
             SetTableBoolean(table, "VNI", true);
             SetTableBoolean(table, "ENG", false);
+
+            // Detail families can have their insertion point away from the top edge.
+            doc.Regenerate();
+            var bounds = table.get_BoundingBox(view);
+            if (bounds == null)
+                throw new InvalidOperationException("Không xác định được mép trên của bảng thép.");
+            XYZ up = view.UpDirection;
+            double actualTop = (from x in new[] { bounds.Min.X, bounds.Max.X }
+                                from y in new[] { bounds.Min.Y, bounds.Max.Y }
+                                from z in new[] { bounds.Min.Z, bounds.Max.Z }
+                                select bounds.Transform.OfPoint(new XYZ(x, y, z)).DotProduct(up)).Max();
+            double shift = anchor.DotProduct(up) - actualTop;
+            if (Math.Abs(shift) > 1e-8)
+                ElementTransformUtils.MoveElement(doc, table.Id, up * shift);
         }
 
         private static void SetTableNumber(FamilyInstance table, string name, double value, bool isLength)
