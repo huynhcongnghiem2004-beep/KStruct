@@ -9,6 +9,15 @@ static class Program
     static void Main()
     {
         const double t = 0.1;
+        Require(V3CompactTagPolicy.ParseEdgeGap("5,5") == 5.5, "decimal comma");
+        Require(V3CompactTagPolicy.ParseEdgeGap("6") == 6, "edge gap input");
+        foreach (string invalid in new[] { "", "0", "-1", "101", "NaN", "Infinity" })
+        {
+            bool rejected = false;
+            try { V3CompactTagPolicy.ParseEdgeGap(invalid); }
+            catch (ArgumentException) { rejected = true; }
+            Require(rejected, "reject invalid edge gap " + invalid);
+        }
         Require(V3TagValidationPolicy.RightAngle(0, 0, 0, 8, 10, 8, t), "right/up");
         Require(V3TagValidationPolicy.RightAngle(0, 0, 0, -8, -10, -8, t), "left/down");
         Require(V3TagValidationPolicy.RightAngle(10, 20, 10.05, 28, 0, 28.05, t), "within tolerance");
@@ -31,23 +40,24 @@ static class Program
         Require(V3CompactTagPolicy.IsOutward(-5, -9, -1), "lower outward");
         Require(!V3CompactTagPolicy.IsOutward(5, -9, 1), "reject crossed upper");
         Require(!V3CompactTagPolicy.IsOutward(-5, 9, -1), "reject crossed lower");
-        Require(V3CompactTagPolicy.EdgeOffsetPaperMm == 6, "locked paper offset");
         foreach (int scale in new[] { 10, 20, 25, 50, 100 })
         {
-            double offset = V3CompactTagPolicy.EdgeOffsetPaperMm * scale;
-            Require(V3CompactTagPolicy.FirstRow(1000, 100, offset, 1) == 1100 + offset, "upper edge 6mm");
-            Require(V3CompactTagPolicy.FirstRow(1000, 100, offset, -1) == 900 - offset, "lower edge 6mm");
+            double upper = V3CompactTagPolicy.EdgeOffsetPaperMm(1) * scale;
+            double lower = V3CompactTagPolicy.EdgeOffsetPaperMm(-1) * scale;
+            Require(V3CompactTagPolicy.FirstRow(1000, 100, upper, 1) == 1100 + upper, "upper measured edge offset");
+            Require(V3CompactTagPolicy.FirstRow(1000, 100, lower, -1) == 900 - lower, "lower measured edge offset");
         }
         Require(V3CompactTagPolicy.IsLockedRow(16, 16, 0.1), "locked exact");
         Require(!V3CompactTagPolicy.IsLockedRow(16.2, 16, 0.1), "reject displaced first row");
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0, 16.0, 19.0 }, 0.5) == 19.5, "upper rows outward");
         Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0, -19.0, 25.0 }, 0.5) == -19.5, "lower rows outward");
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { -16.0 }, 0.5) == 16, "opposite row ignored");
-        Require(V3CompactTagPolicy.RowSpacingPaperMm == 4, "initial row spacing");
+        Require(Math.Abs(V3CompactTagPolicy.EdgeOffsetPaperMm(1) * 25 - 135.437827) < 0.0001, "MC-2-2 upper edge");
+        Require(Math.Abs(V3CompactTagPolicy.EdgeOffsetPaperMm(-1) * 25 - 145.913957) < 0.0001, "MC-2-2 lower edge");
+        Require(Math.Abs(V3CompactTagPolicy.RowSpacingPaperMm(1) * 25 - 127.343016) < 0.0001, "MC-2-2 upper spacing");
+        Require(Math.Abs(V3CompactTagPolicy.RowSpacingPaperMm(-1) * 25 - 128.150370) < 0.0001, "MC-2-2 lower spacing");
+        Require(Math.Abs(V3CompactTagPolicy.HeadOffsetPaperMm * 25 - 395.204103) < 0.001, "MC-2-2 head offset");
         Require(V3CompactTagPolicy.SpacingIncrementPaperMm == 1, "adaptive step");
-        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(0) == 6, "first leader 6mm");
-        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(1) == 4, "second leader 4mm");
-        Require(V3CompactTagPolicy.LeaderSpacingPaperMm(2) == 4, "third leader 4mm");
         Require(V3CompactTagPolicy.NextRow(16, 0, 1, new[] { 16.0 }, 4) == 20, "upper 4mm");
         Require(V3CompactTagPolicy.NextRow(-16, 0, -1, new[] { -16.0 }, 4) == -20, "lower 4mm");
         V3TagBox recovered;

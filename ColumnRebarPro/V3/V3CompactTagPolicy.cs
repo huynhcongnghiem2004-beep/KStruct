@@ -1,19 +1,31 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace ColumnRebarPro.V3
 {
     internal static class V3CompactTagPolicy
     {
-        internal const double EdgeOffsetPaperMm = 6.0;
-        internal const double RowSpacingPaperMm = 4.0;
+        // MC-2-2, scale 1:25; measured from the actual Revit geometry.
+        internal const double UpperEdgeOffsetPaperMm = 5.417513;
+        internal const double LowerEdgeOffsetPaperMm = 5.836558;
+        internal const double UpperRowSpacingPaperMm = 5.093721;
+        internal const double LowerRowSpacingPaperMm = 5.126015;
+        internal const double HeadOffsetPaperMm = 15.808164;
         internal const double SpacingIncrementPaperMm = 1.0;
 
-        internal static double LeaderSpacingPaperMm(int leaderIndex)
+        internal static double ParseEdgeGap(string value)
         {
-            if (leaderIndex < 0) throw new ArgumentOutOfRangeException(nameof(leaderIndex));
-            return leaderIndex == 0 ? EdgeOffsetPaperMm : RowSpacingPaperMm;
+            double result;
+            if (string.IsNullOrWhiteSpace(value) ||
+                !double.TryParse(value.Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out result) ||
+                double.IsNaN(result) || double.IsInfinity(result) || result <= 0 || result > 100)
+                throw new ArgumentException("Khoảng hở leader đến mép cột phải lớn hơn 0 và không quá 100 mm trên giấy.");
+            return result;
         }
+
+        internal static double EdgeOffsetPaperMm(int direction) => direction > 0 ? UpperEdgeOffsetPaperMm : LowerEdgeOffsetPaperMm;
+        internal static double RowSpacingPaperMm(int direction) => direction > 0 ? UpperRowSpacingPaperMm : LowerRowSpacingPaperMm;
 
         internal static double FirstRow(double centerV, double halfDepth, double offset, int direction)
             => centerV + direction * (halfDepth + offset);

@@ -52,11 +52,26 @@ namespace ColumnRebarPro.V3
             double tolerance = doc.Application.ShortCurveTolerance;
             XYZ columnCenter = Project(view, geometry.At(0, 0, 0));
             XYZ right = view.RightDirection, up = view.UpDirection;
-            var occupiedHeads = V3CrossMainTagEngine.ExistingTagBoxes(doc, view);
+            var occupiedHeads = V3CrossMainTagEngine.DimensionBoxes(doc, view);
             var placedRows = new List<double>();
             var placedHeads = new List<XYZ>();
 
-            foreach (var bar in bars.OrderBy(item => item.Id.Value))
+            // On each half, the bar nearest the chosen tag side gets the inner
+            // row; the opposite bar gets the outer row, as in MC-2-2.
+            int tagSide = configuredMainTag == null ? 1 : (int)V3TagPlacement.Resolve(
+                configuredMainTag.FamilyName, configuredMainTag.Name, V3TagHorizontalSide.Right);
+            Func<Rebar, double> sidePosition = item =>
+            {
+                try
+                {
+                    var cuts = V3CrossMainTagEngine.CutPoints(item, view);
+                    return cuts.Count == 0 ? double.NegativeInfinity :
+                        tagSide * cuts.Average(p => p.DotProduct(right));
+                }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Exception) { return double.NegativeInfinity; }
+            };
+            foreach (var bar in bars.OrderByDescending(sidePosition).ThenBy(item => item.Id.Value))
             {
                 int boxCount = occupiedHeads.Count, rowCount = placedRows.Count, headCount = placedHeads.Count;
                 using (var barAttempt = new SubTransaction(doc))
@@ -152,13 +167,15 @@ namespace ColumnRebarPro.V3
             return covered;
         }
 
-        private static void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
+        private void ApplyCrossMainLeader(Document doc, View view, IndependentTag tag,
             Reference reference, FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads)
         {
-            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, occupiedHeads, placedRows, placedHeads);
+            string value = S("CrossLeaderEdgeGap");
+            double edgeGap = string.IsNullOrWhiteSpace(value) ? 6.0 : V3CompactTagPolicy.ParseEdgeGap(value);
+            V3CrossMainTagEngine.Place(doc, view, tag, reference, symbol, anchor, center, halfWidth, halfDepth, edgeGap, occupiedHeads, placedRows, placedHeads);
         }
 
-        private static bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
+        private bool TryCrossMainTag(Document doc, View view, FamilySymbol symbol,
             Rebar bar, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupiedHeads, List<double> placedRows, List<XYZ> placedHeads, out string error)
         {
             var references = new List<Reference>();

@@ -83,6 +83,8 @@ namespace ColumnRebarPro.V3
         internal void Validate(Document doc, IList<V3SegmentWork> works)
         {
             if (!Enabled) return;
+            if (!string.IsNullOrWhiteSpace(S("CrossLeaderEdgeGap")))
+                V3CompactTagPolicy.ParseEdgeGap(S("CrossLeaderEdgeGap"));
             if (works != null)
             {
                 // Drawing production is allowed only after every column in the
@@ -392,7 +394,7 @@ namespace ColumnRebarPro.V3
                     throw new InvalidOperationException("Không thể gắn Tag đai tại " + view.Name + ": " + tagError);
             }
 
-            // Keep stirrup placement unchanged; main tags avoid the existing stirrup label.
+            // Keep stirrup placement unchanged; main tags may overlap other tags.
             if (mains.Count > 0 && AnnotationEnabled("CrossMainTagEnabled", "CrossShowTag"))
             {
                 int warningStart = MainTagWarnings.Count;

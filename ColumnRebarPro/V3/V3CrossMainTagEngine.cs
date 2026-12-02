@@ -44,7 +44,7 @@ namespace ColumnRebarPro.V3
             return result;
         }
 
-        private static V3TagBox Box(View view, IndependentTag tag)
+        private static V3TagBox Box(View view, Element tag)
         {
             BoundingBoxXYZ box = tag.get_BoundingBox(view);
             if (box == null) throw new InvalidOperationException("Không đọc được BoundingBox của Tag " + tag.Id.Value);
@@ -98,25 +98,25 @@ namespace ColumnRebarPro.V3
             }
         }
 
-        internal static List<V3TagBox> ExistingTagBoxes(Document doc, View view)
+        internal static List<V3TagBox> DimensionBoxes(Document doc, View view)
         {
             doc.Regenerate();
-            var tags = new FilteredElementCollector(doc, view.Id).OfClass(typeof(IndependentTag))
-                .Cast<IndependentTag>().Where(t => t.OwnerViewId == view.Id).ToList();
             var boxes = new List<V3TagBox>();
-            foreach (var tag in tags)
+            // Section dimensions are created before the tags and their text and
+            // witness lines occupy real space in this view. Treat their complete
+            // view-specific bounds as obstacles, not just other tag labels.
+            foreach (var dimension in new FilteredElementCollector(doc, view.Id)
+                .OfClass(typeof(Dimension)).Cast<Dimension>()
+                .Where(d => d.OwnerViewId == view.Id))
             {
-                // No committed edits to existing stirrup tags.
-                try { boxes.Add(MeasureLabel(doc, view, tag)); }
-                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
-                catch (Autodesk.Revit.Exceptions.ApplicationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
-                catch (System.InvalidOperationException) { doc.Regenerate(); boxes.Add(Box(view, tag)); }
+                if (dimension.get_BoundingBox(view) != null)
+                    boxes.Add(Box(view, dimension));
             }
             return boxes;
         }
 
         internal static void Place(Document doc, View view, IndependentTag tag, Reference reference,
-            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
+            FamilySymbol symbol, XYZ anchor, XYZ center, double halfWidth, double halfDepth, double edgeGapPaperMm, List<V3TagBox> occupied, List<double> placedRows, List<XYZ> placedHeads)
         {
             XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
             int side = (int)V3TagPlacement.Resolve(symbol.FamilyName, symbol.Name, V3TagHorizontalSide.Right);
@@ -124,17 +124,16 @@ namespace ColumnRebarPro.V3
             int vertical = V3CompactTagPolicy.VerticalDirection(anchorV);
             double gap = RebarTagPlacement.PaperMillimetres(view, 1);
             double step = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.SpacingIncrementPaperMm);
-            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm);
-            double horizontal = RebarTagPlacement.PaperMillimetres(view, 5);
-            double lift = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.EdgeOffsetPaperMm);
+            double spacing = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.RowSpacingPaperMm(vertical));
+            double horizontal = RebarTagPlacement.PaperMillimetres(view, V3CompactTagPolicy.HeadOffsetPaperMm);
+            double lift = RebarTagPlacement.PaperMillimetres(view, edgeGapPaperMm);
             double maxExtra = RebarTagPlacement.PaperMillimetres(view, 30);
             double u = center.DotProduct(right) + side * (halfWidth + horizontal);
             double centerV = center.DotProduct(up);
             double startV = V3CompactTagPolicy.FirstRow(centerV, halfDepth, lift, vertical);
             double rowTolerance = RebarTagPlacement.PaperMillimetres(view, 0.1);
             bool firstRow = !placedRows.Any(v => V3CompactTagPolicy.VerticalDirection(v - centerV) == vertical);
-            // Reserve the first row exactly at 6 mm. For later tags start just
-            // outside the previous outermost row, then resolve label collisions.
+            // Start at the measured edge offset and row spacing for this side.
             double candidateV = firstRow ? startV : V3CompactTagPolicy.NextRow(
                 startV, centerV, vertical, placedRows, spacing);
 
@@ -170,7 +169,7 @@ namespace ColumnRebarPro.V3
                     double actualV = tag.GetLeaderElbow(reference).DotProduct(up);
                     if (!V3CompactTagPolicy.IsLockedRow(actualV, head.DotProduct(up), rowTolerance))
                         throw new InvalidOperationException("Tag Engine V1.3.2: Leader không nằm đúng hàng yêu cầu tại " + view.Name);
-                    occupied.Add(label);
+                    // Tag labels may overlap; dimensions remain obstacles.
                     placedRows.Add(actualV);
                     placedHeads.Add(tag.TagHeadPosition);
                     return;
@@ -184,7 +183,7 @@ namespace ColumnRebarPro.V3
                     head += right * (side * move);
                     continue;
                 }
-                head += up * (vertical * spacing);
+                head += up * (vertical * step);
             }
             throw new InvalidOperationException("KStruct Tag Engine V1.3.2: không đủ chỗ bố trí Tag trong giới hạn 30 mm trên giấy tại " + view.Name);
         }

@@ -57,7 +57,7 @@ namespace ColumnRebarPro.V3
 
         private readonly string[] _textNames =
         {
-            "SheetName", "SheetNumber", "CrossScale", "LongScale", "SheetRightMargin"
+            "SheetName", "SheetNumber", "CrossScale", "LongScale", "SheetRightMargin", "CrossLeaderEdgeGap"
         };
 
         private readonly string[] _checkNames =
@@ -458,6 +458,8 @@ namespace ColumnRebarPro.V3
             return option != null && option.IsChecked == true;
         }
 
+        internal TextBox CrossLeaderEdgeGapEditor => CrossLeaderEdgeGap;
+
         internal V3TagHorizontalSide SelectedTagSide(string name, V3TagHorizontalSide fallback)
         {
             var box = FindName(name) as ComboBox;
@@ -479,6 +481,8 @@ namespace ColumnRebarPro.V3
 
             if (string.IsNullOrWhiteSpace(SheetName.Text) || string.IsNullOrWhiteSpace(SheetNumber.Text))
                 throw new InvalidOperationException("Nhập tên và số sheet.");
+
+            V3CompactTagPolicy.ParseEdgeGap(CrossLeaderEdgeGap.Text);
 
             foreach (var name in new[] { "TitleBlock", "CrossSectionType", "LongSectionType" })
                 if (((ComboBox)FindName(name)).SelectedItem == null)
