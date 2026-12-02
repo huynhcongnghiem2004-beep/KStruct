@@ -13,6 +13,21 @@ namespace ColumnRebarPro.V3
             var result=new List<ElementId>();if(!Enabled)return result;
             if(works==null||works.Count==0)return result;
             RemoveExistingKStructV3Sheet(doc, works);
+            var sections = BuildSectionViews(doc, works, out ViewSection longitudinal);
+            var first = works[0];
+            string stackMark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            string markName=string.IsNullOrWhiteSpace(stackMark)?("C"+first.Column.Id.Value):stackMark.Trim();
+            string sheetName=SafeSheetTitle(B("UseMarkForSheetName")?markName:S("SheetName"), 240);
+            var sheet=ViewSheet.Create(doc,Id("TitleBlock"));sheet.SheetNumber=SheetNumberFor();
+            sheet.Name=sheetName;
+            doc.Regenerate();PlaceStack(doc,sheet,longitudinal,sections);
+            InspectCompleteSheetLayout(doc, sheet);
+            V4SheetOwnership.Stamp(doc, sheet, works);
+            result.Add(sheet.Id);return result;
+        }
+
+        internal List<View> BuildSectionViews(Document doc, IList<V3SegmentWork> works, out ViewSection longitudinal)
+        {
             var first=works[0];var baseGeometry=first.Geometry;
             XYZ x=baseGeometry.X,y=new XYZ(-x.Y,x.X,0),origin=baseGeometry.Center;
             var points=new List<XYZ>();
@@ -43,7 +58,7 @@ namespace ColumnRebarPro.V3
                 Width=maxX-minX,Depth=maxY-minY,Bottom=bottom,Top=top
             };
             var overview=new V3SegmentWork {Column=first.Column,Segment=first.Segment,Geometry=aggregate,Config=first.Config};
-            var longitudinal=Section(doc,overview,"Long",aggregate.Bottom,top);
+            longitudinal=Section(doc,overview,"Long",aggregate.Bottom,top);
             string mark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             longitudinal.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(string.IsNullOrWhiteSpace(mark)?"MẶT CẮT DỌC TUYẾN CỘT":mark.Trim()+"_MCD1");
             doc.Regenerate();
@@ -71,22 +86,14 @@ namespace ColumnRebarPro.V3
                     doc.Regenerate();Annotate(doc,w,cross,"Cross");
                     if (B("CrossShowValue")) FamilySectionTable(doc, w, cross);
                     FitCrop(doc,cross);
+                    XYZ cut = Project(longitudinal, w.Geometry.At(0, 0, level.Item2));
+                    XYZ span = longitudinal.RightDirection *
+                        (w.Geometry.Width / 2 + V3DrawStyle.P(longitudinal, 3));
+                    ViewSection.CreateReferenceSection(doc, longitudinal.Id, cross.Id, cut - span, cut + span);
                     sections.Add(cross);index++;
                 }
             }
-            // Column documentation contains only longitudinal and transverse sections.
-            string stackMark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
-            string markName=string.IsNullOrWhiteSpace(stackMark)?("C"+first.Column.Id.Value):stackMark.Trim();
-            string sheetName=B("UseMarkForSheetName")?markName:S("SheetName");
-            // Project Marks and user-provided Sheet Names may contain symbols which
-            // are not allowed in Revit element names. Normalize before assigning.
-            sheetName = SafeSheetTitle(sheetName, 240);
-            var sheet=ViewSheet.Create(doc,Id("TitleBlock"));sheet.SheetNumber=SheetNumberFor();
-            sheet.Name=sheetName;
-            doc.Regenerate();PlaceStack(doc,sheet,longitudinal,sections);
-            InspectCompleteSheetLayout(doc, sheet);
-            V4SheetOwnership.Stamp(doc, sheet, works);
-            result.Add(sheet.Id);return result;
+            return sections;
         }
 
         // Inspect the completed sheet, including any non-revision schedules.
