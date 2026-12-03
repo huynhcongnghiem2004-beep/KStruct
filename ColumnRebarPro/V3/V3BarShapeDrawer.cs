@@ -119,7 +119,7 @@ namespace ColumnRebarPro.V3
             var occupiedTagHeads = new List<XYZ>();
 
             Func<double, double, XYZ> P = (x, z) => basePt + right * x + XYZ.BasisZ * z;
-            double cursor = overview.Width / 2 + V3Units.Ft(60 * s);
+            double cursor = overview.Width / 2 + V3Units.Ft(4 * s);
 
             foreach (var sh in shapes)
             {
@@ -198,7 +198,7 @@ namespace ColumnRebarPro.V3
                         (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s)));
                 }
 
-                cursor = xs + sh.LateralMax + V3Units.Ft(22 * s);
+                cursor = xs + sh.LateralMax + V3Units.Ft(4 * s);
             }
 
             // Mở rộng crop để mọi chi tiết nằm trong view (cùng cách ZoneDetail đang làm).
