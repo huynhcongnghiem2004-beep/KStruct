@@ -20,14 +20,13 @@ internal static class Program
         var panels = Regex.Matches(source, @"app\.CreateRibbonPanel\(tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 95, "Expected exactly 95 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 94, "Expected exactly 94 registered KStruct commands; found " + buttons.Count);
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
-        // The new beam editor must remain a direct command independent of the SplitButton state.
-        Require(buttons.Contains("KStruct_BeamRebarModern"),
-            "Missing dedicated beam editor ribbon command.");
+        Require(!buttons.Contains("KStruct_BeamRebarModern"),
+            "The duplicate straight-beam ribbon button must not be registered.");
         Require(Regex.IsMatch(source,
-            @"Add\(beamPanel,\s*dll,\s*""KStruct_BeamRebarModern""[\s\S]*?typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
-            "Modern beam ribbon button must call ReinforceStraightBeamsCommand.");
+            @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
+            "The straight-beam menu item must call ReinforceStraightBeamsCommand.");
         Require(buttons.Distinct(StringComparer.Ordinal).Count() == buttons.Count, "Duplicate Ribbon command IDs");
         Require(panels.Count == 7, "Expected exactly 7 registered panels; found " + panels.Count);
         Require(panels.Distinct(StringComparer.Ordinal).Count() == panels.Count, "Duplicate Ribbon panels");
@@ -107,7 +106,7 @@ internal static class Program
             source.Contains("typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand)") &&
             source.Contains("typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand)"),
             "Unified release must retain V4 column, beam and footing engines");
-        Console.WriteLine("PASS: All 95 commands and the footing dropdown use embedded Navy/Earth PNG icons at both sizes.");
+        Console.WriteLine($"PASS: All {buttons.Count} commands and the footing dropdown use embedded Navy/Earth PNG icons at both sizes.");
     }
 
     private static void Require(bool condition, string message)

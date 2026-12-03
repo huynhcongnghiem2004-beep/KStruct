@@ -61,10 +61,6 @@ namespace SDK_HD.KStruct
                 Add(footingDropdown, dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng đã tạo", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings");
                 var beamPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "KStruct Dầm")
                     ?? app.CreateRibbonPanel(tab, "KStruct Dầm");
-                // Dedicated entry point: a SplitButton remembers its last-selected command,
-                // which can launch a different (legacy) beam tool after an upgrade.
-                // The stable direct button always invokes the new straight-beam WPF editor.
-                Add(beamPanel, dll, "KStruct_BeamRebarModern", "Thép dầm\nMới", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand), "Beam");
                 var beamSplit = beamPanel.AddItem(new SplitButtonData("KStruct_BeamRebarSplit", "Thép dầm")) as SplitButton;
                 Add(beamSplit, dll, "KStruct_BeamRebar", "Thép dầm", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand), "Beam");
                 Add(beamSplit, dll, "KStruct_CurvedBeamRebar", "Thép dầm cong", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceHorizontalCurvedBeamsCommand), "Beam");
