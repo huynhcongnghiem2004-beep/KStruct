@@ -25,7 +25,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw "Unexpected diagnostic references: $refs" }
           if ($LASTEXITCODE -ne 1) { throw 'git grep failed' }
           $global:LASTEXITCODE = 0
-      - name: Check Ribbon command registration (96 commands / 7 panels)
+      - name: Check Ribbon command registration (95 commands / 7 panels)
         run: dotnet run --project tests/RibbonRegistration/RibbonRegistration.csproj --configuration Release
       - name: Test column tag geometry validation policy
         run: dotnet run --project tests/ColumnTagValidator/ColumnTagValidator.csproj --configuration Release

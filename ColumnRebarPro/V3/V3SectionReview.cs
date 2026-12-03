@@ -28,7 +28,7 @@ namespace ColumnRebarPro.V3
                         using (var transaction = new Transaction(doc, "KStruct - Tạo mặt cắt xem trước"))
                         {
                             transaction.Start();
-                            sections = builder.BuildSectionViews(doc, works, out longitudinal);
+                            sections = builder.BuildSectionViews(doc, works, out longitudinal, labelReviewCuts: true);
                             if (transaction.Commit() != TransactionStatus.Committed)
                                 throw new InvalidOperationException("Revit không tạo được mặt cắt xem trước.");
                         }

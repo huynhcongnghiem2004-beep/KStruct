@@ -8,7 +8,7 @@ namespace ColumnRebarPro.V3
 {
     internal sealed partial class V3DrawingBuilder
     {
-        private const double StirrupTagPaperGapMm = 15;
+        private const double StirrupTagPaperGapMm = 4;
 
         // Mặt cắt dọc: P/T chọn phía, nhãn đứng không leader tại giữa vùng đai.
         private void TagStirrupByName(Document doc, V3SegmentWork work, ViewSection view, Rebar bar,

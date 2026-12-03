@@ -20,7 +20,7 @@ internal static class Program
         var panels = Regex.Matches(source, @"app\.CreateRibbonPanel\(tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 96, "Expected exactly 96 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 95, "Expected exactly 95 registered KStruct commands; found " + buttons.Count);
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         // The new beam editor must remain a direct command independent of the SplitButton state.
         Require(buttons.Contains("KStruct_BeamRebarModern"),
@@ -68,12 +68,12 @@ internal static class Program
         var documentation = Regex.Matches(source,
             @"\bAdd\(nativeDocumentationPanel,\s*dll,\s*""(?<id>KStruct_[^""]+)""")
             .Cast<Match>().Select(match => match.Groups["id"].Value).ToArray();
-        Require(documentation.Length == 5, "KStruct Hồ sơ must have five commands");
+        Require(documentation.Length == 4, "KStruct Hồ sơ must have four commands");
         Require(documentation.Contains("KStruct_NumberSelectedElements"), "Missing element numbering command");
         Require(documentation.Contains("KStruct_TagElementAtPickedPoint"), "Missing element tagging command");
         Require(documentation.Contains("KStruct_AuditModel"), "Missing model audit command");
         Require(documentation.Contains("KStruct_AuditModelV2"), "Missing audit V2 command");
-        Require(documentation.Contains("KStruct_V5Workspace"), "Missing V5 workspace Ribbon command");
+        Require(!documentation.Contains("KStruct_V5Workspace"), "Removed V5 workspace must not be registered");
 
         // Every Ribbon path must load its lightweight embedded PNG, generated in the shared palette.
         string iconRenderer = File.ReadAllText(Path.Combine(directory.FullName, "Core", "FlatRibbonIcons.cs"));
@@ -103,19 +103,11 @@ internal static class Program
         Require(!source.Contains("data.Image = Icon(") &&
                 !source.Contains("data.LargeImage = Icon("),
                 "Old Ribbon PNG icon pipeline must be fully replaced");
-        string workspace=File.ReadAllText(Path.Combine(directory.FullName,
-            "NativeDocumentation","V5StructuralWorkspaceCommand.cs"));
-        Require(workspace.Contains("internal const bool Enabled=false;"),
-            "Unified release must keep unverified V5 Rebar Pilot disabled");
-        Require(workspace.Contains("pilot.IsEnabled=V5PilotReleaseGate.Enabled;"),
-            "V5 Pilot must stay disabled in Workspace");
-        Require(workspace.Contains("if(!V5PilotReleaseGate.Enabled)"),
-            "V5 Pilot command must fail closed even if invoked programmatically");
         Require(source.Contains("typeof(global::ColumnRebarPro.V3.ColumnRebarV3Command)") &&
             source.Contains("typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand)") &&
             source.Contains("typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand)"),
             "Unified release must retain V4 column, beam and footing engines");
-        Console.WriteLine("PASS: All 96 commands and the footing dropdown use embedded Navy/Earth PNG icons at both sizes.");
+        Console.WriteLine("PASS: All 95 commands and the footing dropdown use embedded Navy/Earth PNG icons at both sizes.");
     }
 
     private static void Require(bool condition, string message)
