@@ -26,7 +26,7 @@ namespace ColumnRebarPro.V3
             result.Add(sheet.Id);return result;
         }
 
-        internal List<View> BuildSectionViews(Document doc, IList<V3SegmentWork> works, out ViewSection longitudinal)
+        internal List<View> BuildSectionViews(Document doc, IList<V3SegmentWork> works, out ViewSection longitudinal, bool labelReviewCuts = false)
         {
             var first=works[0];var baseGeometry=first.Geometry;
             XYZ x=baseGeometry.X,y=new XYZ(-x.Y,x.X,0),origin=baseGeometry.Center;
@@ -90,6 +90,17 @@ namespace ColumnRebarPro.V3
                     XYZ span = longitudinal.RightDirection *
                         (w.Geometry.Width / 2 + V3DrawStyle.P(longitudinal, 3));
                     ViewSection.CreateReferenceSection(doc, longitudinal.Id, cross.Id, cut - span, cut + span);
+                    if (labelReviewCuts)
+                    {
+                        // These annotations exist only inside the review transaction, which is rolled back.
+                        doc.Create.NewDetailCurve(longitudinal, Line.CreateBound(cut - span, cut + span));
+                        ElementId textType = doc.GetDefaultElementTypeId(ElementTypeGroup.TextNoteType);
+                        if (textType == ElementId.InvalidElementId)
+                            throw new InvalidOperationException("Project chưa có Text Note Type để đánh dấu mặt cắt trong review.");
+                        XYZ labelPosition = cut + longitudinal.RightDirection * V3DrawStyle.P(longitudinal, 1)
+                            + longitudinal.UpDirection * V3DrawStyle.P(longitudinal, 2);
+                        TextNote.Create(doc, longitudinal.Id, labelPosition, index + "-" + index, textType);
+                    }
                     sections.Add(cross);index++;
                 }
             }
