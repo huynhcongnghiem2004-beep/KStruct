@@ -255,7 +255,7 @@ function Save-Icon($path, $family, $action, [int]$size) {
 
 $source = Get-Content $appPath -Raw
 $icons = @{}
-$addPattern = 'Add\([^;]*?"(?<id>KStruct_[^"]+)"\s*,\s*"[^"]*"\s*,\s*typeof\([^)]*\)\s*,\s*"(?<family>[^"]+)"\s*\)'
+$addPattern = '(?:Add\(\s*\w+\s*,\s*dll|Button\(\s*dll)\s*,\s*"(?<id>KStruct_[^"]+)"\s*,\s*"[^"]*"\s*,\s*typeof\([^)]*\)\s*,\s*"(?<family>[^"]+)"\s*\)'
 foreach ($match in [regex]::Matches($source, $addPattern)) {
     $icons[$match.Groups['id'].Value] = $match.Groups['family'].Value
 }

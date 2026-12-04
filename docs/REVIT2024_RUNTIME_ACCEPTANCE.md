@@ -12,10 +12,14 @@
 ## A. Ribbon (bắt buộc)
 | ID | Thao tác | Điều kiện đạt |
 |---|---|---|
-| R01 | Khởi động Revit, mở KStruct | Không có lỗi startup; 7 panel và 92 nút đăng ký |
+| R01 | Khởi động Revit, mở KStruct | Không có lỗi startup; 8 panel và 100 lệnh đăng ký |
 | R02 | Kiểm tra 5 panel đã loại: Khối lượng, Mô hình, Quản lý cấu kiện, Tải trọng, Phân tích | Không xuất hiện |
 | R03 | Mở Thép cột, Thép móng, KStruct Dầm, Cốt thép, Hồ sơ, Thiết lập | Các nút còn giữ gọi được đúng command |
 | R04 | Mở Quản lý panel, ẩn/hiện một panel rồi mở lại Revit | Không có lỗi, panel Thiết lập vẫn truy cập được |
+| R05 | Mở panel **Dim & Tag** trên tab KStruct | Sáu nút bấm trực tiếp, xếp hai cột, mỗi cột ba nút; không qua menu xổ xuống |
+| R06 | Trên mặt bằng có lưới thẳng, chạy lần lượt Dim Tag Dầm/Cột/Móng/Cọc | Dim tới lưới và tag theo category cho đúng nhóm đã chọn; móng và cọc không lẫn nhau. Chạy lại không tạo tag hoặc cặp dim trùng. |
+| R07 | Chạy Tự Động Dim Cột có và không có cột chọn trước | Chỉ tạo dim, không gắn tag; khi không chọn trước thì lấy cột trong mặt bằng |
+| R08 | Chạy Tag Tọa Độ Cột, chọn điểm trên mặt cột và đặt nhãn | Spot Coordinate bám điểm đã chọn; nhấn Esc trước khi đặt không tạo annotation |
 
 ## B. Thép móng
 | ID | Thao tác | Điều kiện đạt |

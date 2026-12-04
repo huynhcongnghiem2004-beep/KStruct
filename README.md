@@ -39,3 +39,12 @@ Cột/dầm chỉ dùng Rebar Shape và Hook có sẵn: [quy tắc và kiểm tr
 ## Gỡ extension chẩn đoán cũ
 
 KStruct DevTools không còn được phân phối trong add-in. Đóng Revit, sao lưu và di chuyển riêng thư mục `%APPDATA%/pyRevit/Extensions/KStructDev.extension` ra ngoài mọi thư mục extension của pyRevit (kiểm tra cả custom extension directories), rồi mở lại Revit. Không gỡ pyRevit hoặc các extension khác. Triển khai DLL mới riêng và kiểm tra trên bản sao mô hình.
+## Dim & Tag
+
+Trên tab **KStruct**, panel **Dim & Tag** có sáu nút trực tiếp trên ribbon. Mở mặt bằng dự án trước khi chạy:
+
+- **Dim Tag Dầm / Cột / Móng / Cọc**: chọn sẵn hoặc chọn các cấu kiện đúng loại. Lệnh tạo dim đến lưới thẳng phù hợp và gắn tag theo category đã nạp trong dự án. Cọc dùng quy tắc nhận diện family cọc của KStruct.
+- **Tự Động Dim Cột**: dim các cột chọn sẵn; nếu không chọn cột thì xử lý cột trong mặt bằng hiện tại. Không gắn tag.
+- **Tag Tọa Độ Cột**: chọn điểm trên mặt cột rồi chọn vị trí đặt Spot Coordinate.
+
+Kiểm tra khai báo ribbon: `dotnet run --project tests/RibbonRegistration/RibbonRegistration.csproj -c Release`. Build add-in: `dotnet build KStruct.csproj -c Release` với Revit 2024 đã cài. Các bước thử trong Revit nằm trong [ma trận nghiệm thu](docs/REVIT2024_RUNTIME_ACCEPTANCE.md).
