@@ -17,9 +17,11 @@
 | R03 | Mở Thép cột, Thép móng, KStruct Dầm, Cốt thép, Hồ sơ, Thiết lập | Các nút còn giữ gọi được đúng command |
 | R04 | Mở Quản lý panel, ẩn/hiện một panel rồi mở lại Revit | Không có lỗi, panel Thiết lập vẫn truy cập được |
 | R05 | Mở panel **Dim & Tag** trên tab KStruct | Sáu nút bấm trực tiếp, xếp hai cột, mỗi cột ba nút; không qua menu xổ xuống |
-| R06 | Trên mặt bằng có lưới thẳng, chạy lần lượt Dim Tag Dầm/Cột/Móng/Cọc | Dim tới lưới và tag theo category cho đúng nhóm đã chọn; móng và cọc không lẫn nhau. Chạy lại không tạo tag hoặc cặp dim trùng. |
+| R06 | Trên mặt bằng có lưới thẳng, chạy lần lượt Dim Tag Dầm/Cột/Móng | Dim tới lưới và tag theo category cho đúng nhóm đã chọn; móng và cọc không lẫn nhau. Chạy lại không tạo tag hoặc cặp dim trùng. |
 | R07 | Chạy Tự Động Dim Cột có và không có cột chọn trước | Chỉ tạo dim, không gắn tag; khi không chọn trước thì lấy cột trong mặt bằng |
 | R08 | Chạy Tag Tọa Độ Cột, chọn điểm trên mặt cột và đặt nhãn | Spot Coordinate bám điểm đã chọn; nhấn Esc trước khi đặt không tạo annotation |
+| R09 | Chạy Dim Tag Cọc trên mặt bằng có cọc vuông/tròn, lưới thẳng và tag Structural Foundation; thử có và không chọn trước cọc | Bản xem trước đúng phạm vi; thay ngưỡng đổi cụm; kéo/căn hàng/lật/xóa/hoàn tác cập nhật đúng. Hủy không ghi dữ liệu. |
+| R10 | Trong Dim Tag Cọc, bật dim lưới và ghi Mark, chọn kiểu Dim/Tag rồi áp dụng; chạy lại với chế độ thay thế | Chú thích bám tham chiếu và vị trí xem trước, đúng kiểu đã chọn. Mark theo thứ tự xem trước; chỉ thay Dim/Tag KStruct trong phạm vi, giữ nguyên chú thích thủ công. |
 
 ## B. Thép móng
 | ID | Thao tác | Điều kiện đạt |

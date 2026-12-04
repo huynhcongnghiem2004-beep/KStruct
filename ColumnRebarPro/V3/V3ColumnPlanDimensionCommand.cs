@@ -21,7 +21,7 @@ namespace ColumnRebarPro.V3
             public bool AllowReference(Reference reference, XYZ position) { return false; }
         }
 
-        private sealed class FaceRef
+        internal sealed class FaceRef
         {
             public Reference Reference;
             public XYZ Point;
@@ -169,7 +169,7 @@ namespace ColumnRebarPro.V3
                    category == (long)BuiltInCategory.OST_Walls;
         }
 
-        private static IEnumerable<FaceRef> GetFamilyCenterReferences(FamilyInstance instance)
+        internal static IEnumerable<FaceRef> GetFamilyCenterReferences(FamilyInstance instance)
         {
             if (!(instance.Location is LocationPoint location)) yield break;
             var transform = instance.GetTransform();
@@ -207,7 +207,7 @@ namespace ColumnRebarPro.V3
             return view.Origin.Z;
         }
 
-        private static List<FaceRef> GetVerticalFaces(Element instance)
+        internal static List<FaceRef> GetVerticalFaces(Element instance)
         {
             var result = new List<FaceRef>();
             var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine };

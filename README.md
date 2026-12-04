@@ -43,7 +43,8 @@ KStruct DevTools không còn được phân phối trong add-in. Đóng Revit, s
 
 Trên tab **KStruct**, panel **Dim & Tag** có sáu nút trực tiếp trên ribbon. Mở mặt bằng dự án trước khi chạy:
 
-- **Dim Tag Dầm / Cột / Móng / Cọc**: chọn sẵn hoặc chọn các cấu kiện đúng loại. Lệnh tạo dim đến lưới thẳng phù hợp và gắn tag theo category đã nạp trong dự án. Cọc dùng quy tắc nhận diện family cọc của KStruct.
+- **Dim Tag Dầm / Cột / Móng**: chọn sẵn hoặc chọn các cấu kiện đúng loại. Lệnh tạo dim đến lưới thẳng phù hợp và gắn tag theo category đã nạp trong dự án.
+- **Dim Tag Cọc**: chọn trước cọc hoặc để trống để lấy cọc trong mặt bằng. Cửa sổ xem trước cho phép chỉnh ngưỡng gom cụm, thứ tự đánh số, loại Dim/Tag và tùy chọn dim lưới; bấm **Xếp lại** sau khi sửa thiết lập. Kéo Dim/Tag để dời, giữ Alt để bỏ căn hàng, Space để lật, Delete để bỏ và Ctrl+Z để hoàn tác. Bản xem trước dùng hình bao của cọc và nhãn Mark minh họa; ký hiệu thực tế theo family đã chọn. **Áp dụng vào Revit** mới ghi thay đổi; ghi Mark là tùy chọn. Chế độ thay thế chỉ xóa Dim/Tag do cửa sổ này tạo trong phạm vi áp dụng.
 - **Tự Động Dim Cột**: dim các cột chọn sẵn; nếu không chọn cột thì xử lý cột trong mặt bằng hiện tại. Không gắn tag.
 - **Tag Tọa Độ Cột**: chọn điểm trên mặt cột rồi chọn vị trí đặt Spot Coordinate.
 

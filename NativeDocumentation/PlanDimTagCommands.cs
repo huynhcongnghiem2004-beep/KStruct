@@ -36,7 +36,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
     public sealed class PileDimTagCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
-            => PlanDimTag.Run(data, ref message, "Dim Tag Cọc", PlanDimTag.IsPile);
+            => PileDimTagWorkflow.Run(data, ref message);
     }
 
     [Transaction(TransactionMode.Manual)]
