@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Xml.Serialization;
 using Autodesk.Revit.DB;
+using SDK_HD.KStruct.RevitPreview;
 using Color = System.Windows.Media.Color;
 using Grid = System.Windows.Controls.Grid;
 using Path = System.IO.Path;
@@ -109,8 +110,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var header = new StackPanel{Margin=new Thickness(10,5,10,7)}; header.Children.Add(new TextBlock{Text="Bản vẽ dầm",FontSize=22,FontWeight=FontWeights.SemiBold,Foreground=new SolidColorBrush(Color.FromRgb(39,61,99))}); header.Children.Add(new TextBlock{Text="Cấu hình bản vẽ • Xem trước trực quan",Foreground=new SolidColorBrush(Color.FromRgb(89,116,164)),Margin=new Thickness(0,3,0,0)}); header.Children.Add(new TextBlock{Text="BS-A1-25-BEAM-DX",Foreground=Teal,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,0)}); DockPanel.SetDock(header,Dock.Top); root.Children.Add(header);
             var footer = new DockPanel{Margin=new Thickness(8,10,8,3),LastChildFill=false}; var brand=new TextBlock{Text="KSTRUCT · Beam documentation",Foreground=new SolidColorBrush(Color.FromRgb(89,116,164)),VerticalAlignment=VerticalAlignment.Center}; DockPanel.SetDock(brand,Dock.Left); footer.Children.Add(brand); var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right}; var cancel=Button("Đóng",70); var apply=Button("Áp dụng",92); apply.Background=Teal; apply.Foreground=Brushes.White; buttons.Children.Add(cancel); buttons.Children.Add(apply); DockPanel.SetDock(buttons,Dock.Right); footer.Children.Add(buttons); DockPanel.SetDock(footer,Dock.Bottom); root.Children.Add(footer); root.Children.Add(body);
             window.Content=root; new WindowInteropHelper(window).Owner=owner;
-            Action draw=()=>DrawPreview(preview, titleBlock.SelectedItem as TypeChoice, sheetNumber.Text, sheetName.Text, cross.IsChecked==true, longitudinal.IsChecked==true);
-            window.Loaded+=(s,e)=>draw(); window.SizeChanged+=(s,e)=>draw(); titleBlock.SelectionChanged+=(s,e)=>draw(); sheetNumber.TextChanged+=(s,e)=>draw(); sheetName.TextChanged+=(s,e)=>draw(); cross.Checked+=(s,e)=>draw(); cross.Unchecked+=(s,e)=>draw(); longitudinal.Checked+=(s,e)=>draw(); longitudinal.Unchecked+=(s,e)=>draw();
+            Document previewDoc = sectionTypes.FirstOrDefault()?.Document ?? titleBlocks.FirstOrDefault()?.Document;
+            ProjectTagSnapshot beamProjectTags = RevitProjectTagCatalog.ReadForCategory(previewDoc, BuiltInCategory.OST_StructuralFramingTags);
+            Action draw=()=>DrawPreview(preview, titleBlock.SelectedItem as TypeChoice, sheetNumber.Text, sheetName.Text, cross.IsChecked==true, longitudinal.IsChecked==true, dimensions.IsChecked==true, beamProjectTags);
+            window.Loaded+=(s,e)=>draw(); window.SizeChanged+=(s,e)=>draw(); titleBlock.SelectionChanged+=(s,e)=>draw(); sheetNumber.TextChanged+=(s,e)=>draw(); sheetName.TextChanged+=(s,e)=>draw(); cross.Checked+=(s,e)=>draw(); cross.Unchecked+=(s,e)=>draw(); longitudinal.Checked+=(s,e)=>draw(); longitudinal.Unchecked+=(s,e)=>draw(); dimensions.Checked+=(s,e)=>draw(); dimensions.Unchecked+=(s,e)=>draw();
             cancel.Click+=(s,e)=>window.DialogResult=false;
             BeamDocumentationOptions result=null;
             apply.Click+=(s,e)=>
@@ -147,16 +150,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static string TemplatePath()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"KStruct","BeamDocumentationTemplates.xml");
         private static TextBlock Label(string text)=>new TextBlock{Text=text,Margin=new Thickness(3,2,3,0),Foreground=new SolidColorBrush(Color.FromRgb(56,75,109))};
         private static Button Button(string text,double width)=>new Button{Content=text,Width=width,Height=30,Margin=new Thickness(3),Padding=new Thickness(6,3,6,3),Background=Brushes.White,BorderBrush=Border};
-        private static void DrawPreview(Canvas canvas,TypeChoice block,string number,string name,bool createCross,bool createLong)
+        private static void DrawPreview(Canvas canvas,TypeChoice block,string number,string name,bool createCross,bool createLong,bool addDimensions,ProjectTagSnapshot projectTags)
         {
-            canvas.Children.Clear();double w=Math.Max(400,canvas.ActualWidth),h=Math.Max(300,canvas.ActualHeight);double pad=24,sw=w-pad*2,sh=h-pad*2;var sheet=new Rectangle{Width=sw,Height=sh,Stroke=new SolidColorBrush(Color.FromRgb(119,140,170)),StrokeThickness=1,Fill=Brushes.White};Canvas.SetLeft(sheet,pad);Canvas.SetTop(sheet,pad);canvas.Children.Add(sheet);
-            var title=new TextBlock{Text="DẦM D1.Y5A-1  (SL: 02; L=6.800)",Foreground=Brushes.Black,FontSize=11};Canvas.SetLeft(title,pad+sw*.40);Canvas.SetTop(title,pad+sh*.08);canvas.Children.Add(title);
-            double left=pad+sw*.14,right=pad+sw*.86,y=pad+sh*.31;var body=new Rectangle{Width=right-left,Height=42,Stroke=Brushes.Gray,Fill=new SolidColorBrush(Color.FromRgb(250,250,250))};Canvas.SetLeft(body,left);Canvas.SetTop(body,y);canvas.Children.Add(body);
-            for(int i=0;i<2;i++){double yy=y+8+i*26;var bar=new Line{X1=left+8,X2=right-8,Y1=yy,Y2=yy,Stroke=i==0?Blue:Teal,StrokeThickness=1};canvas.Children.Add(bar);}
-            var dim=new Line{X1=left,X2=right,Y1=y+62,Y2=y+62,Stroke=Brushes.Gray};canvas.Children.Add(dim);var length=new TextBlock{Text="6800",FontSize=10};Canvas.SetLeft(length,(left+right)/2-14);Canvas.SetTop(length,y+64);canvas.Children.Add(length);
-            if(createCross)for(int i=0;i<2;i++){double x=pad+sw*(.32+i*.36),cy=pad+sh*.72;var sec=new Rectangle{Width=42,Height=88,Stroke=Brushes.Gray,Fill=new SolidColorBrush(Color.FromRgb(250,250,250))};Canvas.SetLeft(sec,x);Canvas.SetTop(sec,cy);canvas.Children.Add(sec);var cap=new TextBlock{Text="MẶT CẮT 1-1",FontSize=9};Canvas.SetLeft(cap,x-8);Canvas.SetTop(cap,cy-14);canvas.Children.Add(cap);}
-            if(!createCross&&!createLong){var empty=new TextBlock{Text="Chọn loại mặt cắt để xem trước.",Foreground=Brushes.SlateGray};Canvas.SetLeft(empty,pad+20);Canvas.SetTop(empty,pad+20);canvas.Children.Add(empty);}
-            var bottom=new Rectangle{Width=sw,Height=25,Stroke=new SolidColorBrush(Color.FromRgb(119,140,170)),Fill=new SolidColorBrush(Color.FromRgb(250,251,253))};Canvas.SetLeft(bottom,pad);Canvas.SetTop(bottom,pad+sh-25);canvas.Children.Add(bottom);var footer=new TextBlock{Text=name+"                                       "+number,FontSize=10,Foreground=Teal};Canvas.SetLeft(footer,pad+10);Canvas.SetTop(footer,pad+sh-20);canvas.Children.Add(footer);
+            RevitBeamDrawingPreviewRenderer.Render(canvas, new BeamDrawingPreviewInput
+            {
+                SheetNumber = number,
+                SheetName = name,
+                TitleBlockLabel = block?.Label,
+                CreateLongitudinal = createLong,
+                CreateCross = createCross,
+                AddDimensions = addDimensions,
+                ProjectTags = projectTags
+            });
         }
     }
 }
