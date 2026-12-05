@@ -14,7 +14,7 @@ namespace ColumnRebarPro.V3
             var builder = new V3DrawingBuilder(settings, false, true);
             if (!builder.Enabled)
                 throw new InvalidOperationException("Bật triển khai bản vẽ để xem mặt cắt.");
-            builder.Validate(doc, works);
+            builder.Validate(doc, works, validateSheet: false);
             var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "KStruct-" + Guid.NewGuid().ToString("N")));
             try
             {

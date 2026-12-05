@@ -185,7 +185,7 @@ namespace ColumnRebarPro.V3
         {
             Line line = grid.Curve as Line;
             if (line == null) return null;
-            Reference reference = useElementReference ? new Reference(grid) : line.Reference;
+            Reference reference = useElementReference ? new Reference(grid) : (line.Reference ?? new Reference(grid));
             if (reference == null) return null;
             XYZ direction = line.Direction;
             if (Math.Abs(direction.Z) > 0.02) return null;

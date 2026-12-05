@@ -250,8 +250,8 @@ namespace ColumnRebarPro.V3
             SetTableNumber(table, "Bar Diameter_Main Rebar", c.MainDiameter, true);
             SetTableNumber(table, "Bar Diameter_StirrupTop&Bot", c.TieDiameter, true);
             SetTableNumber(table, "Bar Diameter_Stirrup Mid", c.TieDiameter, true);
-            SetTableNumber(table, "Spacing_Stirrup Top&Bot", fixedNumber ? c.EndTieCount : c.EndSpacing, !fixedNumber);
-            SetTableNumber(table, "Spacing_Stirrup Mid", fixedNumber ? c.MidTieCount : c.MidSpacing, !fixedNumber);
+            SetTableStirrupSpacing(table, "Spacing_Stirrup Top&Bot", fixedNumber, c.EndTieCount, c.EndSpacing);
+            SetTableStirrupSpacing(table, "Spacing_Stirrup Mid", fixedNumber, c.MidTieCount, c.MidSpacing);
             SetTableBoolean(table, "VNI", true);
             SetTableBoolean(table, "ENG", false);
 
@@ -269,6 +269,29 @@ namespace ColumnRebarPro.V3
             if (Math.Abs(shift) > 1e-8)
                 ElementTransformUtils.MoveElement(doc, table.Id, up * shift);
             return table;
+        }
+
+        private static void SetTableStirrupSpacing(FamilyInstance table, string name, bool fixedNumber, int count, double spacingMm)
+        {
+            if (!fixedNumber)
+            {
+                SetTableNumber(table, name, spacingMm, true);
+                return;
+            }
+            Parameter parameter = RequireTableParameter(table, name);
+            if (parameter.StorageType == StorageType.Double)
+            {
+                var dataType = parameter.Definition.GetDataType();
+                bool usesMillimeters = dataType != SpecTypeId.Number &&
+                    UnitUtils.IsMeasurableSpec(dataType) &&
+                    UnitUtils.IsValidUnit(dataType, UnitTypeId.Millimeters);
+                if (usesMillimeters)
+                {
+                    SetTableNumber(table, name, spacingMm > 0 ? spacingMm : count, true);
+                    return;
+                }
+            }
+            SetTableNumber(table, name, count, false);
         }
 
         private static void SetTableNumber(FamilyInstance table, string name, double value, bool isLength)

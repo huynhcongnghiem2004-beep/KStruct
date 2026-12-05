@@ -119,7 +119,8 @@ namespace ColumnRebarPro.V3
             var occupiedTagHeads = new List<XYZ>();
 
             Func<double, double, XYZ> P = (x, z) => basePt + right * x + XYZ.BasisZ * z;
-            double cursor = overview.Width / 2 + V3Units.Ft(4 * s);
+            bool bendingDim = AnnotationEnabled("LongBendingDimensionEnabled", "LongShowValue");
+            double cursor = overview.Width / 2 + V3Units.Ft((bendingDim ? 14 : 6) * s);
 
             foreach (var sh in shapes)
             {
@@ -173,6 +174,7 @@ namespace ColumnRebarPro.V3
                     double len = Math.Abs(sh.Pts[i + 1].Z - sh.Pts[i].Z);
                     if (len > bestLen && Math.Abs(sh.Pts[i + 1].X - sh.Pts[i].X) < 1e-6) { bestLen = len; midZ = (sh.Pts[i].Z + sh.Pts[i + 1].Z) / 2; }
                 }
+                double rightEdge = xs + sh.LateralMax;
                 var tagSymbol = doc.GetElement(tagType) as FamilySymbol;
                 if (tagSymbol != null && AnnotationEnabled("LongBendingTagEnabled", "LongShowValue"))
                 {
@@ -188,17 +190,47 @@ namespace ColumnRebarPro.V3
                     head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
                         view, head, occupiedTagHeads, 5);
                     var sub = sh.Bar.GetSubelements().FirstOrDefault();
-                    var reference = sub == null ? new Reference(sh.Bar) : sub.GetReference();
-                    var tag = IndependentTag.Create(doc, tagType, view.Id, reference, true,
-                        TagOrientation.Horizontal, anchor);
-                    KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
-                    V3TagValidator.FreeEnd(doc, view, tag, reference, anchor, head, false);
+                    var candidates = new List<Reference>();
+                    if (sub != null) candidates.Add(sub.GetReference());
+                    candidates.Add(new Reference(sh.Bar));
+                    bool tagged = false;
+                    Exception lastTagEx = null;
+                    foreach (Reference candidate in candidates)
+                    {
+                        using (var step = new SubTransaction(doc))
+                        {
+                            step.Start();
+                            try
+                            {
+                                var tag = IndependentTag.Create(doc, tagType, view.Id, candidate, true,
+                                    TagOrientation.Horizontal, anchor);
+                                Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidate;
+                                KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
+                                V3TagValidator.FreeEnd(doc, view, tag, taggedRef, anchor, head, false);
+                                step.Commit();
+                                tagged = true;
+                                break;
+                            }
+                            catch (Exception ex)
+                            {
+                                lastTagEx = ex;
+                                if (step.GetStatus() == TransactionStatus.Started)
+                                    step.RollBack();
+                            }
+                        }
+                    }
+                    if (!tagged && lastTagEx != null)
+                        throw new InvalidOperationException("Không thể gắn Tag khai triển thép dọc: " + lastTagEx.Message, lastTagEx);
                     occupiedTagHeads.Add(head);
-                    touched.Add(head); touched.Add(head + right *
-                        (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s)));
+                    touched.Add(head);
+                    XYZ tagFar = head + right *
+                        (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s));
+                    touched.Add(tagFar);
+                    if (side == V3TagHorizontalSide.Right)
+                        rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
                 }
 
-                cursor = xs + sh.LateralMax + V3Units.Ft(4 * s);
+                cursor = rightEdge + V3Units.Ft((bendingDim ? 12 : 6) * s);
             }
 
             // Mở rộng crop để mọi chi tiết nằm trong view (cùng cách ZoneDetail đang làm).

@@ -26,10 +26,9 @@ namespace ColumnRebarPro.V3
 
     public static class ColumnStackFinder
     {
-        public static string GetMark(FamilyInstance col)
+        private static string GetRawMark(FamilyInstance col)
         {
             if (col == null) return string.Empty;
-
             var p = col.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
             if (p != null)
             {
@@ -37,13 +36,19 @@ namespace ColumnRebarPro.V3
                 if (!string.IsNullOrWhiteSpace(value))
                     return value.Trim();
             }
+            return string.Empty;
+        }
 
-            return "C" + col.Id.Value;
+        public static string GetMark(FamilyInstance col)
+        {
+            if (col == null) return string.Empty;
+            string raw = GetRawMark(col);
+            return string.IsNullOrEmpty(raw) ? "C" + col.Id.Value : raw;
         }
 
         public static List<ColumnSegment> Find(Document doc, FamilyInstance selected, double xyToleranceMm = 50)
         {
-            string selectedMark = GetMark(selected);
+            string selectedRawMark = GetRawMark(selected);
 
             V3Geometry refGeom = V3GeometryReader.Read(selected);
             double tolerance = V3Units.Ft(xyToleranceMm);
@@ -64,13 +69,11 @@ namespace ColumnRebarPro.V3
 
                 if (!(col.Location is LocationPoint)) continue;
 
-                bool useMarkMatch = !string.IsNullOrWhiteSpace(selectedMark) &&
-                    !selectedMark.StartsWith("C", StringComparison.OrdinalIgnoreCase);
-
-                if (useMarkMatch)
+                if (!string.IsNullOrEmpty(selectedRawMark))
                 {
-                    string otherMark = GetMark(col);
-                    if (!string.Equals(otherMark, selectedMark, StringComparison.OrdinalIgnoreCase))
+                    string otherRawMark = GetRawMark(col);
+                    if (!string.IsNullOrEmpty(otherRawMark) &&
+                        !string.Equals(otherRawMark, selectedRawMark, StringComparison.OrdinalIgnoreCase))
                         continue;
                 }
 

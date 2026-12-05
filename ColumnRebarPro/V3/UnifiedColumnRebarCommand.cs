@@ -32,8 +32,62 @@ namespace ColumnRebarPro.V3
     [Transaction(TransactionMode.Manual)]
     public sealed class UnifiedColumnRebarCommand : IExternalCommand
     {
-        // Ngưỡng tỉ lệ bounding box để phân biệt cột tròn (width/depth ≈ 1)
-        private const double RoundColumnRatio = 0.08;
+        private static bool IsRoundColumn(FamilyInstance col)
+        {
+            var opts = new Options
+            {
+                ComputeReferences = false,
+                IncludeNonVisibleObjects = false,
+                DetailLevel = ViewDetailLevel.Fine
+            };
+            GeometryElement geom = col.get_Geometry(opts);
+            int verticalCylinders = 0;
+            int verticalPlanes = 0;
+            CountVerticalFaces(geom, ref verticalCylinders, ref verticalPlanes);
+
+            if (verticalCylinders > 0 && verticalPlanes == 0)
+                return true;
+            if (verticalPlanes >= 3 && verticalCylinders == 0)
+                return false;
+            if (verticalCylinders > 0 && verticalPlanes > 0)
+                return verticalCylinders > verticalPlanes;
+
+            // Fallback when solid geometry is unavailable: inspect family/type name rather than
+            // bounding-box aspect ratio (which misclassifies square and 45°-rotated columns).
+            string familyName = col.Symbol?.FamilyName ?? string.Empty;
+            string typeName = col.Symbol?.Name ?? string.Empty;
+            string combined = (familyName + " " + typeName).ToLowerInvariant();
+            return combined.Contains("round") || combined.Contains("circular") ||
+                   combined.Contains("tròn") || combined.Contains("tron");
+        }
+
+        private static void CountVerticalFaces(GeometryElement geom, ref int verticalCylinders, ref int verticalPlanes)
+        {
+            if (geom == null) return;
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is Solid solid && solid.Volume > 1e-9)
+                {
+                    foreach (Face face in solid.Faces)
+                    {
+                        if (face is CylindricalFace cf)
+                        {
+                            if (Math.Abs(cf.Axis.Normalize().DotProduct(XYZ.BasisZ)) > 0.9)
+                                verticalCylinders++;
+                        }
+                        else if (face is PlanarFace pf)
+                        {
+                            if (Math.Abs(pf.FaceNormal.Normalize().DotProduct(XYZ.BasisZ)) < 0.1)
+                                verticalPlanes++;
+                        }
+                    }
+                }
+                else if (obj is GeometryInstance inst)
+                {
+                    CountVerticalFaces(inst.GetInstanceGeometry(), ref verticalCylinders, ref verticalPlanes);
+                }
+            }
+        }
 
         private sealed class ColumnFilter : ISelectionFilter
         {
@@ -82,8 +136,7 @@ namespace ColumnRebarPro.V3
                     double d = box.Max.Y - box.Min.Y;
                     if (w <= 0 || d <= 0) { unclassified.Add("Cột " + col.Id.Value + ": BoundingBox không hợp lệ"); continue; }
 
-                    double ratio = Math.Abs(w - d) / Math.Max(w, d);
-                    if (ratio <= RoundColumnRatio)
+                    if (IsRoundColumn(col))
                         roundColumns.Add(col);
                     else
                         rectColumns.Add(col);
