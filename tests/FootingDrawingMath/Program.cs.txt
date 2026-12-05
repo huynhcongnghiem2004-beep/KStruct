@@ -72,6 +72,14 @@ internal static class Program
         Check(slab.All(p=>p.X+p.Y>=5-1e-7&&p.X+p.Y<=5.5+1e-7),"Depth clipping must discard silhouette outside the slab, not keep the whole overlapping triangle");
         Check(FootingDrawingMath.ClipDepth(new[]{new DrawingPoint3(0,0,2),new DrawingPoint3(1,0,2),new DrawingPoint3(0,1,3)},0,1).Count==0,"Faces completely outside depth must disappear");
         Check(FootingDrawingMath.ClipDepth(new[]{new DrawingPoint3(0,0,.5),new DrawingPoint3(1,0,.5),new DrawingPoint3(0,1,.5)},0,1).Count==3,"Faces inside depth must stay unchanged");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("M_Pile Cap-4 Pile", "2400x2400"), "English pile cap family must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Đài cọc 3 cọc", "DC1"), "Vietnamese pile cap family must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Móng cọc D400", "MC-1"), "Móng cọc must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Dai coc 2", "T1"), "Unaccented Dai coc must be detected as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Móng đơn đại trà", "MD1"), "Isolated footing with 'đại' must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Móng đơn dài", "MD-2000"), "Isolated footing with 'dài' must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Footing Capacity Check", "F1"), "Substring 'cap' inside another word must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("", ""), "Empty family/type name must not be classified as pile cap");
         Console.WriteLine("PASS: "+checks+" foundation view-range and beam-boundary geometry checks");
     }
 }

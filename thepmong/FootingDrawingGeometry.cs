@@ -43,10 +43,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Min = new XYZ(p.Min(x => x.X), p.Min(x => x.Y), p.Min(x => x.Z)),
                 Max = new XYZ(p.Max(x => x.X), p.Max(x => x.Y), p.Max(x => x.Z)) };
         }
-        internal static List<XYZ> Rectangle(FamilyInstance host, double marginMm)
+        internal static List<XYZ> Rectangle(FamilyInstance host, double marginMm, IList<string> warnings = null)
         {
             BoundingBoxXYZ bounds = LocalBounds(host);
-            // Confirm an actual rectangular footprint instead of silently offsetting a world bounding box.
+            // Confirm an actual rectangular footprint; for triangular/chamfered/L-shaped caps,
+            // fall back to the host-aligned local bounding box and report a warning.
             var edges = new List<List<XYZ>>();
             CollectHorizontalLoops(host.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine }), edges);
             Transform inv = bounds.Transform.Inverse;
@@ -63,7 +64,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double boxArea = (bounds.Max.X - bounds.Min.X) * (bounds.Max.Y - bounds.Min.Y);
                 return aligned && Math.Abs(area - boxArea) < Math.Max(1e-6, boxArea * 1e-6);
             });
-            if (!valid) throw new InvalidOperationException("Crop chính xác hiện hỗ trợ móng có biên chữ nhật theo trục family. Móng này cần cấu hình biên riêng.");
+            if (!valid)
+                warnings?.Add("Móng " + host.Id.Value + " không có biên chữ nhật đều theo trục family; dùng khung bao cục bộ theo trục family để crop mặt bằng.");
             double m = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
             double x0 = bounds.Min.X - m, x1 = bounds.Max.X + m, y0 = bounds.Min.Y - m, y1 = bounds.Max.Y + m;
             return new[] { new XYZ(x0,y0,0), new XYZ(x1,y0,0), new XYZ(x1,y1,0), new XYZ(x0,y1,0) }
@@ -93,9 +95,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 else if (obj is GeometryInstance instance) CollectHorizontalLoops(instance.GetInstanceGeometry(), loops);
             }
         }
-        internal static void SetPlanCrop(ViewPlan view, FamilyInstance host, double marginMm)
+        internal static void SetPlanCrop(ViewPlan view, FamilyInstance host, double marginMm, IList<string> warnings = null)
         {
-            List<XYZ> points = Rectangle(host, marginMm);
+            List<XYZ> points = Rectangle(host, marginMm, warnings);
             XYZ normal = view.ViewDirection.Normalize();
             points = points.Select(p => p - normal * (p - view.Origin).DotProduct(normal)).ToList();
             var loop = new CurveLoop();

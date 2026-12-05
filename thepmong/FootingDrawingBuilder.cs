@@ -82,12 +82,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             // Save every view/link first so Top and Bot callouts can share the native Detail markers.
             if (linkedDetails.Count > 0)
-                foreach (ViewPlan callout in outputs.Select(output => output.View).OfType<ViewPlan>())
-                    FootingDrawingDetailLinks.Refresh(doc, footing, callout, linkedDetails, warnings);
+            {
+                List<ViewPlan> callouts = outputs.Select(output => output.View).OfType<ViewPlan>().ToList();
+                FootingDrawingDetailLinks.Refresh(doc, footing, callouts, linkedDetails, warnings);
+            }
             if (p.UseDetailedLayout) FootingDrawingSheetLayout.Place(doc, sheet, outputs.Select(x => x.View).ToList(), p, warnings);
-            else PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings);
-            // Both the simple and detailed sheet flows must prevent invalid viewport overlap.
-            FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList());
+            else
+            {
+                PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings);
+                FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList());
+            }
             return sheet;
         }
 
@@ -95,8 +99,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingConfiguration config, HashSet<string> names, bool topLayer, IList<string> warnings)
         {
             FootingDrawingProfile p = config.Profile;
-            List<Rebar> bars = GetHostedBars(doc, footing);
-            List<Rebar> layerBars = bars.Where(x => IsLayer(x, box, topLayer)).ToList();
             ViewPlan view;
             if (p.CreateCallouts)
             {
@@ -126,9 +128,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             string layer = topLayer ? "Top" : "Bot";
             view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-" + layer), names);
+            names.Add(view.Name);
             FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
-            if (view.Scale != p.PlanScale) view.Scale = p.PlanScale;
-            if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm);
+            SetViewScaleOrThrow(view, p.PlanScale, "mặt bằng");
+            if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
             if (p.UsePlanDetailComponents)
             {
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
@@ -208,8 +211,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing,
                     i == 0 ? "Detail-X" : "Detail-Y"), names);
+                names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
-                view.Scale = p.SectionScale;
+                SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
                 view.CropBoxActive = true;
                 view.CropBoxVisible = false;
                 result.Add(view);
@@ -278,10 +282,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
-                if (view.Scale != p.SectionScale) view.Scale = p.SectionScale;
+                SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
                 view.CropBoxActive = true; view.CropBoxVisible = false;
-                view.DetailLevel = ViewDetailLevel.Fine; view.Discipline = ViewDiscipline.Structural;
-                if (view.Scale != p.SectionScale) throw new InvalidOperationException("Template mặt cắt khóa tỷ lệ khác tỷ lệ đã chọn.");
+                TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
                     throw new InvalidOperationException("View/template mặt cắt đang ẩn cốt thép; hãy chọn template khác.");
                 ConfigureAnnotationCrop(view, p);
@@ -401,9 +404,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch (Exception ex) { warnings.Add("Bỏ qua tag cho " + target.Id.Value + " trong " + view.Name + ": " + ex.Message); }
         }
 
-        private static List<Rebar> GetHostedBars(Document doc, FamilyInstance footing) => new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType()
-            .Cast<Rebar>().Where(x => x.GetHostId() == footing.Id).ToList();
-        private static bool IsLayer(Rebar rebar, BoundingBoxXYZ host, bool top) => FootingDrawingVisibility.InLayer(rebar, host, top);
+        private static void SetViewScaleOrThrow(View view, int targetScale, string label)
+        {
+            if (view.Scale == targetScale) return;
+            try { view.Scale = targetScale; }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            {
+                throw new InvalidOperationException("Template " + label + " đang khóa tỷ lệ 1:" + view.Scale +
+                    " (khác 1:" + targetScale + "). Hãy bật 'Áp template một lần' hoặc chọn template phù hợp.", ex);
+            }
+            if (view.Scale != targetScale)
+                throw new InvalidOperationException("Template " + label + " khóa tỷ lệ 1:" + view.Scale +
+                    " khác tỷ lệ đã chọn 1:" + targetScale + ".");
+        }
+
+        private static void TrySetSectionDisplay(ViewSection view, IList<string> warnings)
+        {
+            if (view.DetailLevel != ViewDetailLevel.Fine)
+            {
+                try { view.DetailLevel = ViewDetailLevel.Fine; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings.Add(view.Name + ": Template mặt cắt đang khóa Detail Level; giữ theo template."); }
+            }
+            if (view.Discipline != ViewDiscipline.Structural)
+            {
+                try { view.Discipline = ViewDiscipline.Structural; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings.Add(view.Name + ": Template mặt cắt đang khóa Discipline; giữ theo template."); }
+            }
+        }
         private static void SetPlanCrop(ViewPlan view, BoundingBoxXYZ source, double marginMm)
         {
             List<XYZ> corners = WorldCorners(source);
@@ -500,12 +529,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             List<XYZ> corners = FootingDrawingStorage.Version(view) >= 2 ? FootingDrawingGeometry.WorldVertices(footing) : WorldCorners(source);
             XYZ x = transform.BasisX.Normalize(), y = transform.BasisY.Normalize(), z = transform.BasisZ.Normalize(), origin = transform.Origin;
+            FootingDrawingProfile saved = FootingDrawingDetailState.Read(view, footing, out IList<string> ignoredSections);
             double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
+            double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
+                ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
+                : margin;
             view.CropBox = new BoundingBoxXYZ
             {
                 Transform = transform,
                 Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-margin,
-                    corners.Min(p => (p-origin).DotProduct(y))-margin,
+                    corners.Min(p => (p-origin).DotProduct(y))-bottomMargin,
                     detailed && view is ViewSection ? prior.Min.Z : corners.Min(p => (p-origin).DotProduct(z))-margin),
                 Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+margin,
                     corners.Max(p => (p-origin).DotProduct(y))+margin,
@@ -513,11 +546,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             view.CropBoxActive = true;
             if (view is ViewPlan exactPlan && FootingDrawingStorage.Version(view) >= 2)
-                FootingDrawingGeometry.SetPlanCrop(exactPlan, footing, marginMm);
+                FootingDrawingGeometry.SetPlanCrop(exactPlan, footing, marginMm, warnings);
             if (view is ViewPlan plan && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                FootingDrawingProfile saved = FootingDrawingDetailState.Read(view, footing, out IList<string> ignoredSections);
                 // The Detail Item mode deliberately hides the native Rebar only in generated plan views.
                 // Do not re-enable Rebar or alter view filters when recomputing the crop.
                 if (saved == null || !saved.UsePlanDetailComponents)
@@ -597,20 +629,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return result;
         }
         internal static bool IsPileCapForPolicy(FamilyInstance footing) => IsPileCap(footing);
-        private static bool IsPileCap(FamilyInstance footing)
-        {
-            if (footing == null) return false;
-            string fam = footing.Symbol?.FamilyName ?? "";
-            string typ = footing.Name ?? "";
-            return fam.IndexOf("cọc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   fam.IndexOf("coc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   fam.IndexOf("pile", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   fam.IndexOf("cap", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   fam.IndexOf("đài", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   fam.IndexOf("dai", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   typ.IndexOf("cọc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                   typ.IndexOf("pile", StringComparison.OrdinalIgnoreCase) >= 0;
-        }
+        private static bool IsPileCap(FamilyInstance footing) =>
+            footing != null && FootingDrawingLayerPolicy.DetectPileCap(footing.Symbol?.FamilyName, footing.Name);
 
         private static string FormatName(string pattern, FamilyInstance footing, FootingDrawingProfile profile)
         {
