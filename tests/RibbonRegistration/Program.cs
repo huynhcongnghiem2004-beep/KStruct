@@ -15,12 +15,12 @@ internal static class Program
         if (directory == null) throw new InvalidOperationException("Cannot locate the KStruct repository root.");
 
         string source = File.ReadAllText(Path.Combine(directory.FullName, "App.cs"));
-        var buttons = Regex.Matches(source, @"\bAdd\(\s*\w+\s*,\s*dll\s*,\s*""(?<id>KStruct_[^""]+)""")
+        var buttons = Regex.Matches(source, @"\b(?:Add\(\s*\w+\s*,\s*dll|Button\(\s*dll)\s*,\s*""(?<id>KStruct_[^""]+)""")
             .Cast<Match>().Select(match => match.Groups["id"].Value).ToList();
         var panels = Regex.Matches(source, @"app\.CreateRibbonPanel\(tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 94, "Expected exactly 94 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 100, "Expected exactly 100 registered KStruct commands; found " + buttons.Count);
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),
             "The duplicate straight-beam ribbon button must not be registered.");
@@ -28,8 +28,24 @@ internal static class Program
             @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
             "The straight-beam menu item must call ReinforceStraightBeamsCommand.");
         Require(buttons.Distinct(StringComparer.Ordinal).Count() == buttons.Count, "Duplicate Ribbon command IDs");
-        Require(panels.Count == 7, "Expected exactly 7 registered panels; found " + panels.Count);
+        Require(panels.Count == 8, "Expected exactly 8 registered panels; found " + panels.Count);
         Require(panels.Distinct(StringComparer.Ordinal).Count() == panels.Count, "Duplicate Ribbon panels");
+
+        Require(panels.Contains("Dim & Tag"), "Missing Dim & Tag panel");
+        var dimTagColumns = Regex.Matches(source, @"dimTagPanel\.AddStackedItems\((?<items>[^;]+)\);");
+        string[][] expectedDimTagColumns =
+        {
+            new[] { "KStruct_BeamDimTag", "KStruct_ColumnDimTag", "KStruct_AutoColumnDimension" },
+            new[] { "KStruct_FootingDimTag", "KStruct_PileDimTag", "KStruct_ColumnSpotCoordinate" }
+        };
+        Require(dimTagColumns.Count == expectedDimTagColumns.Length, "Dim & Tag must have two stacks");
+        for (int column = 0; column < dimTagColumns.Count; column++)
+        {
+            var ids = Regex.Matches(dimTagColumns[column].Groups["items"].Value,
+                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)""")
+                .Cast<Match>().Select(match => match.Groups["id"].Value);
+            Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
+        }
 
         // Footing must occupy exactly one Ribbon surface control with seven drop-down entries.
         Require(Regex.IsMatch(source,
@@ -95,10 +111,10 @@ internal static class Program
         Require(source.Contains("footingDropdown.Image = FlatRibbonIcons.Create") &&
                 source.Contains("footingDropdown.LargeImage = FlatRibbonIcons.Create"),
                 "Footing group icon must be regenerated at both native sizes");
-        Require(source.Split(new[] { "data.Image = FlatRibbonIcons.Create(id, icon, 16);" }, StringSplitOptions.None).Length == 4,
-                "All three command registration paths must set 16px flat icons");
-        Require(source.Split(new[] { "data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);" }, StringSplitOptions.None).Length == 4,
-                "All three command registration paths must set 32px flat icons");
+        Require(source.Split(new[] { "data.Image = FlatRibbonIcons.Create(id, icon, 16);" }, StringSplitOptions.None).Length == 2,
+                "The shared button factory must set 16px flat icons");
+        Require(source.Split(new[] { "data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);" }, StringSplitOptions.None).Length == 2,
+                "The shared button factory must set 32px flat icons");
         Require(!source.Contains("data.Image = Icon(") &&
                 !source.Contains("data.LargeImage = Icon("),
                 "Old Ribbon PNG icon pipeline must be fully replaced");

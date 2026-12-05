@@ -39,3 +39,13 @@ Cột/dầm chỉ dùng Rebar Shape và Hook có sẵn: [quy tắc và kiểm tr
 ## Gỡ extension chẩn đoán cũ
 
 KStruct DevTools không còn được phân phối trong add-in. Đóng Revit, sao lưu và di chuyển riêng thư mục `%APPDATA%/pyRevit/Extensions/KStructDev.extension` ra ngoài mọi thư mục extension của pyRevit (kiểm tra cả custom extension directories), rồi mở lại Revit. Không gỡ pyRevit hoặc các extension khác. Triển khai DLL mới riêng và kiểm tra trên bản sao mô hình.
+## Dim & Tag
+
+Trên tab **KStruct**, panel **Dim & Tag** có sáu nút trực tiếp trên ribbon. Mở mặt bằng dự án trước khi chạy:
+
+- **Dim Tag Dầm / Cột / Móng**: chọn sẵn hoặc chọn các cấu kiện đúng loại. Lệnh tạo dim đến lưới thẳng phù hợp và gắn tag theo category đã nạp trong dự án.
+- **Dim Tag Cọc**: chọn trước cọc hoặc để trống để lấy cọc trong mặt bằng. Cửa sổ xem trước cho phép chỉnh ngưỡng gom cụm, thứ tự đánh số, loại Dim/Tag và tùy chọn dim lưới; bấm **Xếp lại** sau khi sửa thiết lập. Kéo Dim/Tag để dời, giữ Alt để bỏ căn hàng, Space để lật, Delete để bỏ và Ctrl+Z để hoàn tác. Bản xem trước dùng hình bao của cọc và nhãn Mark minh họa; ký hiệu thực tế theo family đã chọn. **Áp dụng vào Revit** mới ghi thay đổi; ghi Mark là tùy chọn. Chế độ thay thế chỉ xóa Dim/Tag do cửa sổ này tạo trong phạm vi áp dụng.
+- **Tự Động Dim Cột**: dim các cột chọn sẵn; nếu không chọn cột thì xử lý cột trong mặt bằng hiện tại. Không gắn tag.
+- **Tag Tọa Độ Cột**: chọn điểm trên mặt cột rồi chọn vị trí đặt Spot Coordinate.
+
+Kiểm tra khai báo ribbon: `dotnet run --project tests/RibbonRegistration/RibbonRegistration.csproj -c Release`. Build add-in: `dotnet build KStruct.csproj -c Release` với Revit 2024 đã cài. Các bước thử trong Revit nằm trong [ma trận nghiệm thu](docs/REVIT2024_RUNTIME_ACCEPTANCE.md).

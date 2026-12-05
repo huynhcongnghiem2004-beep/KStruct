@@ -138,6 +138,16 @@ namespace SDK_HD.KStruct
                 Add(nativeDocumentationPanel, dll, "KStruct_TagElementAtPickedPoint", "Gắn tag cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.TagElementAtPickedPointCommand), "Settings");
                 Add(nativeDocumentationPanel, dll, "KStruct_AuditModel", "Kiểm tra\nmô hình", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelCommand), "Settings");
                 Add(nativeDocumentationPanel, dll, "KStruct_AuditModelV2", "Audit V2\nRebar & Geometry", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelV2Command), "Settings");
+                var dimTagPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "Dim & Tag")
+                    ?? app.CreateRibbonPanel(tab, "Dim & Tag");
+                dimTagPanel.AddStackedItems(
+                    Button(dll, "KStruct_BeamDimTag", "Dim Tag Dầm", typeof(global::SDK_HD.KStruct.NativeDocumentation.BeamDimTagCommand), "Beam"),
+                    Button(dll, "KStruct_ColumnDimTag", "Dim Tag Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnDimTagCommand), "Column"),
+                    Button(dll, "KStruct_AutoColumnDimension", "Tự Động Dim Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.AutoColumnDimensionCommand), "Column"));
+                dimTagPanel.AddStackedItems(
+                    Button(dll, "KStruct_FootingDimTag", "Dim Tag Móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDimTagCommand), "Footing"),
+                    Button(dll, "KStruct_PileDimTag", "Dim Tag Cọc", typeof(global::SDK_HD.KStruct.NativeDocumentation.PileDimTagCommand), "Footing"),
+                    Button(dll, "KStruct_ColumnSpotCoordinate", "Tag Tọa Độ Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnSpotCoordinateCommand), "Column"));
                 var nativeSettingsPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "KStruct Thiết lập")
                     ?? app.CreateRibbonPanel(tab, "KStruct Thiết lập");
                 Add(nativeSettingsPanel, dll, "KStruct_RibbonPanelManager", "Quản lý panel", typeof(global::SDK_HD.KStruct.NativeDocumentation.RibbonPanelManagerCommand), "Settings");
@@ -147,31 +157,28 @@ namespace SDK_HD.KStruct
             catch (Exception ex) { TaskDialog.Show("KStruct - Startup", ex.ToString()); return Result.Failed; }
         }
         public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
-        private static void Add(RibbonPanel panel, string dll, string id, string title, Type type, string icon)
+        private static PushButtonData Button(string dll, string id, string title, Type type, string icon)
         {
             var data = new PushButtonData(id, title, dll, type.FullName);
             data.ToolTip = "KStruct - " + title.Replace('\n', ' ');
             data.Image = FlatRibbonIcons.Create(id, icon, 16);
             data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);
-            panel.AddItem(data);
+            return data;
         }
+
+        private static void Add(RibbonPanel panel, string dll, string id, string title, Type type, string icon)
+            => panel.AddItem(Button(dll, id, title, type, icon));
+
         private static void Add(SplitButton split, string dll, string id, string title, Type type, string icon)
         {
             if (split == null) throw new InvalidOperationException("Không tạo được nút nhóm thép dầm KStruct.");
-            var data = new PushButtonData(id, title, dll, type.FullName);
-            data.ToolTip = "KStruct - " + title.Replace('\n', ' ');
-            data.Image = FlatRibbonIcons.Create(id, icon, 16);
-            data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);
-            split.AddPushButton(data);
+            split.AddPushButton(Button(dll, id, title, type, icon));
         }
+
         private static void Add(PulldownButton dropdown, string dll, string id, string title, Type type, string icon)
         {
             if (dropdown == null) throw new InvalidOperationException("Không tạo được nhóm nút xổ xuống KStruct.");
-            var data = new PushButtonData(id, title, dll, type.FullName);
-            data.ToolTip = "KStruct - " + title.Replace('\n', ' ');
-            data.Image = FlatRibbonIcons.Create(id, icon, 16);
-            data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);
-            dropdown.AddPushButton(data);
+            dropdown.AddPushButton(Button(dll, id, title, type, icon));
         }
 
     }

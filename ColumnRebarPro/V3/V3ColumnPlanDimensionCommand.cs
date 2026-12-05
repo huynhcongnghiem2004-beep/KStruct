@@ -21,7 +21,7 @@ namespace ColumnRebarPro.V3
             public bool AllowReference(Reference reference, XYZ position) { return false; }
         }
 
-        private sealed class FaceRef
+        internal sealed class FaceRef
         {
             public Reference Reference;
             public XYZ Point;
@@ -58,47 +58,20 @@ namespace ColumnRebarPro.V3
                 }
                 if (elementsToDimension.Count == 0) return Result.Cancelled;
 
-                var grids = new FilteredElementCollector(doc, ui.ActiveView.Id).OfClass(typeof(Grid)).Cast<Grid>()
-                    .Select(g => MakeGridRef(g)).Where(g => g != null).ToList();
+                var grids = GetStraightGrids(doc, ui.ActiveView);
                 if (grids.Count == 0)
                 {
                     TaskDialog.Show("KStruct - Dim cấu kiện", "Không tìm thấy lưới thẳng trong view hiện tại.");
                     return Result.Cancelled;
                 }
 
-                int made = 0, skipped = 0;
+                int made, skipped;
                 using (var tx = new Transaction(doc, "KStruct - Dim cấu kiện đến lưới"))
                 {
                     tx.Start();
-                    foreach (Element column in elementsToDimension)
-                    {
-                        foreach (FaceRef face in GetVerticalFaces(column))
-                        {
-                            GridRef grid = grids
-                                .Where(g => Math.Abs(g.Line.Direction.DotProduct(face.Normal)) < 0.02)
-                                .OrderBy(g => DistanceToLineXY(g.Line, face.Point))
-                                .FirstOrDefault();
-                            if (grid == null) { skipped++; continue; }
-
-                            XYZ tangent = grid.Line.Direction.Normalize();
-                            XYZ onGrid = grid.Line.Origin + tangent * (face.Point - grid.Line.Origin).DotProduct(tangent);
-                            XYZ a = new XYZ(onGrid.X, onGrid.Y, ViewElevation(ui.ActiveView));
-                            XYZ b = new XYZ(face.Point.X, face.Point.Y, ViewElevation(ui.ActiveView));
-                            if (a.DistanceTo(b) < 1e-4) { skipped++; continue; }
-
-                            try
-                            {
-                                var refs = new ReferenceArray();
-                                refs.Append(grid.Reference);
-                                refs.Append(face.Reference);
-                                doc.Create.NewDimension(ui.ActiveView, Line.CreateBound(a, b), refs);
-                                made++;
-                            }
-                            catch { skipped++; }
-                        }
-                    }
+                    made = CreateDimensions(doc, ui.ActiveView, elementsToDimension, grids, out skipped);
                     if (tx.Commit() != TransactionStatus.Committed)
-                        throw new InvalidOperationException("Revit no commit giao dịch dim.");
+                        throw new InvalidOperationException("Revit không chấp nhận giao dịch dim.");
                 }
 
                 TaskDialog.Show("KStruct - Dim cấu kiện", "Đã tạo " + made + " kích thước đến lưới cho " + elementsToDimension.Count + " cấu kiện." +
@@ -114,6 +87,78 @@ namespace ColumnRebarPro.V3
             }
         }
 
+        internal static int CreateDimensions(Document doc, View view, IEnumerable<Element> targets, out int skipped)
+        {
+            var grids = GetStraightGrids(doc, view, useElementReference: true);
+            var existing = new HashSet<string>();
+            foreach (Dimension dimension in new FilteredElementCollector(doc, view.Id)
+                .OfClass(typeof(Dimension)).Cast<Dimension>())
+            {
+                if (dimension.OwnerViewId != view.Id || !dimension.AreReferencesAvailable) continue;
+                ReferenceArray references = dimension.References;
+                if (references?.Size == 2)
+                    existing.Add(ReferencePairKey(doc, references.get_Item(0), references.get_Item(1)));
+            }
+            return CreateDimensions(doc, view, targets, grids, out skipped, existing);
+        }
+
+        private static string ReferencePairKey(Document doc, Reference first, Reference second)
+        {
+            string a = first.ConvertToStableRepresentation(doc);
+            string b = second.ConvertToStableRepresentation(doc);
+            return string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
+        }
+
+        private static List<GridRef> GetStraightGrids(Document doc, View view, bool useElementReference = false)
+            => new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>()
+                .Select(grid => MakeGridRef(grid, useElementReference)).Where(grid => grid != null).ToList();
+
+        private static int CreateDimensions(Document doc, View view, IEnumerable<Element> targets,
+            List<GridRef> grids, out int skipped, HashSet<string> existing = null)
+        {
+            int made = 0;
+            skipped = 0;
+            foreach (Element target in targets)
+            {
+                var faces = GetVerticalFaces(target);
+                if (existing != null && faces.Count == 0 && target is FamilyInstance instance)
+                    faces.AddRange(GetFamilyCenterReferences(instance));
+                if (existing != null && faces.Count == 0) skipped++;
+                foreach (FaceRef face in faces)
+                {
+                    GridRef grid = grids
+                        .Where(g => Math.Abs(g.Line.Direction.DotProduct(face.Normal)) < 0.02)
+                        .OrderBy(g => DistanceToLineXY(g.Line, face.Point))
+                        .FirstOrDefault();
+                    if (grid == null) { skipped++; continue; }
+
+                    XYZ tangent = grid.Line.Direction.Normalize();
+                    XYZ onGrid = grid.Line.Origin + tangent * (face.Point - grid.Line.Origin).DotProduct(tangent);
+                    XYZ a = new XYZ(onGrid.X, onGrid.Y, ViewElevation(view));
+                    XYZ b = new XYZ(face.Point.X, face.Point.Y, ViewElevation(view));
+                    if (a.DistanceTo(b) < 1e-4) { skipped++; continue; }
+
+                    try
+                    {
+                        var refs = new ReferenceArray();
+                        refs.Append(grid.Reference);
+                        refs.Append(face.Reference);
+                        string key = existing == null ? null : ReferencePairKey(doc, grid.Reference, face.Reference);
+                        if (existing != null && existing.Contains(key)) continue;
+                        if (doc.Create.NewDimension(view, Line.CreateBound(a, b), refs) == null)
+                        {
+                            skipped++;
+                            continue;
+                        }
+                        existing?.Add(key);
+                        made++;
+                    }
+                    catch { skipped++; }
+                }
+            }
+            return made;
+        }
+
         private static bool IsStructuralPlanElement(Element instance)
         {
             if (instance == null || instance.Category == null) return false;
@@ -124,13 +169,27 @@ namespace ColumnRebarPro.V3
                    category == (long)BuiltInCategory.OST_Walls;
         }
 
-        private static GridRef MakeGridRef(Grid grid)
+        internal static IEnumerable<FaceRef> GetFamilyCenterReferences(FamilyInstance instance)
+        {
+            if (!(instance.Location is LocationPoint location)) yield break;
+            var transform = instance.GetTransform();
+            Reference leftRight = instance.GetReferences(FamilyInstanceReferenceType.CenterLeftRight)?.FirstOrDefault();
+            if (leftRight != null && Math.Abs(transform.BasisX.Z) < 0.02)
+                yield return new FaceRef { Reference = leftRight, Point = location.Point, Normal = transform.BasisX };
+            Reference frontBack = instance.GetReferences(FamilyInstanceReferenceType.CenterFrontBack)?.FirstOrDefault();
+            if (frontBack != null && Math.Abs(transform.BasisY.Z) < 0.02)
+                yield return new FaceRef { Reference = frontBack, Point = location.Point, Normal = transform.BasisY };
+        }
+
+        private static GridRef MakeGridRef(Grid grid, bool useElementReference)
         {
             Line line = grid.Curve as Line;
-            if (line == null || grid.Curve.Reference == null) return null;
+            if (line == null) return null;
+            Reference reference = useElementReference ? new Reference(grid) : line.Reference;
+            if (reference == null) return null;
             XYZ direction = line.Direction;
             if (Math.Abs(direction.Z) > 0.02) return null;
-            return new GridRef { Grid = grid, Line = line, Reference = grid.Curve.Reference };
+            return new GridRef { Grid = grid, Line = line, Reference = reference };
         }
 
         private static double DistanceToLineXY(Line line, XYZ point)
@@ -148,7 +207,7 @@ namespace ColumnRebarPro.V3
             return view.Origin.Z;
         }
 
-        private static List<FaceRef> GetVerticalFaces(Element instance)
+        internal static List<FaceRef> GetVerticalFaces(Element instance)
         {
             var result = new List<FaceRef>();
             var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine };

@@ -1,0 +1,108 @@
+<Window x:Class="SDK_HD.KStruct.NativeDocumentation.PileDimTagWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KStruct · Bố trí Dim &amp; Tag cọc" Width="1080" Height="740" MinWidth="820" MinHeight="520"
+        WindowStartupLocation="CenterOwner" Background="#EDF2F5" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+        <Style TargetType="CheckBox">
+            <Setter Property="Margin" Value="0,4,0,4"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,3,0,8"/>
+            <Setter Property="Padding" Value="4"/>
+        </Style>
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="0,3,0,8"/>
+            <Setter Property="Padding" Value="4"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#165865"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Margin" Value="0,12,0,6"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel LastChildFill="True">
+        <Border DockPanel.Dock="Top" Background="#173047" Padding="18,12">
+            <StackPanel>
+                <TextBlock Text="Dim &amp; Tag cọc" Foreground="White" FontSize="20" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ViewInfo" Foreground="#CCDEE7" Margin="0,3,0,0"/>
+            </StackPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="#FCFDFE" BorderBrush="#CFDCE4" BorderThickness="0,1,0,0" Padding="12">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button Content="Xếp lại" Click="ArrangeClick" ToolTip="Tạo lại bố trí từ các thiết lập, bỏ các chỉnh sửa tay hiện tại."/>
+                    <Button Content="Hủy" IsCancel="True"/>
+                    <Button Content="Áp dụng vào Revit" Click="ApplyClick" Background="#C7E9E7" FontWeight="SemiBold"/>
+                </StackPanel>
+                <TextBlock x:Name="Status" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#173047"/>
+            </DockPanel>
+        </Border>
+        <ScrollViewer DockPanel.Dock="Right" Width="294" VerticalScrollBarVisibility="Auto" Background="#FCFDFE">
+            <StackPanel Margin="14,6,14,12">
+                <TextBlock Style="{StaticResource Section}" Text="Nhận cụm và xếp Dim"/>
+                <Label Content="Ngưỡng nối cụm (lần kích thước cọc)" Target="{Binding ElementName=ClusterFactor}"/>
+                <TextBox x:Name="ClusterFactor" Text="3"/>
+                <TextBlock x:Name="ClusterHint" Foreground="#4B6272" TextWrapping="Wrap"/>
+                <Label Content="Cách mép cọc / lưới (mm)" Target="{Binding ElementName=Gap}"/>
+                <TextBox x:Name="Gap" Text="400"/>
+                <Label Content="Bước dời khi tránh va chạm (mm)" Target="{Binding ElementName=Step}"/>
+                <TextBox x:Name="Step" Text="350"/>
+                <CheckBox x:Name="Avoid" Content="Tránh va chạm khi xếp" IsChecked="True"/>
+                <CheckBox x:Name="Snap" Content="Căn hàng khi kéo" IsChecked="True"/>
+                <CheckBox x:Name="GridDims" Content="Dim lưới trục hai đầu mỗi phương"/>
+                <TextBlock Style="{StaticResource Section}" Text="Đánh số cọc"/>
+                <CheckBox x:Name="WriteMark" Content="Ghi số vào Mark khi áp dụng" Checked="WriteMarkChanged" Unchecked="WriteMarkChanged"/>
+                <UniformGrid Columns="2">
+                    <Label Content="Tiền tố" Target="{Binding ElementName=Prefix}"/>
+                    <Label Content="Số bắt đầu" Target="{Binding ElementName=StartNumber}"/>
+                    <TextBox x:Name="Prefix" Text="P" Margin="0,3,8,8"/>
+                    <TextBox x:Name="StartNumber" Text="1"/>
+                </UniformGrid>
+                <ComboBox x:Name="NumberOrder" SelectedIndex="0" AutomationProperties.Name="Thứ tự đánh số">
+                    <ComboBoxItem Content="Theo hàng"/>
+                    <ComboBoxItem Content="Theo cột"/>
+                </ComboBox>
+                <TextBlock Style="{StaticResource Section}" Text="Kiểu chú thích Revit"/>
+                <Label Content="Kiểu Dim cọc" Target="{Binding ElementName=PileDimTypes}"/>
+                <ComboBox x:Name="PileDimTypes" DisplayMemberPath="Name"/>
+                <Label Content="Kiểu Dim lưới" Target="{Binding ElementName=GridDimTypes}"/>
+                <ComboBox x:Name="GridDimTypes" DisplayMemberPath="Name"/>
+                <Label Content="Family và kiểu Tag cọc" Target="{Binding ElementName=TagTypesBox}"/>
+                <ComboBox x:Name="TagTypesBox" TextSearch.TextPath="Name">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock>
+                                <Run Text="{Binding FamilyName, Mode=OneWay}"/><Run Text=" — "/><Run Text="{Binding Name, Mode=OneWay}"/>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox x:Name="Replace" IsChecked="True">
+                    <TextBlock x:Name="ReplaceLabel" TextWrapping="Wrap" MaxWidth="226"/>
+                </CheckBox>
+            </StackPanel>
+        </ScrollViewer>
+        <DockPanel Margin="12">
+            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <Button Content="Vừa khung" Click="FitClick"/>
+                <Button Content="Lật phía" Click="FlipClick" ToolTip="Space"/>
+                <Button Content="Bỏ mục" Click="DeleteClick" ToolTip="Delete"/>
+                <Button Content="Hoàn tác" Click="UndoClick" ToolTip="Ctrl+Z"/>
+                <ToggleButton x:Name="ShowGroups" Content="Khung cụm" IsChecked="True" Padding="9,5"
+                              Checked="DisplayChanged" Unchecked="DisplayChanged"/>
+            </WrapPanel>
+            <Border Background="White" BorderBrush="#B8C9D4" BorderThickness="1">
+                <Canvas x:Name="Scene" Background="Transparent" ClipToBounds="True" SizeChanged="SceneResized"
+                        MouseWheel="ZoomScene"
+                        MouseLeftButtonDown="BeginDrag" MouseMove="MoveDrag" MouseLeftButtonUp="EndDrag"
+                        LostMouseCapture="SceneLostMouseCapture"/>
+            </Border>
+        </DockPanel>
+    </DockPanel>
+</Window>
