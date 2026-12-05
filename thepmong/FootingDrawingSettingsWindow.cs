@@ -359,7 +359,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Không kiểm tra được Family: " + ex.Message +
-                    "\\nHãy mở Family trong Revit 2024 để kiểm tra trực tiếp.",
+                    "\nHãy mở Family trong Revit 2024 để kiểm tra trực tiếp.",
                     "Kiểm tra Family", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -372,7 +372,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 string report = FootingPlanFamilyAudit.Inspect(_doc, symbol);
-                var output = new TextBox { Text = report + "\\nGHI CHÚ: Đây là báo cáo thông số, không phải chứng nhận nét tim đồ họa nằm đúng tại gốc Family. Hãy kiểm tra Reference Planes và hình vẽ trong Family Editor.", IsReadOnly = true,
+                var output = new TextBox { Text = report + "\nGHI CHÚ: Đây là báo cáo thông số, không phải chứng nhận nét tim đồ họa nằm đúng tại gốc Family. Hãy kiểm tra Reference Planes và hình vẽ trong Family Editor.", IsReadOnly = true,
                     AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };

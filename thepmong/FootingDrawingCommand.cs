@@ -82,6 +82,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         var priorNames = new HashSet<string>(viewNames, StringComparer.OrdinalIgnoreCase);
                         var priorNumbers = new HashSet<string>(sheetNumbers, StringComparer.OrdinalIgnoreCase);
+                        int priorWarningCount = warnings.Count;
                         using (var sub = new SubTransaction(doc))
                         {
                             sub.Start();
@@ -96,6 +97,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             {
                                 if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
                                 viewNames = priorNames; sheetNumbers = priorNumbers;
+                                while (warnings.Count > priorWarningCount) warnings.RemoveAt(warnings.Count - 1);
                                 skipped.Add("Móng " + footing.Id.Value + ": " + ex.Message);
                             }
                         }

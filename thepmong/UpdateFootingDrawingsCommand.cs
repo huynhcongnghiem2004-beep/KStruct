@@ -71,6 +71,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 .Where(v => !v.IsTemplate && v.Name.StartsWith(legacy, StringComparison.OrdinalIgnoreCase)).Cast<View>().ToList();
                         }
                         if (views.Count == 0) { skipped.Add("Móng " + footing.Id.Value + ": không tìm thấy view đã tạo."); continue; }
+                        int priorWarningCount = warnings.Count;
                         using (var sub = new SubTransaction(doc))
                         {
                             sub.Start();
@@ -136,6 +137,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             catch (Exception ex)
                             {
                                 if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                                while (warnings.Count > priorWarningCount) warnings.RemoveAt(warnings.Count - 1);
                                 skipped.Add("Móng " + footing.Id.Value + ": " + ex.Message);
                             }
                         }
