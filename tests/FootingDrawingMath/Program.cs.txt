@@ -82,6 +82,14 @@ internal static class Program
         Check(FootingDrawingTagPreviewStyle.DetectRebarMultiTag("MRA_Rebar_Bubble", "Rebar Tag", "Mark") == RebarMultiTagPreviewKind.Bubble, "Bubble/Mark MRA should detect Bubble");
         Check(FootingDrawingTagPreviewStyle.DetectRebarMultiTag("MRA_Rebar_Underline", "Rebar Tag", "Leader") == RebarMultiTagPreviewKind.Underline, "Leader/Underline MRA should detect Underline");
         Check(FootingDrawingTagPreviewStyle.DetectRebarMultiTag("", "", "") == RebarMultiTagPreviewKind.None, "Missing MRA must return None");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("M_Pile Cap-4 Pile", "2400x2400"), "English pile cap family must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Đài cọc 3 cọc", "DC1"), "Vietnamese pile cap family must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Móng cọc D400", "MC-1"), "Móng cọc must be detected as pile cap");
+        Check(FootingDrawingLayerPolicy.DetectPileCap("Dai coc 2", "T1"), "Unaccented Dai coc must be detected as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Móng đơn đại trà", "MD1"), "Isolated footing with 'đại' must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Móng đơn dài", "MD-2000"), "Isolated footing with 'dài' must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("Footing Capacity Check", "F1"), "Substring 'cap' inside another word must not be misclassified as pile cap");
+        Check(!FootingDrawingLayerPolicy.DetectPileCap("", ""), "Empty family/type name must not be classified as pile cap");
         Console.WriteLine("PASS: "+checks+" foundation view-range and beam-boundary geometry checks");
     }
 }

@@ -42,9 +42,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingDrawingViewportTitles.Center(viewport, warnings);
                 extent = Extent(viewport);
                 if (extent.MinimumPoint.X < x0 || extent.MaximumPoint.X > x1 || extent.MinimumPoint.Y < y0 || extent.MaximumPoint.Y > y1)
-                    warnings.Add("Đã đặt view " + views[i].Name + " lên sheet " + sheet.SheetNumber + " ở tỷ lệ 1:" + views[i].Scale + "; view hoặc tiêu đề vượt ô bố trí. Có thể kéo lại viewport/tiêu đề sau khi tạo.");
+                    warnings.Add("View " + views[i].Name + " (1:" + views[i].Scale + ") vượt ô bố trí trên sheet " + sheet.SheetNumber + "; có thể chỉnh lại vị trí viewport/tiêu đề.");
                 if (occupied.Any(o => Intersects(extent, o, gap / 2)))
-                    warnings.Add("View " + views[i].Name + " có thể chồng nội dung trên sheet " + sheet.SheetNumber + "; hồ sơ vẫn được tạo, hãy chỉnh lại vị trí viewport/tiêu đề.");
+                    warnings.Add("View " + views[i].Name + " gần hoặc chạm nội dung khác trên sheet " + sheet.SheetNumber + "; hãy kiểm tra bố cục.");
                 occupied.Add(extent);
             }
             ValidateNoOverlap(doc, sheet, views);

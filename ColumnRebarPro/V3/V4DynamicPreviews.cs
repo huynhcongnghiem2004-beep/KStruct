@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using SDK_HD.KStruct.RevitPreview;
 
 namespace ColumnRebarPro.V3
 {
@@ -237,50 +238,56 @@ namespace ColumnRebarPro.V3
         {
             var canvas = DrawingPreviewCanvas;
             if (canvas == null) return;
-            canvas.Children.Clear();
-            double w = canvas.ActualWidth, h = canvas.ActualHeight;
-            if (w < 145 || h < 170) return;
-            double pageW = Math.Min(w - 30, (h - 35) * .72);
-            double pageH = Math.Min(h - 35, pageW / .72);
-            double x = (w - pageW) / 2, y = (h - pageH) / 2;
-            PBox(canvas, x, y, pageW, pageH, Brushes.White, PreviewNavy, 1.4);
-            PBox(canvas, x + 9, y + 9, pageW - 18, pageH - 18,
-                Brushes.Transparent, Brushes.SlateGray, .7);
-            PText(canvas, "KSTRUCT · DRAFT", x + 15, y + 12, PreviewNavy);
-            double axisX = x + pageW * .35, top = y + 43, bottom = y + pageH * .7;
-            double min = _segments.Min(s => s.BottomMm), max = _segments.Max(s => s.TopMm);
-            Func<double, double> yy = z => bottom - (z - min) / Math.Max(1, max - min) * (bottom - top);
-            foreach (var seg in _segments)
-            {
-                double y1 = yy(seg.TopMm), y2 = yy(seg.BottomMm);
-                PBox(canvas, axisX - 10, y1, 20, Math.Max(1, y2 - y1), PreviewConcrete, Brushes.SlateGray, .7);
-                PLine(canvas, axisX - 6, y1 + 1, axisX - 6, y2 - 1, PreviewSteel, 1.2);
-                PLine(canvas, axisX + 6, y1 + 1, axisX + 6, y2 - 1, PreviewSteel, 1.2);
-                PLine(canvas, x + 16, y2, x + pageW - 16, y2, PreviewBlue, .6);
-                if (_activeId.HasValue && seg.Id.Value == _activeId.Value)
-                    PText(canvas, seg.LevelName, axisX + 15, (y1 + y2) / 2 - 5, PreviewNavy, 9);
-            }
-            double sy = y + pageH * .75;
-            PBox(canvas, x + 17, sy, pageW * .3, pageW * .24, PreviewConcrete, Brushes.SlateGray);
-            PBox(canvas, x + 22, sy + 5, pageW * .3 - 10, pageW * .24 - 10,
-                Brushes.Transparent, PreviewSteel, 1.5);
-            PText(canvas, "Cx " + ActiveConfig.Cx + " · Cy " + ActiveConfig.Cy,
-                x + pageW * .51, sy + 4, PreviewNavy, 9);
-            PText(canvas, "D" + ActiveConfig.MainDiameter.ToString("0.#") +
-                " / Đ" + ActiveConfig.TieDiameter.ToString("0.#"),
-                x + pageW * .51, sy + 22, PreviewSteel, 9);
             bool requested = _deployment != null && _deployment.IsDeploymentEnabled;
             var settings = _deployment == null ? null : _deployment.Capture();
             Func<string, string> value = key => settings == null ? "" :
                 (settings.Entries.FirstOrDefault(entry => entry.Name == key)?.Value ?? "");
-            string sheet = value("SheetNumber"), crossScale = value("CrossScale"), longScale = value("LongScale");
-            if (!string.IsNullOrWhiteSpace(sheet))
-                PText(canvas, "SHEET " + sheet, x + 14, y + pageH - 17, PreviewNavy, 9);
+            Func<string, bool> flag = key => !string.Equals(value(key), "false", StringComparison.OrdinalIgnoreCase);
+
+            string sheet = value("SheetNumber"), sheetName = value("SheetName");
+            string crossScale = value("CrossScale"), longScale = value("LongScale");
+            string selectedRebarTag = !string.IsNullOrWhiteSpace(value("CrossMainTag"))
+                ? value("CrossMainTag") : value("LongMainTag");
+
+            ProjectTagSnapshot projectTags = RevitProjectTagCatalog.ReadForCategory(
+                _document, Autodesk.Revit.DB.BuiltInCategory.OST_StructuralColumnTags, selectedRebarTag);
+
+            var previewInput = new ColumnDrawingPreviewInput
+            {
+                Segments = _segments.Select(seg => new ColumnPreviewSegmentInput
+                {
+                    LevelName = seg.LevelName,
+                    BottomMm = seg.BottomMm,
+                    TopMm = seg.TopMm,
+                    WidthMm = seg.WidthMm,
+                    DepthMm = seg.DepthMm,
+                    IsActive = _activeId.HasValue && seg.Id.Value == _activeId.Value
+                }).ToList(),
+                ActiveWidthMm = ActiveRow.Segment.WidthMm,
+                ActiveDepthMm = ActiveRow.Segment.DepthMm,
+                Cx = ActiveConfig.Cx,
+                Cy = ActiveConfig.Cy,
+                MainDiameterMm = ActiveConfig.MainDiameter,
+                TieDiameterMm = ActiveConfig.TieDiameter,
+                EndSpacingMm = ActiveConfig.EndSpacing,
+                MidSpacingMm = ActiveConfig.MidSpacing,
+                CrossTies = ActiveConfig.CrossTies,
+                ShowDimensions = flag("CrossDimensionEnabled") || flag("LongDimensionEnabled"),
+                ShowTags = flag("CrossShowTag") || flag("LongShowTag"),
+                SheetNumber = sheet,
+                SheetName = sheetName,
+                CrossScale = crossScale,
+                LongScale = longScale,
+                ProjectTags = projectTags
+            };
+            RevitColumnDrawingPreviewRenderer.Render(canvas, previewInput);
+
             if (DrawingPreviewStatus != null)
                 DrawingPreviewStatus.Text = (requested ? "Đã chọn triển khai · " : "Chưa chọn triển khai · ") +
                     _segments.Count + " tầng · " + ActiveRow.Segment.LevelName +
                     " · MC 1:" + crossScale + " · MD 1:" + longScale +
-                    ". Bố cục mô phỏng; chưa tạo View/Sheet và chưa kiểm tra Tag/Dim.";
+                    " · Tag: " + RevitTagStyleDetector.DescribeRebarKind(projectTags.RebarTagKind) +
+                    " (chỉ đọc từ project).";
         }
     }
 }
