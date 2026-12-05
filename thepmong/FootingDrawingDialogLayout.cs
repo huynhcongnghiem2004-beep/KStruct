@@ -8,27 +8,31 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Transform = Autodesk.Revit.DB.Transform;
 using Grid = System.Windows.Controls.Grid;
+using WpfLine = System.Windows.Shapes.Line;
+using WpfRect = System.Windows.Shapes.Rectangle;
+using WpfEllipse = System.Windows.Shapes.Ellipse;
+using WpfPolyline = System.Windows.Shapes.Polyline;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal sealed partial class FootingDrawingSettingsWindow
     {
-        private readonly List<Tuple<CheckBox, FamilyInstance>> _hostChoices = new List<Tuple<CheckBox, FamilyInstance>>();
+        private readonly List<Tuple<CheckBox, FamilyInstance, bool>> _hostChoices = new List<Tuple<CheckBox, FamilyInstance, bool>>();
         private readonly ComboBox _sourcePlan = new ComboBox();
-        private readonly CheckBox _remember = new CheckBox { Content = "Nhớ lựa chọn cho lần tạo hồ sơ kế tiếp", IsChecked = true };
+        private readonly CheckBox _remember = new CheckBox { Content = "Tự nhớ cho project này", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
         private readonly CheckBox _templateOnce = new CheckBox { Content = "Áp template một lần, chỉnh view riêng", IsChecked = true };
         private readonly CheckBox _beamBreaks = new CheckBox { Content = "Đặt Breakline tại dầm cắt biên crop", IsChecked = true };
         private readonly CheckBox _reverseBreak = new CheckBox { Content = "Đảo phía che của Breakline" };
         private readonly ComboBox _breakLine = new ComboBox();
         private readonly TextBox _breakPadding = new TextBox { Text = "1" };
-        private readonly CheckBox _fourSides = new CheckBox { Content = "Dim hai lớp trên cả bốn cạnh mặt bằng", IsChecked = true };
+        private readonly CheckBox _fourSides = new CheckBox { Content = "Dim hai lớp × bốn cạnh", IsChecked = true };
         private readonly CheckBox _reverseX = new CheckBox { Content = "Đảo chiều A–A" };
         private readonly CheckBox _reverseY = new CheckBox { Content = "Đảo chiều B–B" };
         private readonly TextBox _sectionDepth = new TextBox { Text = "1200" };
         private readonly CheckBox _autoSectionX = new CheckBox
-            { Content = "Tự căn A–A qua hàng tim cọc thực (bỏ qua Offset)", IsChecked = true };
+            { Content = "Tự căn A–A qua hàng tim cọc", IsChecked = true };
         private readonly CheckBox _autoSectionY = new CheckBox
-            { Content = "Tự căn B–B qua hàng tim cọc thực (bỏ qua Offset)", IsChecked = true };
+            { Content = "Tự căn B–B qua hàng tim cọc", IsChecked = true };
         private readonly TextBox _sectionXOffset = new TextBox { Text = "0" };
         private readonly TextBox _sectionYOffset = new TextBox { Text = "0" };
         private readonly TextBox _dimOffset = new TextBox { Text = "8" };
@@ -36,11 +40,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly TextBox _reserveRight = new TextBox { Text = "70" };
         private readonly TextBox _reserveBottom = new TextBox { Text = "35" };
         private readonly TextBox _sheetMargin = new TextBox { Text = "10" };
-        private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        private readonly TextBlock _hostSummary = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        private readonly TextBlock _hostSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        private readonly TextBlock _layerSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeights.SemiBold };
+        private readonly TextBlock _tagDetectNote = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+        private readonly TextBlock _previewSubtitle = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+        private readonly TextBlock _revitScaleBadge = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold };
+        private readonly TextBlock _revitCutBadge = new TextBlock { FontSize = 11.5 };
+        private UIElement _sourcePlanWrap;
+        private UIElement _newSheetFields;
+        private UIElement _existingSheetField;
+        private UIElement _breakFields;
+        private UIElement _plan2DFields;
+        private UIElement _pile2DFields;
+        private Button _modeSheetBtn;
+        private Button _modePlanBtn;
+        private Button _modeSectionBtn;
+        private string _previewMode = "sheet"; // "sheet" | "plan" | "section"
         private FamilyInstance _previewHost;
         private readonly Dictionary<long, List<XYZ>> _previewVertices = new Dictionary<long, List<XYZ>>();
         private readonly Dictionary<long, List<List<XYZ>>> _previewBars = new Dictionary<long, List<List<XYZ>>>();
+        private readonly Dictionary<long, List<XYZ>> _previewPiles = new Dictionary<long, List<XYZ>>();
         internal bool RequestSelection { get; private set; }
         private IList<FamilyInstance> CheckedFootings => _hostChoices.Where(x => x.Item1.IsChecked == true).Select(x => x.Item2).ToList();
         private string SessionKey => _doc.ProjectInformation.UniqueId + "|" +
@@ -48,198 +68,647 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private UIElement BuildMockupLayout(IList<FamilyInstance> footings)
         {
-            var root = new Grid { Margin = new Thickness(12) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var heading = new TextBlock { Text = "Revit 2024  |  Thiết lập view và trình bày hồ sơ", FontSize = 16,
-                FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12), Foreground = Brush("#174A75") };
-            root.Children.Add(heading);
-            var columns = new Grid();
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.85, GridUnitType.Star), MinWidth = 220 });
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.45, GridUnitType.Star), MinWidth = 380 });
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star), MinWidth = 330 });
-            Grid.SetRow(columns, 1); root.Children.Add(columns);
+            var root = new Grid { Margin = new Thickness(10) };
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header + Preset bar
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 3 columns
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer
 
+            // 1. Top Compact Header + Preset Bar (replaces entire 4th tab)
+            root.Children.Add(BuildTopPresetBar());
+
+            // 2. 3-Column Main Grid: Left (Hosts) | Center (Revit Sim Preview) | Right (3 Tabs)
+            var columns = new Grid { Margin = new Thickness(0, 8, 0, 8) };
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.75, GridUnitType.Star), MinWidth = 195 });
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.55, GridUnitType.Star), MinWidth = 360 });
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.45, GridUnitType.Star), MinWidth = 350 });
+            Grid.SetRow(columns, 1);
+            root.Children.Add(columns);
+
+            AddColumn(columns, BuildHostsColumn(footings), 0);
+            AddColumn(columns, BuildRevitPreviewColumn(), 1);
+            AddColumn(columns, BuildSettingsTabsColumn(), 2);
+
+            // 3. Compact Footer (Status + Primary Actions)
+            var footerBorder = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = Brush("#D5E3EF"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 7, 10, 7)
+            };
+            var footer = new DockPanel();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            actions.Children.Add(new Button { Content = "Hủy", IsCancel = true, Padding = new Thickness(14, 6, 14, 6) });
+            var create = new Button
+            {
+                Content = "Tạo hồ sơ",
+                Background = Brush("#006CD8"),
+                Foreground = Brushes.White,
+                BorderBrush = Brush("#005BB5"),
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(22, 6, 22, 6),
+                Margin = new Thickness(0)
+            };
+            create.Click += (s, e) => Accept();
+            actions.Children.Add(create);
+            DockPanel.SetDock(actions, Dock.Right);
+            footer.Children.Add(actions);
+            _status.VerticalAlignment = VerticalAlignment.Center;
+            _status.Foreground = Brush("#475569");
+            _status.Margin = new Thickness(0, 0, 12, 0);
+            footer.Children.Add(_status);
+            footerBorder.Child = footer;
+            Grid.SetRow(footerBorder, 2);
+            root.Children.Add(footerBorder);
+
+            // Relax legacy minimum widths so controls fit cleanly
+            foreach (ComboBox box in new[] { _profiles, _planType, _detailType, _titleBlock, _planTemplate, _sectionTemplate,
+                _rebarTag, _planTopDetail, _planBotDetail, _pileSectionFamily, _foundationTag, _dimension, _existingSheet, _sourcePlan, _breakLine })
+                box.MinWidth = 0;
+            foreach (TextBox box in new[] { _sheetPrefix, _sheetName, _viewName, _profileName, _planScale, _sectionScale, _cropMargin, _cropBottomMargin })
+                box.MinWidth = 0;
+
+            foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap,
+                _reserveRight, _reserveBottom, _sheetMargin, _sheetPrefix, _sheetName })
+                box.TextChanged += (s, e) => RefreshPreviews();
+            _pileFamilyFilter.TextChanged += (s, e) => { _previewPiles.Clear(); RefreshPreviews(); };
+            foreach (CheckBox box in new[] { _fourSides, _reverseX, _reverseY, _autoSectionX, _autoSectionY, _beamBreaks, _reverseBreak })
+            {
+                box.Checked += (s, e) => RefreshPreviews();
+                box.Unchecked += (s, e) => RefreshPreviews();
+            }
+
+            _previewHost = footings.FirstOrDefault();
+            UpdateHostLabels();
+            return root;
+        }
+
+        private UIElement BuildTopPresetBar()
+        {
+            var bar = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = Brush("#D5E3EF"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(10, 7, 10, 7)
+            };
+            var dock = new DockPanel();
+            var titleStack = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = "Revit 2024  |  Tạo hồ sơ móng cọc & móng đơn",
+                FontSize = 14.5,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brush("#135B96")
+            });
+            titleStack.Children.Add(new TextBlock
+            {
+                Text = "Danh sách móng (trái) • Xem trước giả lập Revit (giữa) • 3 Tab thiết lập (phải)",
+                FontSize = 11,
+                Foreground = Brush("#64748B")
+            });
+            DockPanel.SetDock(titleStack, Dock.Left);
+            dock.Children.Add(titleStack);
+
+            var presetWrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            presetWrap.Children.Add(new TextBlock { Text = "Preset:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), FontSize = 12, Foreground = Brush("#475569") });
+            _profiles.Width = 155;
+            _profiles.Margin = new Thickness(0, 0, 6, 0);
+            presetWrap.Children.Add(_profiles);
+            AddCompactButton(presetWrap, "Nạp", () => { if (_profiles.SelectedItem is FootingDrawingProfile p) { ApplyProfile(p); RefreshPreviews(); } });
+            _profileName.Width = 110;
+            _profileName.Margin = new Thickness(0, 0, 6, 0);
+            _profileName.ToolTip = "Nhập tên cấu hình mới để lưu Preset";
+            presetWrap.Children.Add(_profileName);
+            AddCompactButton(presetWrap, "Lưu", SaveProfile);
+            AddCompactButton(presetWrap, "Xóa", DeleteProfile);
+            AddCompactButton(presetWrap, "Nhập XML", ImportProfiles);
+            AddCompactButton(presetWrap, "Xuất XML", ExportProfiles);
+            _remember.Margin = new Thickness(4, 0, 0, 0);
+            _remember.ToolTip = "Tự nhớ cấu hình hợp lệ khi bấm Tạo hồ sơ, riêng cho project này.";
+            presetWrap.Children.Add(_remember);
+            dock.Children.Add(presetWrap);
+
+            bar.Child = dock;
+            return bar;
+        }
+
+        private UIElement BuildHostsColumn(IList<FamilyInstance> footings)
+        {
             var hosts = new DockPanel();
-            var repick = new Button { Content = "Chọn lại từ mô hình", Margin = new Thickness(0, 0, 0, 8),
-                ToolTip = "Đóng cửa sổ và chọn lại móng trong Revit; không thay đổi mô hình." };
+            var topActions = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var repick = new Button
+            {
+                Content = "Chọn lại từ mô hình",
+                Margin = new Thickness(0, 0, 0, 5),
+                ToolTip = "Đóng cửa sổ và chọn lại móng trong Revit; không thay đổi mô hình."
+            };
             repick.Click += (s, e) => { RequestSelection = true; DialogResult = false; };
-            DockPanel.SetDock(repick, Dock.Top); hosts.Children.Add(repick);
-            var details = new Border { Background = Brush("#EEF5FC"), Padding = new Thickness(10), Margin = new Thickness(0, 10, 0, 0), Child = _hostSummary };
-            DockPanel.SetDock(details, Dock.Bottom); hosts.Children.Add(details);
+            topActions.Children.Add(repick);
+
+            var quickRow = new Grid();
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition());
+            quickRow.ColumnDefinitions.Add(new ColumnDefinition());
+            var btnAll = new Button { Content = "Tất cả", Margin = new Thickness(0, 0, 3, 0), Padding = new Thickness(6, 3, 6, 3), FontSize = 11.5 };
+            btnAll.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = true; _previewHost = CheckedFootings.FirstOrDefault(); RefreshPreviews(); };
+            var btnNone = new Button { Content = "Bỏ chọn", Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 3, 6, 3), FontSize = 11.5 };
+            btnNone.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = false; _previewHost = null; RefreshPreviews(); };
+            Grid.SetColumn(btnAll, 0); Grid.SetColumn(btnNone, 1);
+            quickRow.Children.Add(btnAll); quickRow.Children.Add(btnNone);
+            topActions.Children.Add(quickRow);
+            DockPanel.SetDock(topActions, Dock.Top);
+            hosts.Children.Add(topActions);
+
+            var details = new Border { Background = Brush("#EEF5FC"), CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Margin = new Thickness(0, 8, 0, 0), Child = _hostSummary };
+            DockPanel.SetDock(details, Dock.Bottom);
+            hosts.Children.Add(details);
+
             var hostList = new StackPanel();
             var existingHosts = new HashSet<string>(new FilteredElementCollector(_doc).OfClass(typeof(View)).Cast<View>()
                 .Select(v => FootingDrawingStorage.TryRead(v, out string h, out string r, out double m) ? h : null).Where(h => h != null));
             foreach (FamilyInstance host in footings)
             {
-                string mark = host.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
                 bool existing = existingHosts.Contains(host.UniqueId);
-                var check = new CheckBox { Content = (string.IsNullOrWhiteSpace(mark) ? host.Id.Value.ToString() : mark) + "  |  " +
-                    (IsPileCap(host) ? "Đài cọc" : "Móng đơn") + "\n" + (existing ? "Đã có hồ sơ" : "Chưa tạo hồ sơ"),
-                    IsChecked = true, Margin = new Thickness(2, 6, 2, 6), Padding = new Thickness(4) };
-                _hostChoices.Add(Tuple.Create(check, host));
+                var check = new CheckBox { IsChecked = true, Margin = new Thickness(2, 4, 2, 4), Padding = new Thickness(4) };
+                _hostChoices.Add(Tuple.Create(check, host, existing));
                 check.Checked += (s, e) => SelectPreviewHost(host);
                 check.Unchecked += (s, e) => { _previewHost = CheckedFootings.FirstOrDefault(); RefreshPreviews(); };
                 check.PreviewMouseDown += (s, e) => SelectPreviewHost(host);
                 hostList.Children.Add(check);
             }
             hosts.Children.Add(new ScrollViewer { Content = hostList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            AddColumn(columns, CreateCard("DANH SÁCH MÓNG", "Tích chọn móng cần tạo hồ sơ", hosts), 0);
+            return CreateCard("DANH SÁCH MÓNG", "Tích chọn móng cần tạo hồ sơ", hosts);
+        }
 
-            _topLayer.Content = "Thép trên"; _bottomLayer.Content = "Thép dưới";
-            _callouts.Content = "Callout từ view nguồn (tắt: plan độc lập)";
+        private UIElement BuildRevitPreviewColumn()
+        {
+            var body = new DockPanel();
+
+            // Top view mode switcher: Sheet A3 | Mặt bằng | Mặt cắt A-A
+            var headerDock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var modeBar = new StackPanel { Orientation = Orientation.Horizontal };
+            _modeSheetBtn = MakeModeButton("Sheet A3", "sheet");
+            _modePlanBtn = MakeModeButton("Mặt bằng", "plan");
+            _modeSectionBtn = MakeModeButton("Mặt cắt A–A", "section");
+            modeBar.Children.Add(_modeSheetBtn);
+            modeBar.Children.Add(_modePlanBtn);
+            modeBar.Children.Add(_modeSectionBtn);
+            DockPanel.SetDock(modeBar, Dock.Right);
+            headerDock.Children.Add(modeBar);
+            _previewSubtitle.Foreground = Brush("#53677D");
+            _previewSubtitle.VerticalAlignment = VerticalAlignment.Center;
+            headerDock.Children.Add(_previewSubtitle);
+            DockPanel.SetDock(headerDock, Dock.Top);
+            body.Children.Add(headerDock);
+
+            // Bottom mini Revit View Control Bar
+            var controlBar = new Border
+            {
+                Background = Brush("#F1F5F9"),
+                BorderBrush = Brush("#CBD5E1"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 6, 0, 0)
+            };
+            var barDock = new DockPanel();
+            _revitCutBadge.Foreground = Brush("#0369A1");
+            DockPanel.SetDock(_revitCutBadge, Dock.Right);
+            barDock.Children.Add(_revitCutBadge);
+            var leftInfo = new StackPanel { Orientation = Orientation.Horizontal };
+            _revitScaleBadge.Margin = new Thickness(0, 0, 12, 0);
+            leftInfo.Children.Add(_revitScaleBadge);
+            leftInfo.Children.Add(new TextBlock { Text = "Detail: Fine  •  Structural", FontSize = 11.5, Foreground = Brush("#475569") });
+            barDock.Children.Add(leftInfo);
+            controlBar.Child = barDock;
+            DockPanel.SetDock(controlBar, Dock.Bottom);
+            body.Children.Add(controlBar);
+
+            // Drafting Workspace (Revit white paper inside neutral frame)
+            _revitCanvas = new Canvas { Width = 640, Height = 455, Background = Brushes.White };
+            var paper = new Border
+            {
+                Background = Brushes.White,
+                BorderBrush = Brush("#94A3B8"),
+                BorderThickness = new Thickness(1),
+                Child = new Viewbox { Child = _revitCanvas, Stretch = Stretch.Uniform }
+            };
+            var workspace = new Border
+            {
+                Background = Brush("#E2E8F0"),
+                BorderBrush = Brush("#CBD5E1"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(8),
+                Child = paper
+            };
+            body.Children.Add(workspace);
+
+            UpdateModeButtonStyles();
+            return CreateCard("XEM TRƯỚC GIẢ LẬP REVIT", "Nhận diện Family Tag & hình học thực từ project", body);
+        }
+
+        private UIElement BuildSettingsTabsColumn()
+        {
+            _callouts.Content = "Callout từ view nguồn";
             _callouts.IsEnabled = true;
-            foreach(CheckBox detail in new[]{_detailA,_detailB})
-                detail.Checked += (s,e) => { _callouts.IsChecked = true; if (_topLayer.IsChecked != true && _bottomLayer.IsChecked != true) _bottomLayer.IsChecked = true; };
-            _dimensions.Content = "Tạo kích thước liên kết mô hình";
-            var tabs = new TabControl();
-            var view = new StackPanel();
-            Field(view, "Loại móng", _footingKind);
-            view.Children.Add(Note("Auto: nhận diện theo Family/Type; có thể chọn Móng đơn hoặc Móng cọc để ghi đè khi tên Family không rõ. Móng đơn chỉ có BOT; móng cọc có hai View BOT và TOP tách biệt."));
-            var layers = new WrapPanel(); layers.Children.Add(_bottomLayer); layers.Children.Add(_topLayer); view.Children.Add(layers);
-            _detailA.Margin = new Thickness(0, 0, 14, 0);
-            var detailChoices = new WrapPanel(); detailChoices.Children.Add(_detailA); detailChoices.Children.Add(_detailB);
-            view.Children.Add(detailChoices); view.Children.Add(Note("Hiển thị ký hiệu gốc của Detail trên callout móng; không tạo Reference Other View.")); view.Children.Add(_callouts);
+            foreach (CheckBox detail in new[] { _detailA, _detailB })
+                detail.Checked += (s, e) => { _callouts.IsChecked = true; if (_topLayer.IsChecked != true && _bottomLayer.IsChecked != true) _bottomLayer.IsChecked = true; };
+            _dimensions.Content = "Tạo kích thước";
+            _tags.Content = "Gắn Tag móng & thép";
+
             Populate(_sourcePlan, new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
                 .Where(v => !v.IsTemplate && (v.ViewType == ViewType.EngineeringPlan || v.ViewType == ViewType.FloorPlan))
                 .Select(v => new Item { Text = v.Name, Element = v }), null, true);
             if (_parent != null) _sourcePlan.SelectedItem = _sourcePlan.Items.Cast<Item>().FirstOrDefault(i => i.Element?.Id == _parent.Id);
-            Field(view, "View nguồn", _sourcePlan); Field(view, "View Type mặt bằng", _planType);
-            Field(view, "Template mặt bằng", _planTemplate); view.Children.Add(_templateOnce);
-            view.Children.Add(Note("Sao chép định dạng vào view rồi chỉnh view range/hiển thị riêng; template gốc không bị sửa."));
-            Field(view, "Tỷ lệ mặt bằng 1:", _planScale);
-            var crop = new StackPanel();
-            Field(crop, "Mép móng → crop (mm)", _cropMargin);
-            Field(crop, "Mở rộng đáy thấy cọc (mm)", _cropBottomMargin);
-            crop.Children.Add(Note("Kích thước thực tế. Mở rộng đáy áp dụng cho mặt cắt Detail A–A/B–B để thấy cọc ngàm và thân cọc dưới đáy đài."));
-            view.Children.Add(new Border { Background = Brush("#E7F2FF"), Padding = new Thickness(8), Margin = new Thickness(0, 8, 0, 8), Child = crop });
-            Field(view, "Detail Type (A–A / B–B)", _detailType); Field(view, "Template mặt cắt", _sectionTemplate);
-            Field(view, "Tỷ lệ mặt cắt 1:", _sectionScale);
-            Field(view, "Chiều sâu nhìn (mm)", _sectionDepth);
-            view.Children.Add(_autoSectionX);
-            Field(view, "A–A: lệch theo Y (mm)", _sectionXOffset); view.Children.Add(_reverseX);
-            view.Children.Add(_autoSectionY);
-            Field(view, "B–B: lệch theo X (mm)", _sectionYOffset); view.Children.Add(_reverseY);
-            view.Children.Add(Note("A–A chứa trục X/Z; B–B chứa Y/Z của móng. Mốc offset là tâm hình học móng. Preview là sơ đồ, cần kiểm tra đồ họa trong Revit."));
-            AddTab(tabs, "View", view);
 
-            var dims = new StackPanel(); dims.Children.Add(_dimensions); dims.Children.Add(_fourSides);
-            Field(dims, "Dimension Type", _dimension); Field(dims, "Lớp dim 1 (mm giấy)", _dimOffset); Field(dims, "Cách hai lớp (mm giấy)", _dimGap);
-            dims.Children.Add(Note("Lớp trong: mép–tim cột/cọc–mép. Lớp ngoài: kích thước tổng thể. Thiếu reference chi tiết sẽ báo cạnh thiếu; không dùng kích thước giả."));
-            dims.Children.Add(_usePlanDetail);
-            Field(dims, "Detail Item thép TOP", _planTopDetail);
-            Field(dims, "Detail Item thép BOT", _planBotDetail);
-            dims.Children.Add(_pileSection2D);
-            Field(dims, "Detail Item Cọc 2D (mặt cắt)", _pileSectionFamily);
-            Field(dims, "Tên tham số đường kính cọc mô hình (để trống: tự tìm duy nhất)", _pileDiameterParameter);
-            Field(dims, "Từ khóa nhận diện Family cọc (phân cách bằng dấu phẩy)", _pileFamilyFilter);
-            var pileAudit = new WrapPanel();
-            AddButton(pileAudit, "Kiểm tra tham số Family Cọc 2D", AuditPileFamily);
-            dims.Children.Add(pileAudit);
-            dims.Children.Add(_pileOriginConfirmed);
-            dims.Children.Add(Note("Tâm Family 2D trùng tuyệt đối với tim cọc trên mặt cắt (không có offset thủ công). D Coc nhận đường kính thật từ mô hình; KStruct tạo Type riêng theo đường kính, không đổi Type gốc. Các Type Parameter khác giữ nguyên."));
-            var auditActions = new WrapPanel();
-            AddButton(auditActions, "Kiểm tra công thức Family trong Revit", AuditPlanDetailFamily);
-            dims.Children.Add(auditActions);
-            dims.Children.Add(Note("Ánh xạ Family theo mm: B = kích thước trục X móng, H = trục Y, C = lớp bảo vệ. KEEP giữ nguyên. Chỉ xác nhận sau khi kiểm tra Family Types."));
-            dims.Children.Add(_alignRebarCover);
-            dims.Children.Add(_readHostCover);
-            Field(dims, "Lớp bảo vệ dự phòng C (mm)", _planCoverMm);
-            dims.Children.Add(Note("Khi bật căn theo lớp bảo vệ, L/W tự động tính theo B/H và C + Ø/2 (tim thanh). Công thức L/W lưu cũ được ghi đè để ngăn nét thép nằm trên biên bê tông. Các tham số phụ X1/X2/Y1/Y2 chỉ sửa theo ánh xạ Family đã xác minh."));
-            for (int i = 0; i < FootingPlanDetailComponentSizing.Names.Length; i++)
-                Field(dims, "Parameter " + FootingPlanDetailComponentSizing.Names[i], _planExpressions[i]);
-            dims.Children.Add(_planSizeConfirmed);
-            dims.Children.Add(new TextBlock { Text = "Chế độ 2D không tạo Multi-Rebar Tag ở mặt bằng; giữ Rebar thật trong mô hình.", TextWrapping = TextWrapping.Wrap });
-            dims.Children.Add(_tags);
-            dims.Children.Add(_noteBot); dims.Children.Add(_noteTop);
-            dims.Children.Add(Note("Hai lựa chọn ghi chú độc lập theo lớp thép. Móng đơn chỉ xuất ghi chú BOT; móng cọc có thể bật/tắt riêng TOP hoặc BOT. Không gom hai Rebar Set trùng thông số."));
-            Field(dims, "Multi-Rebar Annotation Type (thép móng)", _rebarTag); Field(dims, "Tag móng / cọc", _foundationTag);
             Populate(_breakLine, new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_DetailComponents)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .Where(s => s.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail || s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
-                .Select(s => new Item {Text = s.FamilyName + " : " + s.Name, Element = s}), "break", true);
-            dims.Children.Add(_beamBreaks); Field(dims, "Family / Type Breakline", _breakLine);
-            Field(dims, "Dư hai đầu (mm giấy)", _breakPadding); dims.Children.Add(_reverseBreak);
-            dims.Children.Add(Note("Ưu tiên Detail Item theo đường. Phía che tùy family; kiểm tra và đảo hướng nếu cần. Chưa chọn family thì báo và bỏ qua Breakline."));
-            dims.Children.Add(Note("MultiTag cần loại Multi-Rebar Annotation có Rebar Tag và Dimension Type trong project; dùng trên mặt bằng và Detail."));
-            AddTab(tabs, "Dim / Tag", dims);
+                .Select(s => new Item { Text = s.FamilyName + " : " + s.Name, Element = s }), "break", true);
 
-            var sheet = new StackPanel(); sheet.Children.Add(_newSheet);
-            Field(sheet, "Sheet có sẵn", _existingSheet); Field(sheet, "Title Block", _titleBlock);
-            Field(sheet, "Tiền tố số sheet", _sheetPrefix); Field(sheet, "Tên sheet", _sheetName); Field(sheet, "Tên view", _viewName);
-            sheet.Children.Add(Note("{Role}: MẶT BẰNG THÉP LỚP TRÊN/DƯỚI hoặc MẶT CẮT A-A/B-B. {Mark} dùng Mark; nếu trống sẽ dùng ElementId."));
-            Field(sheet, "Lề sheet (mm giấy)", _sheetMargin); Field(sheet, "Chừa bên phải (mm)", _reserveRight); Field(sheet, "Chừa phía dưới (mm)", _reserveBottom);
-            sheet.Children.Add(Note("Giữ tỷ lệ đã chọn. Vùng phải/dưới dành cho khung tên và ghi chú; chỉnh theo title block thực tế. Không vừa hoặc chồng nội dung cũ: bỏ qua móng và báo lỗi."));
-            AddTab(tabs, "Sheet", sheet);
+            var tabs = new TabControl();
 
-            var preset = new StackPanel(); Field(preset, "Preset", _profiles); Field(preset, "Tên cấu hình", _profileName);
-            var presetButtons = new WrapPanel();
-            AddButton(presetButtons, "Nạp cấu hình", () => { if (_profiles.SelectedItem is FootingDrawingProfile p) { ApplyProfile(p); RefreshPreviews(); } });
-            AddButton(presetButtons, "Lưu cấu hình", SaveProfile); AddButton(presetButtons, "Xóa preset", DeleteProfile);
-            AddButton(presetButtons, "Nhập XML", ImportProfiles); AddButton(presetButtons, "Xuất XML", ExportProfiles);
-            preset.Children.Add(presetButtons); preset.Children.Add(_remember);
-            preset.Children.Add(Note("Tự nhớ cấu hình hợp lệ khi bấm Tạo hồ sơ, riêng cho project này. Không nhớ danh sách móng. Hủy không lưu thay đổi. Preset có tên vẫn được giữ riêng."));
-            AddTab(tabs, "Cấu hình", preset);
-            // Relax legacy minimum widths so controls fit the middle panel at laptop resolutions.
-            foreach (ComboBox box in new[] { _profiles, _planType, _detailType, _titleBlock, _planTemplate, _sectionTemplate,
-                _rebarTag, _planTopDetail, _planBotDetail, _pileSectionFamily, _foundationTag, _dimension, _existingSheet }) box.MinWidth = 0;
-            foreach (TextBox box in new[] { _sheetPrefix, _sheetName, _viewName, _profileName }) box.MinWidth = 0;
-            AddColumn(columns, CreateCard("THIẾT LẬP HỒ SƠ", "View • Dim / Tag • Sheet • Cấu hình", tabs), 1);
+            // ================= TAB 1: CƠ BẢN =================
+            var basic = new StackPanel();
+            var kindGrid = TwoColumnGrid();
+            var kindLeft = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            Field(kindLeft, "Loại móng", _footingKind);
+            var kindRight = new Border
+            {
+                Background = Brush("#EEF5FC"),
+                BorderBrush = Brush("#C7DFF5"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(6, 20, 0, 0),
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Child = _layerSummary
+            };
+            _layerSummary.Foreground = Brush("#135B96");
+            Grid.SetColumn(kindLeft, 0); Grid.SetColumn(kindRight, 1);
+            kindGrid.Children.Add(kindLeft); kindGrid.Children.Add(kindRight);
+            basic.Children.Add(kindGrid);
 
-            var previews = new Grid();
-            previews.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            previews.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            _planCanvas = new Canvas { Width = 500, Height = 330, Background = Brushes.White };
-            _sectionCanvas = new Canvas { Width = 500, Height = 330, Background = Brushes.White };
-            var first = PreviewBox("Mặt bằng và tuyến cắt", _planCanvas); previews.Children.Add(first);
-            var second = PreviewBox("Bố cục sheet — sơ đồ, chưa đo extents Revit", _sectionCanvas); Grid.SetRow(second, 1); previews.Children.Add(second);
-            AddColumn(columns, CreateCard("XEM TRƯỚC", "Hiển thị theo móng được chọn và cấu hình", previews), 2);
-            var status = new Border { Background = Brush("#FFF3D4"), Padding = new Thickness(8), Margin = new Thickness(0, 6, 0, 8), Child = _status };
-            Grid.SetRow(status, 2); root.Children.Add(status);
-            var footer = new DockPanel();
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            AddButton(buttons, "Xem trước", RefreshPreviews);
-            var create = new Button { Content = "Tạo hồ sơ", Background = Brush("#006CD8"), Foreground = Brushes.White,
-                FontWeight = FontWeights.SemiBold, Padding = new Thickness(24, 7, 24, 7) };
-            create.Click += (s, e) => Accept(); buttons.Children.Add(create);
-            buttons.Children.Add(new Button { Content = "Hủy", IsCancel = true });
-            DockPanel.SetDock(buttons, Dock.Right); footer.Children.Add(buttons);
-            footer.Children.Add(Note("Cấu hình được lưu khi tạo • Cancel không đổi mô hình")); Grid.SetRow(footer, 3); root.Children.Add(footer);
-            foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap, _reserveRight, _reserveBottom, _sheetMargin })
-                box.TextChanged += (s, e) => RefreshPreviews();
-            foreach (CheckBox box in new[] { _fourSides, _reverseX, _reverseY, _newSheet, _autoSectionX, _autoSectionY })
-            { box.Checked += (s, e) => RefreshPreviews(); box.Unchecked += (s, e) => RefreshPreviews(); }
-            _previewHost = footings.FirstOrDefault();
-            return root;
+            var cutBox = new StackPanel();
+            var cutChecks = new WrapPanel();
+            _detailA.Content = "Mặt cắt A–A"; _detailA.Margin = new Thickness(0, 2, 14, 2);
+            _detailB.Content = "Mặt cắt B–B"; _detailB.Margin = new Thickness(0, 2, 14, 2);
+            cutChecks.Children.Add(_detailA); cutChecks.Children.Add(_detailB); cutChecks.Children.Add(_callouts);
+            cutBox.Children.Add(cutChecks);
+            var srcPanel = new StackPanel();
+            Field(srcPanel, "View nguồn (Callout)", _sourcePlan);
+            _sourcePlanWrap = srcPanel;
+            cutBox.Children.Add(srcPanel);
+            basic.Children.Add(SectionBox(cutBox));
+
+            // Compact 4-column Scale & Crop row
+            var scaleCrop = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+            for (int c = 0; c < 4; c++) scaleCrop.ColumnDefinitions.Add(new ColumnDefinition());
+            AddCompactField(scaleCrop, 0, "Tỷ lệ MB 1:", _planScale, "Tỷ lệ mặt bằng");
+            AddCompactField(scaleCrop, 1, "Tỷ lệ MC 1:", _sectionScale, "Tỷ lệ mặt cắt A-A / B-B");
+            AddCompactField(scaleCrop, 2, "Crop mép (mm)", _cropMargin, "Khoảng cách từ mép móng ra biên crop (mm thực tế)");
+            AddCompactField(scaleCrop, 3, "Đáy cọc (mm)", _cropBottomMargin, "Mở rộng đáy crop mặt cắt để thấy cọc dưới đài");
+            basic.Children.Add(scaleCrop);
+
+            // Sheet destination
+            var sheetBox = new StackPanel();
+            sheetBox.Children.Add(_newSheet);
+            var newSheetGrid = TwoColumnGrid();
+            var tbWrap = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            Field(tbWrap, "Title Block", _titleBlock);
+            var nameWrap = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
+            nameWrap.Children.Add(new TextBlock { Text = "Tiền tố / Tên sheet", Margin = new Thickness(0, 7, 0, 3), FontSize = 12 });
+            var nameRow = new Grid();
+            nameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
+            nameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _sheetPrefix.Margin = new Thickness(0, 0, 4, 0);
+            Grid.SetColumn(_sheetPrefix, 0); Grid.SetColumn(_sheetName, 1);
+            nameRow.Children.Add(_sheetPrefix); nameRow.Children.Add(_sheetName);
+            nameWrap.Children.Add(nameRow);
+            Grid.SetColumn(tbWrap, 0); Grid.SetColumn(nameWrap, 1);
+            newSheetGrid.Children.Add(tbWrap); newSheetGrid.Children.Add(nameWrap);
+            _newSheetFields = newSheetGrid;
+            sheetBox.Children.Add(newSheetGrid);
+
+            var existWrap = new StackPanel();
+            Field(existWrap, "Sheet có sẵn (chỉ hỗ trợ 1 móng mỗi lần)", _existingSheet);
+            _existingSheetField = existWrap;
+            sheetBox.Children.Add(existWrap);
+            basic.Children.Add(SectionBox(sheetBox));
+
+            // Dim & Tag quick 2-column cards
+            var dimTagGrid = TwoColumnGrid();
+            var dimCard = new StackPanel { Margin = new Thickness(0, 0, 5, 0) };
+            dimCard.Children.Add(_dimensions);
+            Field(dimCard, "Dimension Type", _dimension);
+            dimCard.Children.Add(_fourSides);
+            var tagCard = new StackPanel { Margin = new Thickness(5, 0, 0, 0) };
+            tagCard.Children.Add(_tags);
+            Field(tagCard, "Multi-Rebar Annotation Type", _rebarTag);
+            Field(tagCard, "Tag móng / cọc (từ project)", _foundationTag);
+            _tagDetectNote.Foreground = Brush("#0369A1");
+            _tagDetectNote.Margin = new Thickness(0, 4, 0, 0);
+            tagCard.Children.Add(_tagDetectNote);
+            var dimBorder = SectionBox(dimCard); dimBorder.Margin = new Thickness(0, 4, 4, 4);
+            var tagBorder = SectionBox(tagCard); tagBorder.Margin = new Thickness(4, 4, 0, 4);
+            Grid.SetColumn(dimBorder, 0); Grid.SetColumn(tagBorder, 1);
+            dimTagGrid.Children.Add(dimBorder); dimTagGrid.Children.Add(tagBorder);
+            basic.Children.Add(dimTagGrid);
+            AddTab(tabs, "1. Cơ bản", basic);
+
+            // ================= TAB 2: CHI TIẾT =================
+            var detail = new StackPanel();
+
+            var tplBox = new StackPanel();
+            tplBox.Children.Add(GroupTitle("View & Template"));
+            var tplGrid1 = TwoColumnGrid();
+            AddLabeledColumn(tplGrid1, 0, "View Type mặt bằng", _planType);
+            AddLabeledColumn(tplGrid1, 1, "Detail Type (A–A / B–B)", _detailType);
+            tplBox.Children.Add(tplGrid1);
+            var tplGrid2 = TwoColumnGrid();
+            AddLabeledColumn(tplGrid2, 0, "Template mặt bằng", _planTemplate);
+            AddLabeledColumn(tplGrid2, 1, "Template mặt cắt", _sectionTemplate);
+            tplBox.Children.Add(tplGrid2);
+            tplBox.Children.Add(_templateOnce);
+            detail.Children.Add(SectionBox(tplBox));
+
+            var cutDetailBox = new StackPanel();
+            cutDetailBox.Children.Add(GroupTitle("Tuyến cắt A–A / B–B"));
+            Field(cutDetailBox, "Chiều sâu nhìn mặt cắt (mm)", _sectionDepth);
+            var cutCols = TwoColumnGrid();
+            var colA = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            colA.Children.Add(_autoSectionX);
+            Field(colA, "A–A: lệch theo Y (mm)", _sectionXOffset);
+            colA.Children.Add(_reverseX);
+            var colB = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
+            colB.Children.Add(_autoSectionY);
+            Field(colB, "B–B: lệch theo X (mm)", _sectionYOffset);
+            colB.Children.Add(_reverseY);
+            Grid.SetColumn(colA, 0); Grid.SetColumn(colB, 1);
+            cutCols.Children.Add(colA); cutCols.Children.Add(colB);
+            cutDetailBox.Children.Add(cutCols);
+            detail.Children.Add(SectionBox(cutDetailBox));
+
+            var dimBreakBox = new StackPanel();
+            dimBreakBox.Children.Add(GroupTitle("Khoảng cách Dim, Ghi chú & Breakline"));
+            var dimGapGrid = TwoColumnGrid();
+            AddLabeledColumn(dimGapGrid, 0, "Lớp dim 1 (mm giấy)", _dimOffset);
+            AddLabeledColumn(dimGapGrid, 1, "Cách hai lớp (mm giấy)", _dimGap);
+            dimBreakBox.Children.Add(dimGapGrid);
+            var noteRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+            _noteBot.Margin = new Thickness(0, 2, 14, 2);
+            noteRow.Children.Add(_noteBot); noteRow.Children.Add(_noteTop);
+            dimBreakBox.Children.Add(noteRow);
+            dimBreakBox.Children.Add(_beamBreaks);
+            var brkPanel = new StackPanel { Margin = new Thickness(12, 2, 0, 0) };
+            var brkGrid = TwoColumnGrid();
+            AddLabeledColumn(brkGrid, 0, "Family / Type Breakline", _breakLine);
+            AddLabeledColumn(brkGrid, 1, "Dư hai đầu (mm giấy)", _breakPadding);
+            brkPanel.Children.Add(brkGrid);
+            brkPanel.Children.Add(_reverseBreak);
+            _breakFields = brkPanel;
+            dimBreakBox.Children.Add(brkPanel);
+            detail.Children.Add(SectionBox(dimBreakBox));
+
+            var sheetDetailBox = new StackPanel();
+            sheetDetailBox.Children.Add(GroupTitle("Đặt tên View & Lề Sheet"));
+            Field(sheetDetailBox, "Mẫu tên View ({Role}, {Mark}, {Id})", _viewName);
+            var marginGrid = new Grid { Margin = new Thickness(0, 4, 0, 2) };
+            for (int c = 0; c < 3; c++) marginGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            AddCompactField(marginGrid, 0, "Lề sheet (mm)", _sheetMargin, "Lề khổ giấy (mm giấy)");
+            AddCompactField(marginGrid, 1, "Chừa phải (mm)", _reserveRight, "Vùng dành cho khung tên bên phải");
+            AddCompactField(marginGrid, 2, "Chừa dưới (mm)", _reserveBottom, "Vùng dành cho ghi chú phía dưới");
+            sheetDetailBox.Children.Add(marginGrid);
+            detail.Children.Add(SectionBox(sheetDetailBox));
+            AddTab(tabs, "2. Chi tiết", detail);
+
+            // ================= TAB 3: KÝ HIỆU 2D (Collapsible) =================
+            var detail2D = new StackPanel();
+            detail2D.Children.Add(Note("Các tham số nâng cao chỉ bung ra khi tích chọn sử dụng Family Detail Component 2D có sẵn trong project."));
+
+            var plan2DBox = new StackPanel();
+            plan2DBox.Children.Add(_usePlanDetail);
+            var plan2DPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
+            var plan2DTypes = TwoColumnGrid();
+            AddLabeledColumn(plan2DTypes, 0, "Detail Item thép TOP", _planTopDetail);
+            AddLabeledColumn(plan2DTypes, 1, "Detail Item thép BOT", _planBotDetail);
+            plan2DPanel.Children.Add(plan2DTypes);
+            plan2DPanel.Children.Add(_alignRebarCover);
+            plan2DPanel.Children.Add(_readHostCover);
+            Field(plan2DPanel, "Lớp bảo vệ dự phòng C (mm)", _planCoverMm);
+            var exprGrid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+            for (int c = 0; c < 4; c++) exprGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            exprGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            exprGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 0; i < FootingPlanDetailComponentSizing.Names.Length; i++)
+            {
+                var cell = new StackPanel { Margin = new Thickness(i % 4 == 0 ? 0 : 4, 2, 0, 2) };
+                cell.Children.Add(new TextBlock { Text = FootingPlanDetailComponentSizing.Names[i], FontSize = 11, Foreground = Brush("#475569") });
+                _planExpressions[i].MinWidth = 0;
+                cell.Children.Add(_planExpressions[i]);
+                Grid.SetRow(cell, i / 4); Grid.SetColumn(cell, i % 4);
+                exprGrid.Children.Add(cell);
+            }
+            plan2DPanel.Children.Add(exprGrid);
+            var auditActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
+            AddButton(auditActions, "Kiểm tra công thức Family", AuditPlanDetailFamily);
+            plan2DPanel.Children.Add(auditActions);
+            plan2DPanel.Children.Add(_planSizeConfirmed);
+            _plan2DFields = plan2DPanel;
+            plan2DBox.Children.Add(plan2DPanel);
+            detail2D.Children.Add(SectionBox(plan2DBox));
+
+            var pile2DBox = new StackPanel();
+            pile2DBox.Children.Add(_pileSection2D);
+            var pile2DPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
+            Field(pile2DPanel, "Detail Item Cọc 2D (ViewBased)", _pileSectionFamily);
+            var pileMetaGrid = TwoColumnGrid();
+            AddLabeledColumn(pileMetaGrid, 0, "Tham số đường kính cọc", _pileDiameterParameter);
+            AddLabeledColumn(pileMetaGrid, 1, "Từ khóa Family cọc", _pileFamilyFilter);
+            pile2DPanel.Children.Add(pileMetaGrid);
+            var pileAudit = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
+            AddButton(pileAudit, "Kiểm tra Family Cọc 2D", AuditPileFamily);
+            pile2DPanel.Children.Add(pileAudit);
+            pile2DPanel.Children.Add(_pileOriginConfirmed);
+            _pile2DFields = pile2DPanel;
+            pile2DBox.Children.Add(pile2DPanel);
+            detail2D.Children.Add(SectionBox(pile2DBox));
+            AddTab(tabs, "3. Ký hiệu 2D", detail2D);
+
+            return CreateCard("THIẾT LẬP HỒ SƠ", "1. Cơ bản • 2. Chi tiết • 3. Ký hiệu 2D", tabs);
+        }
+
+        private void SyncDependentPanels(bool isPile)
+        {
+            _layerSummary.Text = isPile ? "Xuất mặt bằng: BOT + TOP (2 view)" : "Xuất mặt bằng: Chỉ BOT (1 view)";
+
+            bool callout = _callouts.IsChecked == true;
+            _sourcePlan.IsEnabled = callout;
+            if (_sourcePlanWrap != null) _sourcePlanWrap.Opacity = callout ? 1.0 : 0.5;
+
+            bool newSheet = _newSheet.IsChecked == true;
+            _existingSheet.IsEnabled = !newSheet;
+            if (_newSheetFields != null) _newSheetFields.Visibility = newSheet ? Visibility.Visible : Visibility.Collapsed;
+            if (_existingSheetField != null) _existingSheetField.Visibility = newSheet ? Visibility.Collapsed : Visibility.Visible;
+
+            bool dims = _dimensions.IsChecked == true;
+            _dimension.IsEnabled = dims;
+            _fourSides.IsEnabled = dims;
+            _dimOffset.IsEnabled = dims && _fourSides.IsChecked == true;
+            _dimGap.IsEnabled = dims && _fourSides.IsChecked == true;
+
+            bool tags = _tags.IsChecked == true;
+            _rebarTag.IsEnabled = tags && _usePlanDetail.IsChecked != true;
+            _foundationTag.IsEnabled = tags;
+
+            bool brk = _beamBreaks.IsChecked == true;
+            if (_breakFields != null) _breakFields.Visibility = brk ? Visibility.Visible : Visibility.Collapsed;
+
+            bool plan2D = _usePlanDetail.IsChecked == true;
+            _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = plan2D;
+            if (_plan2DFields != null) _plan2DFields.Visibility = plan2D ? Visibility.Visible : Visibility.Collapsed;
+
+            bool pile2D = _pileSection2D.IsChecked == true && _pileSection2D.IsEnabled;
+            _pileSectionFamily.IsEnabled = pile2D;
+            if (_pile2DFields != null) _pile2DFields.Visibility = _pileSection2D.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+            // Update read-only project Tag Family detection summary
+            Element foundTag = Selected(_foundationTag);
+            MultiReferenceAnnotationType mraType = Selected(_rebarTag) as MultiReferenceAnnotationType;
+            Element mraChildTag = mraType == null ? null : _doc.GetElement(mraType.TagTypeId);
+            FoundationTagPreviewShape foundShape = FootingDrawingTagPreviewStyle.DetectFoundationTag(FamilyName(foundTag), TypeName(foundTag));
+            RebarMultiTagPreviewKind rebarKind = FootingDrawingTagPreviewStyle.DetectRebarMultiTag(mraType?.Name, FamilyName(mraChildTag), TypeName(mraChildTag));
+            _tagDetectNote.Text = tags
+                ? "Nhận diện từ project: Tag móng (" + FootingDrawingTagPreviewStyle.DescribeFoundationShape(foundShape) +
+                  ") • MRA (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")"
+                : "Đang tắt gắn Tag";
+        }
+
+        private void UpdateHostLabels()
+        {
+            string kindMode = SelectedFootingKindMode();
+            foreach (var entry in _hostChoices)
+            {
+                FamilyInstance host = entry.Item2;
+                bool existing = entry.Item3;
+                string mark = host.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+                bool isPile = FootingDrawingLayerPolicy.IsPileCap(kindMode, IsPileCap(host));
+                entry.Item1.Content = (string.IsNullOrWhiteSpace(mark) ? host.Id.Value.ToString() : mark) + "  |  " +
+                    (isPile ? "Đài cọc" : "Móng đơn") + "\n" + (existing ? "Đã có hồ sơ" : "Chưa tạo hồ sơ");
+            }
+        }
+
+        private Button MakeModeButton(string text, string mode)
+        {
+            var btn = new Button { Content = text, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(3, 0, 0, 0), FontSize = 11.5 };
+            btn.Click += (s, e) => { _previewMode = mode; UpdateModeButtonStyles(); RefreshPreviews(); };
+            return btn;
+        }
+
+        private void UpdateModeButtonStyles()
+        {
+            foreach (var pair in new[] { Tuple.Create(_modeSheetBtn, "sheet"), Tuple.Create(_modePlanBtn, "plan"), Tuple.Create(_modeSectionBtn, "section") })
+            {
+                if (pair.Item1 == null) continue;
+                bool active = _previewMode == pair.Item2;
+                pair.Item1.Background = active ? Brush("#006CD8") : Brushes.White;
+                pair.Item1.Foreground = active ? Brushes.White : Brush("#174A75");
+                pair.Item1.BorderBrush = active ? Brush("#005BB5") : Brush("#B7D0E5");
+            }
+        }
+
+        private static Grid TwoColumnGrid()
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            return g;
+        }
+
+        private static Border SectionBox(UIElement content) => new Border
+        {
+            Background = Brush("#F8FAFC"),
+            BorderBrush = Brush("#DCE6F0"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 6, 8, 8),
+            Margin = new Thickness(0, 4, 0, 4),
+            Child = content
+        };
+
+        private static TextBlock GroupTitle(string text) => new TextBlock
+        {
+            Text = text,
+            FontSize = 12,
+            FontWeight = FontWeights.Bold,
+            Foreground = Brush("#135B96"),
+            Margin = new Thickness(0, 0, 0, 3)
+        };
+
+        private static void AddLabeledColumn(Grid grid, int col, string label, System.Windows.Controls.Control control)
+        {
+            var panel = new StackPanel { Margin = new Thickness(col == 0 ? 0 : 6, 0, col == 0 ? 6 : 0, 0) };
+            Field(panel, label, control);
+            Grid.SetColumn(panel, col);
+            grid.Children.Add(panel);
+        }
+
+        private static void AddCompactField(Grid grid, int col, string label, System.Windows.Controls.Control control, string tooltip)
+        {
+            var panel = new StackPanel { Margin = new Thickness(col == 0 ? 0 : 5, 0, 0, 0), ToolTip = tooltip };
+            panel.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = Brush("#475569"), Margin = new Thickness(0, 2, 0, 2) });
+            control.MinWidth = 0;
+            panel.Children.Add(control);
+            Grid.SetColumn(panel, col);
+            grid.Children.Add(panel);
         }
 
         private static void Field(StackPanel panel, string label, System.Windows.Controls.Control control)
         {
             control.MinWidth = 0;
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 7, 0, 3), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 5, 0, 2), FontSize = 12, TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(control);
         }
-        private static TextBlock Note(string text) => new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap,
-            Foreground = Brush("#53677D"), Margin = new Thickness(0, 6, 0, 6), FontSize = 12 };
-        private static void AddColumn(Grid grid, UIElement element, int column)
-        { Grid.SetColumn(element, column); if (element is FrameworkElement f) f.Margin = new Thickness(0, 0, column == 2 ? 0 : 10, 0); grid.Children.Add(element); }
-        private static void AddTab(TabControl tabs, string name, UIElement content) => tabs.Items.Add(new TabItem { Header = name,
-            Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(10) } });
-        private static UIElement PreviewBox(string title, Canvas canvas)
+
+        private static TextBlock Note(string text) => new TextBlock
         {
-            var grid = new Grid { Margin = new Thickness(0, 3, 0, 6) };
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); grid.RowDefinitions.Add(new RowDefinition());
-            grid.Children.Add(Note(title));
-            var box = new Viewbox { Child = canvas, Stretch = Stretch.Uniform }; Grid.SetRow(box, 1); grid.Children.Add(box); return grid;
+            Text = text,
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = Brush("#53677D"),
+            Margin = new Thickness(0, 4, 0, 4),
+            FontSize = 11.5
+        };
+
+        private static void AddColumn(Grid grid, UIElement element, int column)
+        {
+            Grid.SetColumn(element, column);
+            if (element is FrameworkElement f) f.Margin = new Thickness(0, 0, column == 2 ? 0 : 8, 0);
+            grid.Children.Add(element);
         }
+
+        private static void AddTab(TabControl tabs, string name, UIElement content) => tabs.Items.Add(new TabItem
+        {
+            Header = name,
+            Content = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8) }
+        });
+
+        private void AddCompactButton(System.Windows.Controls.Panel panel, string title, Action action)
+        {
+            var button = new Button { Content = title, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 0, 5, 0), FontSize = 11.5 };
+            button.Click += (s, e) => { try { action(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "KStruct"); } };
+            panel.Children.Add(button);
+        }
+
         private void AddButton(System.Windows.Controls.Panel panel, string title, Action action)
         {
             var button = new Button { Content = title, Margin = new Thickness(0, 4, 6, 4) };
             button.Click += (s, e) => { try { action(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "KStruct"); } };
             panel.Children.Add(button);
         }
+
         private void SelectPreviewHost(FamilyInstance host) { _previewHost = host; RefreshPreviews(); }
 
         private void RestoreSession()
@@ -253,12 +722,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch (Exception ex) { MessageBox.Show(this, "Không đọc được lựa chọn lần trước; dùng cấu hình mặc định.\n" + ex.Message, "KStruct"); }
         }
+
         private void SaveSession()
         {
-            try { FootingDrawingSessionStore.Save(SessionKey, new FootingDrawingSession { Remember = _remember.IsChecked == true,
-                Profile = _remember.IsChecked == true ? ReadProfile() : null }); }
+            try
+            {
+                FootingDrawingSessionStore.Save(SessionKey, new FootingDrawingSession
+                {
+                    Remember = _remember.IsChecked == true,
+                    Profile = _remember.IsChecked == true ? ReadProfile() : null
+                });
+            }
             catch (Exception ex) { MessageBox.Show(this, "Không lưu được lựa chọn; vẫn tiếp tục tạo hồ sơ.\n" + ex.Message, "KStruct"); }
         }
+
         private bool ValidateExtraFields()
         {
             foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap, _reserveRight, _reserveBottom, _sheetMargin })
@@ -281,30 +758,454 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return true;
         }
 
-        private void DrawModelPlanPreview(Canvas canvas)
+        // ================= REVIT SIMULATION PREVIEW =================
+        private void DrawRevitPreview(Canvas canvas)
         {
             canvas.Children.Clear();
-            if (_previewHost == null) { AddPreviewNote(canvas, "Hãy chọn móng để xem trước."); return; }
+            string kindMode = SelectedFootingKindMode();
+            bool isPile = _previewHost != null && FootingDrawingLayerPolicy.IsPileCap(kindMode, IsPileCap(_previewHost));
+            string pScale = string.IsNullOrWhiteSpace(_planScale.Text) ? "20" : _planScale.Text.Trim();
+            string sScale = string.IsNullOrWhiteSpace(_sectionScale.Text) ? "20" : _sectionScale.Text.Trim();
+            _revitScaleBadge.Text = _previewMode == "section" ? "1 : " + sScale : "1 : " + pScale;
+            _revitCutBadge.Text = (_autoSectionX.IsChecked == true || _autoSectionY.IsChecked == true)
+                ? "Tự căn qua hàng tim cọc" : "Offset tuyến cắt thủ công";
+
+            if (_previewHost == null)
+            {
+                _hostSummary.Text = "Chưa chọn móng nào.";
+                AddCanvasText(canvas, 20, 28, "Hãy tích chọn móng ở cột bên trái để xem bản vẽ giả lập Revit.", 13, Brush("#475569"));
+                return;
+            }
+
             BoundingBoxXYZ box = _previewHost.get_BoundingBox(null);
-            if (box == null) { AddPreviewNote(canvas, "Không đọc được hình học móng."); return; }
+            if (box == null)
+            {
+                AddCanvasText(canvas, 20, 28, "Không đọc được hình học móng.", 13, Brush("#B91C1C"));
+                return;
+            }
+
             Transform local = _previewHost.GetTransform();
-            if (!_previewVertices.TryGetValue(_previewHost.Id.Value, out List<XYZ> vertices))
-            { vertices = FootingDrawingGeometry.WorldVertices(_previewHost); _previewVertices[_previewHost.Id.Value] = vertices; }
-            List<XYZ> points = vertices.Select(local.Inverse.OfPoint).ToList();
-            double w = points.Max(p => p.X) - points.Min(p => p.X), h = points.Max(p => p.Y) - points.Min(p => p.Y);
-            double factor = 260 / Math.Max(w, h); double pw = w * factor, ph = h * factor;
-            double left = 250 - pw / 2, top = 165 - ph / 2;
-            string mark = _previewHost.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? _previewHost.Id.Value.ToString();
-            _hostSummary.Text = mark + "\n" + _previewHost.Name + "\n" + Mm(w) + " × " + Mm(h) + " mm\nCốt thép: lấy từ mô hình\nĐang chọn: " + CheckedFootings.Count + " móng";
-            AddPreviewNote(canvas, mark + " — sơ đồ hướng local móng, không phải render Revit");
-            var rect = new System.Windows.Shapes.Rectangle { Width = pw, Height = ph, Stroke = Brushes.Black, Fill = Brush("#F8FAFC") };
-            Canvas.SetLeft(rect, left); Canvas.SetTop(rect, top); canvas.Children.Add(rect);
-            if (!_previewBars.TryGetValue(_previewHost.Id.Value, out List<List<XYZ>> barLines))
+            List<XYZ> vertices = GetCachedVertices(_previewHost);
+            List<XYZ> pts = vertices.Select(local.Inverse.OfPoint).ToList();
+            double w = Math.Max(1e-3, pts.Max(p => p.X) - pts.Min(p => p.X));
+            double h = Math.Max(1e-3, pts.Max(p => p.Y) - pts.Min(p => p.Y));
+            double d = Math.Max(1e-3, pts.Max(p => p.Z) - pts.Min(p => p.Z));
+            double cxLocal = (pts.Max(p => p.X) + pts.Min(p => p.X)) * 0.5;
+            double cyLocal = (pts.Max(p => p.Y) + pts.Min(p => p.Y)) * 0.5;
+
+            string mark = _previewHost.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            if (string.IsNullOrWhiteSpace(mark)) mark = _previewHost.Id.Value.ToString();
+            _hostSummary.Text = mark + "\n" + _previewHost.Name + "\n" + Mm(w) + " × " + Mm(h) + " × " + Mm(d) + " mm\nĐang chọn: " + CheckedFootings.Count + " móng";
+
+            List<XYZ> pileLocals = isPile ? GetCachedPileLocals(_previewHost, local) : new List<XYZ>();
+            Element foundTag = Selected(_foundationTag);
+            MultiReferenceAnnotationType mraType = Selected(_rebarTag) as MultiReferenceAnnotationType;
+            Element mraChild = mraType == null ? null : _doc.GetElement(mraType.TagTypeId);
+            FoundationTagPreviewShape foundShape = FootingDrawingTagPreviewStyle.DetectFoundationTag(FamilyName(foundTag), TypeName(foundTag));
+            RebarMultiTagPreviewKind rebarKind = FootingDrawingTagPreviewStyle.DetectRebarMultiTag(mraType?.Name, FamilyName(mraChild), TypeName(mraChild));
+
+            if (_previewMode == "plan")
+            {
+                _previewSubtitle.Text = "Mặt bằng " + mark + " (giả lập ViewPlan Revit 1:" + pScale + ")";
+                double scalePx = 225.0 / Math.Max(w, h);
+                AddCanvasText(canvas, 14, 10, "MẶT BẰNG THÉP LỚP DƯỚI - " + mark + "  (1:" + pScale + ")", 11.5, Brush("#475569"), true);
+                DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, 295, 228, scalePx,
+                    isPile, false, false, mark, foundShape, rebarKind);
+                AddCanvasText(canvas, 14, 434, "Crop +" + _cropMargin.Text + " mm • " +
+                    (_dimensions.IsChecked == true ? (_fourSides.IsChecked == true ? "Dim 2 lớp × 4 cạnh" : "Dim tổng thể") : "Tắt Dim") +
+                    " • Tag nhận diện từ project", 11, Brush("#0369A1"));
+            }
+            else if (_previewMode == "section")
+            {
+                _previewSubtitle.Text = "Mặt cắt A–A " + mark + " (giả lập Detail View Revit 1:" + sScale + ")";
+                double scalePx = 250.0 / Math.Max(w, d * 2.2);
+                AddCanvasText(canvas, 14, 10, "MẶT CẮT A-A - " + mark + "  (1:" + sScale + ", đáy +" + _cropBottomMargin.Text + " mm)", 11.5, Brush("#475569"), true);
+                DrawSectionGraphic(canvas, w, d, pileLocals, cxLocal, 290, 210, scalePx, isPile, false, rebarKind);
+                AddCanvasText(canvas, 14, 434, "Giữ vùng đáy +" + _cropBottomMargin.Text + " mm khi Update • " +
+                    (_pileSection2D.IsChecked == true && isPile ? "Đặt Cọc 2D đúng tim thực" : "Không dùng Cọc 2D"), 11, Brush("#0369A1"));
+            }
+            else
+            {
+                string sheetNum = (string.IsNullOrWhiteSpace(_sheetPrefix.Text) ? (isPile ? "KSMC-" : "KSMD-") : _sheetPrefix.Text.Trim()) + _previewHost.Id.Value;
+                string sheetTitle = (string.IsNullOrWhiteSpace(_sheetName.Text) ? (isPile ? "Đài cọc - {Mark}" : "Móng đơn - {Mark}") : _sheetName.Text.Trim()).Replace("{Mark}", mark);
+                _previewSubtitle.Text = "Sheet " + sheetNum + " — " + sheetTitle + " (giả lập A3 Revit)";
+
+                // Sheet outer + inner border + right Title Block strip
+                AddRect(canvas, 10, 10, 620, 435, Brushes.White, Brush("#0F172A"), 1.6);
+                AddRect(canvas, 16, 16, 608, 423, Brushes.Transparent, Brush("#334155"), 0.7);
+                AddRect(canvas, 530, 16, 94, 423, Brush("#F8FAFC"), Brush("#0F172A"), 1.1);
+                DrawLine(canvas, 530, 310, 624, 310, Brush("#0F172A"), false);
+                DrawLine(canvas, 530, 370, 624, 370, Brush("#0F172A"), false);
+                DrawLine(canvas, 530, 408, 624, 408, Brush("#0F172A"), false);
+                AddCanvasText(canvas, 545, 32, "KSTRUCT", 11.5, Brush("#0369A1"), true);
+                AddCanvasText(canvas, 548, 48, "REVIT 2024", 8.5, Brush("#64748B"));
+                AddCanvasText(canvas, 544, 318, "TÊN BẢN VẼ", 8, Brush("#64748B"));
+                AddCanvasText(canvas, 536, 334, sheetTitle.Length > 15 ? sheetTitle.Substring(0, 15) : sheetTitle, 8.5, Brush("#0F172A"), true);
+                AddCanvasText(canvas, 554, 376, "TỶ LỆ", 8, Brush("#64748B"));
+                AddCanvasText(canvas, 542, 390, "1:" + pScale + " / 1:" + sScale, 8.5, Brush("#0F172A"), true);
+                AddCanvasText(canvas, 540, 416, sheetNum, 9.5, Brush("#0F172A"), true);
+
+                var views = new List<Tuple<string, string, string>> { Tuple.Create("MB THÉP DƯỚI - " + mark, pScale, "planBot") };
+                if (isPile) views.Add(Tuple.Create("MB THÉP TRÊN - " + mark, pScale, "planTop"));
+                if (_detailA.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT A-A - " + mark, sScale, "secA"));
+                if (_detailB.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT B-B - " + mark, sScale, "secB"));
+
+                var slots = new[] { new Point(145, 112), new Point(395, 112), new Point(145, 318), new Point(395, 318) };
+                double sPlan = 95.0 / Math.Max(w, h);
+                double sSec = 105.0 / Math.Max(w, d * 2.2);
+                for (int i = 0; i < views.Count && i < slots.Length; i++)
+                {
+                    Point slot = slots[i];
+                    if (views[i].Item3 == "planBot")
+                        DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, slot.X, slot.Y - 6, sPlan,
+                            isPile, false, true, mark, foundShape, rebarKind);
+                    else if (views[i].Item3 == "planTop")
+                        DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, slot.X, slot.Y - 6, sPlan,
+                            isPile, true, true, mark, foundShape, rebarKind);
+                    else
+                        DrawSectionGraphic(canvas, w, d, pileLocals, cxLocal, slot.X, slot.Y - 12, sSec, isPile, true, rebarKind);
+
+                    DrawViewportTitleRef(canvas, slot.X - 76, slot.Y + 72, i + 1, views[i].Item1, views[i].Item2);
+                }
+            }
+
+            _status.Text = "Đã chọn " + CheckedFootings.Count + " móng • " + (isPile ? "Đài cọc (BOT + TOP)" : "Móng đơn (BOT)") +
+                " • Tỷ lệ 1:" + pScale + " / 1:" + sScale + " • Hủy không đổi mô hình.";
+        }
+
+        private void DrawPlanGraphic(Canvas canvas, FamilyInstance host, BoundingBoxXYZ box, Transform local,
+            double w, double h, double cxLocal, double cyLocal, List<XYZ> pileLocals,
+            double cx, double cy, double scalePx, bool isPile, bool topLayer, bool compact,
+            string mark, FoundationTagPreviewShape foundShape, RebarMultiTagPreviewKind rebarKind)
+        {
+            double pw = w * scalePx, ph = h * scalePx;
+            double left = cx - pw / 2, top = cy - ph / 2;
+            double cropPad = compact ? 6 : 12;
+
+            // Revit Crop Box (blue dashed)
+            var cropRect = AddRect(canvas, left - cropPad, top - cropPad, pw + 2 * cropPad, ph + 2 * cropPad, Brushes.Transparent, Brush("#2563EB"), 0.85);
+            cropRect.StrokeDashArray = new DoubleCollection { 4, 2 };
+
+            // Beam Breakline indicator when enabled
+            if (_beamBreaks.IsChecked == true)
+            {
+                double bw = Math.Max(12, UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters) * scalePx);
+                double ext = compact ? 8 : 18;
+                AddRect(canvas, left - cropPad - ext, cy - bw / 2, cropPad + ext, bw, Brush("#F1F5F9"), Brush("#475569"), 0.9);
+                double bx = left - cropPad;
+                var zigzag = new WpfPolyline
+                {
+                    Stroke = Brush("#0F172A"),
+                    StrokeThickness = 1.1,
+                    Points = new PointCollection
+                    {
+                        new Point(bx, cy - bw / 2 - 4), new Point(bx, cy - 4),
+                        new Point(bx - 4, cy - 2), new Point(bx + 4, cy + 2),
+                        new Point(bx, cy + 4), new Point(bx, cy + bw / 2 + 4)
+                    }
+                };
+                canvas.Children.Add(zigzag);
+            }
+
+            // Footing outline
+            AddRect(canvas, left, top, pw, ph, Brush("#F8FAFC"), Brush("#0F172A"), 1.6);
+
+            // Real piles from model (read-only)
+            if (isPile && pileLocals.Count > 0)
+            {
+                double pr = Math.Max(4, UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters) * scalePx);
+                foreach (XYZ p in pileLocals)
+                {
+                    double x = cx + (p.X - cxLocal) * scalePx;
+                    double y = cy - (p.Y - cyLocal) * scalePx;
+                    var circle = new WpfEllipse { Width = pr * 2, Height = pr * 2, Stroke = Brush("#475569"), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 } };
+                    Canvas.SetLeft(circle, x - pr); Canvas.SetTop(circle, y - pr);
+                    canvas.Children.Add(circle);
+                    DrawLine(canvas, x - pr - 3, y, x + pr + 3, y, Brush("#64748B"), true);
+                    DrawLine(canvas, x, y - pr - 3, x, y + pr + 3, Brush("#64748B"), true);
+                }
+            }
+
+            // Real rebars from model
+            Brush barBrush = topLayer ? Brush("#1D4ED8") : Brush("#B91C1C");
+            List<List<XYZ>> barLines = GetCachedBarLines(host);
+            double midZ = (box.Min.Z + box.Max.Z) * 0.5;
+            foreach (List<XYZ> line in barLines)
+            {
+                bool upper = line.Average(p => p.Z) >= midZ;
+                if (upper != topLayer) continue;
+                List<XYZ> proj = line.Select(local.Inverse.OfPoint).ToList();
+                for (int i = 1; i < proj.Count; i++)
+                {
+                    DrawThinLine(canvas, cx + (proj[i - 1].X - cxLocal) * scalePx, cy - (proj[i - 1].Y - cyLocal) * scalePx,
+                        cx + (proj[i].X - cxLocal) * scalePx, cy - (proj[i].Y - cyLocal) * scalePx, barBrush, compact ? 0.7 : 1.0);
+                }
+            }
+
+            // Center column symbol
+            double colW = Math.Max(10, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
+            AddRect(canvas, cx - colW / 2, cy - colW / 2, colW, colW, Brush("#E2E8F0"), Brush("#0F172A"), 1.2);
+
+            // Section cut lines A-A and B-B (respects AutoAlignSectionX/YToPiles!)
+            double offsetXFt = _autoSectionX.IsChecked == true
+                ? (pileLocals.Count > 0 ? pileLocals[0].Y - cyLocal : 0)
+                : UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionXOffset.Text, 0), UnitTypeId.Millimeters);
+            double offsetYFt = _autoSectionY.IsChecked == true
+                ? (pileLocals.Count > 0 ? pileLocals[0].X - cxLocal : 0)
+                : UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionYOffset.Text, 0), UnitTypeId.Millimeters);
+
+            if (_detailA.IsChecked == true)
+            {
+                double cutY = Math.Max(top + 6, Math.Min(top + ph - 6, cy - offsetXFt * scalePx));
+                double lx1 = left - (compact ? 14 : 24), lx2 = left + pw + (compact ? 14 : 24);
+                DrawLine(canvas, lx1, cutY, lx2, cutY, Brush("#0284C7"), true);
+                DrawSectionHead(canvas, lx1, cutY, "A", compact);
+                DrawSectionHead(canvas, lx2, cutY, "A", compact);
+            }
+            if (_detailB.IsChecked == true)
+            {
+                double cutX = Math.Max(left + 6, Math.Min(left + pw - 6, cx + offsetYFt * scalePx));
+                double ly1 = top - (compact ? 14 : 24), ly2 = top + ph + (compact ? 14 : 24);
+                DrawLine(canvas, cutX, ly1, cutX, ly2, Brush("#0284C7"), true);
+                DrawSectionHead(canvas, cutX, ly1, "B", compact);
+                DrawSectionHead(canvas, cutX, ly2, "B", compact);
+            }
+
+            // Revit 45-deg tick dimensions
+            if (_dimensions.IsChecked == true)
+            {
+                double dimOff = compact ? 15 : 32;
+                DrawRevitDimH(canvas, left, left + pw, top - dimOff, Mm(w), compact);
+                DrawRevitDimV(canvas, left - dimOff, top, top + ph, Mm(h), compact);
+                if (!compact && _fourSides.IsChecked == true)
+                {
+                    DrawRevitDimH(canvas, left, left + pw, top + ph + dimOff, Mm(w), false);
+                    DrawRevitDimV(canvas, left + pw + dimOff, top, top + ph, Mm(h), false);
+                }
+            }
+
+            // Read-only project Tag Families rendering
+            if (_tags.IsChecked == true)
+            {
+                if (foundShape != FoundationTagPreviewShape.None)
+                    DrawFoundationTagGraphic(canvas, cx, cy, mark, foundShape, compact);
+                if (rebarKind != RebarMultiTagPreviewKind.None)
+                {
+                    double mraY = top + ph - (compact ? 12 : 20);
+                    DrawMultiRebarTagGraphic(canvas, left + 8, left + pw - 8, mraY, barBrush, rebarKind, topLayer, compact);
+                }
+            }
+        }
+
+        private void DrawSectionGraphic(Canvas canvas, double w, double d, List<XYZ> pileLocals, double cxLocal,
+            double cx, double cy, double scalePx, bool isPile, bool compact, RebarMultiTagPreviewKind rebarKind)
+        {
+            double pw = w * scalePx, pd = d * scalePx;
+            double left = cx - pw / 2, top = cy - pd * 0.5;
+            double bottomMm = Math.Max(0, ParseDouble(_cropBottomMargin.Text, 500));
+            double botExt = isPile ? Math.Min(compact ? 34 : 70, Math.Max(18, UnitUtils.ConvertToInternalUnits(bottomMm, UnitTypeId.Millimeters) * scalePx * 0.85)) : 14;
+            double pad = compact ? 6 : 12;
+
+            var cropRect = AddRect(canvas, left - pad, top - (compact ? 20 : 40), pw + 2 * pad, pd + botExt + (compact ? 26 : 50), Brushes.Transparent, Brush("#2563EB"), 0.85);
+            cropRect.StrokeDashArray = new DoubleCollection { 4, 2 };
+
+            // Column neck
+            double colW = Math.Max(12, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
+            double colH = compact ? 18 : 34;
+            AddRect(canvas, cx - colW / 2, top - colH, colW, colH, Brush("#F1F5F9"), Brush("#0F172A"), 1.3);
+
+            // Piles below cap
+            if (isPile)
+            {
+                double pileW = Math.Max(10, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
+                var xs = pileLocals.Count > 0
+                    ? pileLocals.Select(p => cx + (p.X - cxLocal) * scalePx).Distinct().Take(3).ToList()
+                    : new List<double> { cx - pw * 0.28, cx + pw * 0.28 };
+                bool pile2D = _pileSection2D.IsChecked == true;
+                foreach (double px in xs)
+                {
+                    double embed = Math.Max(4, UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters) * scalePx);
+                    AddRect(canvas, px - pileW / 2, top + pd - embed, pileW, embed + botExt,
+                        pile2D ? Brush("#E0F2FE") : Brush("#F8FAFC"), Brush("#0F172A"), 1.2);
+                    DrawLine(canvas, px, top + pd - embed - 5, px, top + pd + botExt + 4, Brush("#64748B"), true);
+                }
+            }
+
+            // Lean concrete + footing body
+            AddRect(canvas, left - 4, top + pd, pw + 8, Math.Max(4, pd * 0.12), Brush("#CBD5E1"), Brush("#64748B"), 0.8);
+            AddRect(canvas, left, top, pw, pd, Brush("#F8FAFC"), Brush("#0F172A"), 1.6);
+
+            // Bottom & Top rebars
+            double cover = Math.Max(4, pd * 0.12);
+            var botBar = new WpfPolyline
+            {
+                Stroke = Brush("#B91C1C"),
+                StrokeThickness = compact ? 1.2 : 1.8,
+                Points = new PointCollection
+                {
+                    new Point(left + cover, top + cover + 5), new Point(left + cover, top + pd - cover),
+                    new Point(left + pw - cover, top + pd - cover), new Point(left + pw - cover, top + cover + 5)
+                }
+            };
+            canvas.Children.Add(botBar);
+            if (isPile)
+            {
+                var topBar = new WpfPolyline
+                {
+                    Stroke = Brush("#1D4ED8"),
+                    StrokeThickness = compact ? 1.2 : 1.8,
+                    Points = new PointCollection
+                    {
+                        new Point(left + cover, top + pd - cover - 5), new Point(left + cover, top + cover),
+                        new Point(left + pw - cover, top + cover), new Point(left + pw - cover, top + pd - cover - 5)
+                    }
+                };
+                canvas.Children.Add(topBar);
+            }
+
+            if (_dimensions.IsChecked == true && !compact)
+            {
+                DrawRevitDimH(canvas, left, left + pw, top - colH - 16, Mm(w), false);
+                DrawRevitDimV(canvas, left - 28, top, top + pd, Mm(d), false);
+            }
+            if (_tags.IsChecked == true && !compact && rebarKind != RebarMultiTagPreviewKind.None)
+            {
+                AddCanvasText(canvas, left + pw + 18, top + pd - cover - 6, "BOT (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, Brush("#B91C1C"), true);
+                if (isPile) AddCanvasText(canvas, left + pw + 18, top + cover - 4, "TOP (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, Brush("#1D4ED8"), true);
+            }
+        }
+
+        private static void DrawFoundationTagGraphic(Canvas canvas, double x, double y, string text, FoundationTagPreviewShape shape, bool compact)
+        {
+            double fs = compact ? 8 : 10;
+            if (shape == FoundationTagPreviewShape.Circle)
+            {
+                double r = compact ? 9 : 13;
+                var c = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = Brushes.White, Stroke = Brush("#0F172A"), StrokeThickness = 1.1 };
+                Canvas.SetLeft(c, x - r); Canvas.SetTop(c, y - r); canvas.Children.Add(c);
+                AddCanvasText(canvas, x - r + 4, y - fs * 0.65, text, fs, Brush("#0F172A"), true);
+            }
+            else if (shape == FoundationTagPreviewShape.Leader)
+            {
+                double lx = x + (compact ? 16 : 26), ly = y - (compact ? 14 : 22);
+                var poly = new WpfPolyline { Stroke = Brush("#0F172A"), StrokeThickness = 0.9, Points = new PointCollection { new Point(x, y), new Point(lx, ly), new Point(lx + 28, ly) } };
+                canvas.Children.Add(poly);
+                AddCanvasText(canvas, lx + 2, ly - fs - 3, text, fs, Brush("#0F172A"), true);
+            }
+            else if (shape == FoundationTagPreviewShape.Plain)
+            {
+                AddCanvasText(canvas, x - 12, y - fs * 0.65, text, fs + 1, Brush("#0F172A"), true);
+            }
+            else
+            {
+                double w = compact ? 26 : 38, h = compact ? 13 : 17;
+                AddRect(canvas, x - w / 2, y - h / 2, w, h, Brushes.White, Brush("#0F172A"), 1.1);
+                AddCanvasText(canvas, x - w / 2 + 5, y - h / 2 + 1, text, fs, Brush("#0F172A"), true);
+            }
+        }
+
+        private static void DrawMultiRebarTagGraphic(Canvas canvas, double x1, double x2, double y, Brush brush,
+            RebarMultiTagPreviewKind kind, bool topLayer, bool compact)
+        {
+            DrawThinLine(canvas, x1, y, x2, y, brush, 0.9);
+            DrawThinLine(canvas, x1 - 3, y + 3, x1 + 3, y - 3, brush, 1.1);
+            DrawThinLine(canvas, x2 - 3, y + 3, x2 + 3, y - 3, brush, 1.1);
+            string text = kind == RebarMultiTagPreviewKind.Count || kind == RebarMultiTagPreviewKind.Bubble
+                ? (topLayer ? "nØ-a (TOP)" : "nØ-a (BOT)") : (topLayer ? "Ø-a (TOP)" : "Ø-a (BOT)");
+            double fs = compact ? 7.5 : 9.5;
+            if (kind == RebarMultiTagPreviewKind.Bubble)
+            {
+                double bx = x2 + (compact ? 10 : 14);
+                var c = new WpfEllipse { Width = compact ? 10 : 14, Height = compact ? 10 : 14, Fill = Brushes.White, Stroke = brush, StrokeThickness = 1 };
+                Canvas.SetLeft(c, bx - (compact ? 5 : 7)); Canvas.SetTop(c, y - (compact ? 5 : 7)); canvas.Children.Add(c);
+                AddCanvasText(canvas, bx - 3, y - (compact ? 5 : 6), topLayer ? "2" : "1", compact ? 7 : 8.5, brush, true);
+                AddCanvasText(canvas, bx + (compact ? 7 : 10), y - fs * 0.6, text, fs, brush, true);
+            }
+            else if (kind == RebarMultiTagPreviewKind.Underline)
+            {
+                double tx = x2 + (compact ? 6 : 12), ty = y - (compact ? 8 : 12);
+                var poly = new WpfPolyline { Stroke = brush, StrokeThickness = 0.9, Points = new PointCollection { new Point(x2, y), new Point(tx, ty), new Point(tx + 44, ty) } };
+                canvas.Children.Add(poly);
+                AddCanvasText(canvas, tx + 2, ty - fs - 2, text, fs, brush, true);
+            }
+            else
+            {
+                AddCanvasText(canvas, (x1 + x2) * 0.5 - 22, y - fs - 3, text, fs, brush, true);
+            }
+        }
+
+        private static void DrawSectionHead(Canvas canvas, double x, double y, string letter, bool compact)
+        {
+            double r = compact ? 5.5 : 8;
+            var circle = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = Brushes.White, Stroke = Brush("#0284C7"), StrokeThickness = 1.2 };
+            Canvas.SetLeft(circle, x - r); Canvas.SetTop(circle, y - r); canvas.Children.Add(circle);
+            AddCanvasText(canvas, x - (compact ? 2.5 : 3.5), y - (compact ? 5.5 : 7), letter, compact ? 7.5 : 10, Brush("#0369A1"), true);
+        }
+
+        private static void DrawRevitDimH(Canvas canvas, double x1, double x2, double y, string label, bool compact)
+        {
+            double tick = compact ? 2.5 : 4;
+            DrawThinLine(canvas, x1 - 4, y, x2 + 4, y, Brush("#1E293B"), 0.8);
+            DrawThinLine(canvas, x1 - tick, y + tick, x1 + tick, y - tick, Brush("#1E293B"), 1.3);
+            DrawThinLine(canvas, x2 - tick, y + tick, x2 + tick, y - tick, Brush("#1E293B"), 1.3);
+            AddCanvasText(canvas, (x1 + x2) * 0.5 - 14, y - (compact ? 11 : 14), label, compact ? 8 : 10.5, Brush("#0F172A"), true);
+        }
+
+        private static void DrawRevitDimV(Canvas canvas, double x, double y1, double y2, string label, bool compact)
+        {
+            double tick = compact ? 2.5 : 4;
+            DrawThinLine(canvas, x, y1 - 4, x, y2 + 4, Brush("#1E293B"), 0.8);
+            DrawThinLine(canvas, x - tick, y1 + tick, x + tick, y1 - tick, Brush("#1E293B"), 1.3);
+            DrawThinLine(canvas, x - tick, y2 + tick, x + tick, y2 - tick, Brush("#1E293B"), 1.3);
+            AddCanvasText(canvas, x - (compact ? 24 : 32), (y1 + y2) * 0.5 - 6, label, compact ? 8 : 10.5, Brush("#0F172A"), true);
+        }
+
+        private static void DrawViewportTitleRef(Canvas canvas, double x, double y, int num, string title, string scale)
+        {
+            var c = new WpfEllipse { Width = 14, Height = 14, Fill = Brushes.White, Stroke = Brush("#0F172A"), StrokeThickness = 1 };
+            Canvas.SetLeft(c, x - 7); Canvas.SetTop(c, y - 7); canvas.Children.Add(c);
+            AddCanvasText(canvas, x - 3, y - 6, num.ToString(), 8.5, Brush("#0F172A"), true);
+            DrawThinLine(canvas, x + 9, y, x + 150, y, Brush("#0F172A"), 0.9);
+            AddCanvasText(canvas, x + 12, y - 11, title, 8, Brush("#0F172A"), true);
+            AddCanvasText(canvas, x + 12, y + 1, "Tỷ lệ 1 : " + scale, 7.5, Brush("#475569"));
+        }
+
+        private static WpfRect AddRect(Canvas canvas, double x, double y, double w, double h, Brush fill, Brush stroke, double thickness)
+        {
+            var rect = new WpfRect { Width = Math.Max(0, w), Height = Math.Max(0, h), Fill = fill, Stroke = stroke, StrokeThickness = thickness };
+            Canvas.SetLeft(rect, x); Canvas.SetTop(rect, y); canvas.Children.Add(rect);
+            return rect;
+        }
+
+        private static void DrawThinLine(Canvas canvas, double x1, double y1, double x2, double y2, Brush brush, double thickness)
+        {
+            canvas.Children.Add(new WpfLine { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = brush, StrokeThickness = thickness });
+        }
+
+        private static void AddCanvasText(Canvas canvas, double x, double y, string text, double size, Brush brush, bool bold = false)
+        {
+            var tb = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+            Canvas.SetLeft(tb, x); Canvas.SetTop(tb, y); canvas.Children.Add(tb);
+        }
+
+        private List<XYZ> GetCachedVertices(FamilyInstance host)
+        {
+            if (!_previewVertices.TryGetValue(host.Id.Value, out List<XYZ> vertices))
+            {
+                vertices = FootingDrawingGeometry.WorldVertices(host);
+                _previewVertices[host.Id.Value] = vertices;
+            }
+            return vertices;
+        }
+
+        private List<List<XYZ>> GetCachedBarLines(FamilyInstance host)
+        {
+            if (!_previewBars.TryGetValue(host.Id.Value, out List<List<XYZ>> barLines))
             {
                 barLines = new List<List<XYZ>>();
-                foreach (Rebar rebar in new FilteredElementCollector(_doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(r => r.GetHostId() == _previewHost.Id))
+                foreach (Rebar rebar in new FilteredElementCollector(_doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(r => r.GetHostId() == host.Id))
                 {
-                    for (int index = 0; index < rebar.NumberOfBarPositions && barLines.Count < 500; index++)
+                    for (int index = 0; index < rebar.NumberOfBarPositions && barLines.Count < 400; index++)
                     {
                         if (!rebar.DoesBarExistAtPosition(index)) continue;
                         try
@@ -312,79 +1213,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             foreach (Curve curve in rebar.GetTransformedCenterlineCurves(false, false, false, MultiplanarOption.IncludeAllMultiplanarCurves, index))
                                 barLines.Add(curve.Tessellate().ToList());
                         }
-                        catch { /* Unavailable geometry is omitted from the schematic, not invented. */ }
+                        catch { /* Unavailable geometry is omitted from preview, not invented. */ }
                     }
                 }
-                _previewBars[_previewHost.Id.Value] = barLines;
+                _previewBars[host.Id.Value] = barLines;
             }
-            double cx = (points.Max(p => p.X) + points.Min(p => p.X)) / 2, cy = (points.Max(p => p.Y) + points.Min(p => p.Y)) / 2;
-            double midZ = (box.Min.Z + box.Max.Z) / 2;
-            foreach (List<XYZ> line in barLines)
-            {
-                bool upper = line.Average(p => p.Z) >= midZ;
-                if (upper && _topLayer.IsChecked != true || !upper && _bottomLayer.IsChecked != true) continue;
-                List<XYZ> projected = line.Select(local.Inverse.OfPoint).ToList();
-                for (int i = 1; i < projected.Count; i++)
-                    DrawLine(canvas, 250 + (projected[i-1].X-cx)*factor, 165 - (projected[i-1].Y-cy)*factor,
-                        250 + (projected[i].X-cx)*factor, 165 - (projected[i].Y-cy)*factor, Brush("#334455"), false);
-            }
-            double crop = UnitUtils.ConvertToInternalUnits(Math.Max(0, ParseDouble(_cropMargin.Text, 6)), UnitTypeId.Millimeters) * factor;
-            var cropRect = new System.Windows.Shapes.Rectangle { Width = pw + 2 * crop, Height = ph + 2 * crop,
-                Stroke = Brush("#006CD8"), StrokeDashArray = new DoubleCollection { 4, 2 } };
-            Canvas.SetLeft(cropRect, left - crop); Canvas.SetTop(cropRect, top - crop); canvas.Children.Add(cropRect);
-            double dx = _detailA.IsChecked == true ? UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionXOffset.Text, 0), UnitTypeId.Millimeters) * factor : 0;
-            double dy = _detailB.IsChecked == true ? UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionYOffset.Text, 0), UnitTypeId.Millimeters) * factor : 0;
-            if (_detailA.IsChecked == true)
-            {
-                DrawLine(canvas, left - 12, 165 - dx, left + pw + 12, 165 - dx, Brushes.Red, true);
-                Label(canvas, left - 22, 145 - dx, _reverseX.IsChecked == true ? "A ↓" : "A ↑", Brushes.Red);
-            }
-            if (_detailB.IsChecked == true)
-            {
-                DrawLine(canvas, 250 + dy, top - 12, 250 + dy, top + ph + 12, Brushes.Red, true);
-                Label(canvas, 255 + dy, top - 25, _reverseY.IsChecked == true ? "B ←" : "B →", Brushes.Red);
-            }
-            if (_dimensions.IsChecked == true)
-            {
-                foreach (int side in new[] { -1, 1 })
-                {
-                    double yy = side < 0 ? top - 25 : top + ph + 25;
-                    double xx = side < 0 ? left - 30 : left + pw + 30;
-                    DrawDimension(canvas, left, yy, left + pw, yy, Mm(w), null);
-                    DrawDimension(canvas, xx, top, xx, top + ph, Mm(h), null);
-                    if (_fourSides.IsChecked == true)
-                    {
-                        DrawLine(canvas, left, yy - side * 12, left + pw, yy - side * 12, Brushes.Gray, false);
-                        DrawLine(canvas, xx - side * 12, top, xx - side * 12, top + ph, Brushes.Gray, false);
-                    }
-                }
-            }
-            Label(canvas, 20, 305, "Crop +" + _cropMargin.Text + " mm thực tế • Dim chi tiết cần reference thật", Brush("#006CD8"));
-            _status.Text = "Đã chọn " + CheckedFootings.Count + " móng • Crop " + _cropMargin.Text + " mm mô hình • " +
-                (_fourSides.IsChecked == true ? "Dim hai lớp × bốn cạnh" : "Dim tổng thể") + " • Preview sơ đồ; kiểm tra kết quả trong Revit.";
+            return barLines;
         }
-        private static string Mm(double feet) => UnitUtils.ConvertFromInternalUnits(feet, UnitTypeId.Millimeters).ToString("0.##");
-        private static void Label(Canvas canvas, double x, double y, string text, Brush brush = null)
-        { var label = new TextBlock { Text = text, FontSize = 12, Foreground = brush ?? Brushes.Black }; Canvas.SetLeft(label, x); Canvas.SetTop(label, y); canvas.Children.Add(label); }
-        private void DrawSheetPreview(Canvas canvas)
+
+        private List<XYZ> GetCachedPileLocals(FamilyInstance host, Transform local)
         {
-            canvas.Children.Clear();
-            DrawLine(canvas, 12, 18, 485, 18, Brushes.Black, false); DrawLine(canvas, 485, 18, 485, 295, Brushes.Black, false);
-            DrawLine(canvas, 485, 295, 12, 295, Brushes.Black, false); DrawLine(canvas, 12, 295, 12, 18, Brushes.Black, false);
-            var titles = new List<string>();
-            if (_bottomLayer.IsChecked == true) titles.Add("THÉP DƯỚI  1:" + _planScale.Text);
-            if (_topLayer.IsChecked == true) titles.Add("THÉP TRÊN  1:" + _planScale.Text);
-            if (_detailA.IsChecked == true) titles.Add("A–A  1:" + _sectionScale.Text);
-            if (_detailB.IsChecked == true) titles.Add("B–B  1:" + _sectionScale.Text);
-            for (int i = 0; i < titles.Count; i++)
+            if (!_previewPiles.TryGetValue(host.Id.Value, out List<XYZ> locals))
             {
-                double x = 30 + i % 2 * 165, y = 35 + i / 2 * 120;
-                var shape = new System.Windows.Shapes.Rectangle { Width = 135, Height = 75, Stroke = Brush("#6C8092"), Fill = Brush("#F5F8FC") };
-                Canvas.SetLeft(shape, x); Canvas.SetTop(shape, y); canvas.Children.Add(shape); Label(canvas, x + 3, y + 80, titles[i]);
+                locals = new List<XYZ>();
+                try
+                {
+                    var warnings = new List<string>();
+                    foreach (FamilyInstance pile in FootingPileResolver.Resolve(_doc, host, _pileFamilyFilter.Text, warnings))
+                        if (pile.Location is LocationPoint lp) locals.Add(local.Inverse.OfPoint(lp.Point));
+                }
+                catch { /* Read-only preview; skip if pile filter is incomplete. */ }
+                _previewPiles[host.Id.Value] = locals;
             }
-            DrawLine(canvas, 370, 240, 485, 240, Brushes.Black, false); DrawLine(canvas, 370, 240, 370, 295, Brushes.Black, false);
-            Label(canvas, 380, 250, "KSTRUCT"); Label(canvas, 380, 270, "KHUNG TÊN");
-            Label(canvas, 20, 310, "Giữ tỷ lệ • Vùng chừa khung tên theo tab Sheet", Brush("#006CD8"));
+            return locals;
         }
+
+        private static string Mm(double feet) => UnitUtils.ConvertFromInternalUnits(feet, UnitTypeId.Millimeters).ToString("0.##");
     }
 }
