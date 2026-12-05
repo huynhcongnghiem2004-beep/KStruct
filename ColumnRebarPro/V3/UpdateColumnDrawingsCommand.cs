@@ -43,7 +43,7 @@ namespace ColumnRebarPro.V3
                 }
                 if (picked.Count == 0) return Result.Cancelled;
 
-                DeploymentSettingsFile deployment = V3DeploymentControl.LoadSavedSettings(doc);
+                DeploymentSettingsFile deployment = V3DeploymentControl.ResolveSavedSettings(doc);
                 if (deployment == null)
                     throw new InvalidOperationException("Project chưa lưu thiết lập triển khai. Mở lệnh Tạo thép cột, cấu hình tab Triển khai và xác nhận để lưu thiết lập trước.");
 
@@ -75,11 +75,10 @@ namespace ColumnRebarPro.V3
                     }
 
                     V3StarterConnection.Resolve(works);
-                    V3RebarValidator.Preflight(works);
                     jobs.Add(new DrawingJob
                     {
                         Works = works,
-                        Builder = new V3DrawingBuilder(deployment, true),
+                        Builder = new V3DrawingBuilder(deployment, true, true),
                         Label = GetLabel(works)
                     });
                 }

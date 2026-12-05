@@ -80,7 +80,7 @@ namespace ColumnRebarPro.V3
                 (value + sheetIndex).ToString(CultureInfo.InvariantCulture).PadLeft(digits.Length, '0');
         }
 
-        internal void Validate(Document doc, IList<V3SegmentWork> works)
+        internal void Validate(Document doc, IList<V3SegmentWork> works, bool validateSheet = true)
         {
             if (!Enabled) return;
             if (!string.IsNullOrWhiteSpace(S("CrossLeaderEdgeGap")))
@@ -166,18 +166,21 @@ namespace ColumnRebarPro.V3
                 }
             }
 
-            string wanted = SheetNumberFor();
-            ViewSheet existing = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet))
-                .Cast<ViewSheet>()
-                .FirstOrDefault(x => string.Equals((x.SheetNumber ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase));
+            if (validateSheet)
+            {
+                string wanted = SheetNumberFor();
+                ViewSheet existing = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet))
+                    .Cast<ViewSheet>()
+                    .FirstOrDefault(x => string.Equals((x.SheetNumber ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase));
 
-            if (existing != null && !replaceExistingSheet)
-                throw new InvalidOperationException("Sheet đã tồn tại: " + wanted + ". Chọn số sheet mới.");
-            if (existing != null && replaceExistingSheet &&
-                !V4SheetOwnership.IsOwned(doc, existing, works))
-                throw new InvalidOperationException(
-                    "Sheet " + wanted + " chưa có metadata V4 đúng tuyến cột/đúng tập View. " +
-                    "Không thể tự động thay Sheet này. Hồ sơ V3 cũ cần được chuyển đổi có kiểm soát.");
+                if (existing != null && !replaceExistingSheet)
+                    throw new InvalidOperationException("Sheet đã tồn tại: " + wanted + ". Chọn số sheet mới.");
+                if (existing != null && replaceExistingSheet &&
+                    !V4SheetOwnership.IsOwned(doc, existing, works))
+                    throw new InvalidOperationException(
+                        "Sheet " + wanted + " chưa có metadata V4 đúng tuyến cột/đúng tập View. " +
+                        "Không thể tự động thay Sheet này. Hồ sơ V3 cũ cần được chuyển đổi có kiểm soát.");
+            }
         }
 
         private void RemoveExistingKStructV3Sheet(Document doc, IList<V3SegmentWork> works)
@@ -194,7 +197,7 @@ namespace ColumnRebarPro.V3
             List<ElementId> generatedViews = existing.GetAllPlacedViews().ToList();
             List<ElementId> generatedSchedules = new FilteredElementCollector(doc)
                 .OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>()
-                .Where(instance => instance.OwnerViewId == existing.Id)
+                .Where(instance => instance.OwnerViewId == existing.Id && !instance.IsTitleblockRevisionSchedule)
                 .Select(instance => instance.ScheduleId).Distinct().ToList();
             // These views and schedules are stamped/verified by V4 ownership before deletion.
             // They must not have been removed, moved to another sheet or mixed with user views.
@@ -236,7 +239,7 @@ namespace ColumnRebarPro.V3
         private static string SafeDrawingLabel(string value)
         {
             if (string.IsNullOrWhiteSpace(value)) return "";
-            char[] invalid = { '\\', '/', ':', '*', '?', '"', '<', '>', '|', '[', ']' };
+            char[] invalid = { '\\', '/', ':', '*', '?', '"', '<', '>', '|', '[', ']', '{', '}', ';', '`', '~' };
             string clean = new string(value.Trim().Select(c => invalid.Contains(c) || char.IsControl(c) ? '-' : c).ToArray());
             return clean.Length > 80 ? clean.Substring(0, 80) : clean;
         }
@@ -281,7 +284,8 @@ namespace ColumnRebarPro.V3
                 view = ViewSection.CreateSection(doc, Id(prefix + "SectionType"), box);
 
             string mark = work.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
-            string markName = string.IsNullOrWhiteSpace(mark) ? ("C" + work.Column.Id.Value) : mark.Trim();
+            string safeMark = SafeDrawingLabel(mark);
+            string markName = string.IsNullOrWhiteSpace(safeMark) ? ("C" + work.Column.Id.Value) : safeMark;
 
             string viewName = prefix == "Cross"
                 ? "MC-" + work.Column.Id.Value.ToString(CultureInfo.InvariantCulture) + "-" +
@@ -377,11 +381,18 @@ namespace ColumnRebarPro.V3
                 double tol = doc.Application.ShortCurveTolerance;
                 double cutZ = view.Origin.Z;
                 Rebar chosen = null;
+                Rebar fallbackInSpan = null;
                 foreach (Rebar bar in stirrups.OrderBy(b => b.Id.Value))
                 {
                     double lo, hi;
-                    if (SpanZ(bar, out lo, out hi) && cutZ >= lo - tol && cutZ <= hi + tol) { chosen = bar; break; }
+                    if (SpanZ(bar, out lo, out hi) && cutZ >= lo - tol && cutZ <= hi + tol)
+                    {
+                        if (fallbackInSpan == null) fallbackInSpan = bar;
+                        if (HasVerticalStirrupSegment(bar, view)) { chosen = bar; break; }
+                    }
                 }
+                if (chosen == null) chosen = fallbackInSpan;
+                if (chosen == null) chosen = stirrups.OrderBy(b => b.Id.Value).FirstOrDefault(b => HasVerticalStirrupSegment(b, view));
                 if (chosen == null) chosen = stirrups.OrderBy(b => b.Id.Value).First();
                 V3TagHorizontalSide side = V3TagPlacement.Resolve(stirrupTag.FamilyName, stirrupTag.Name,
                     V3TagHorizontalSide.Right);
@@ -495,14 +506,47 @@ namespace ColumnRebarPro.V3
             catch (Autodesk.Revit.Exceptions.ApplicationException) { return false; }
         }
 
+        private static bool HasVerticalStirrupSegment(Rebar bar, ViewSection view)
+        {
+            XYZ up = view.UpDirection.Normalize();
+            for (int i = 0; i < bar.NumberOfBarPositions; ++i)
+            {
+                if (!bar.DoesBarExistAtPosition(i)) continue;
+                var curves = bar.GetTransformedCenterlineCurves(false, true, true,
+                    MultiplanarOption.IncludeOnlyPlanarCurves, i);
+                foreach (Curve curve in curves)
+                {
+                    if (!(curve is Line) || !curve.IsBound) continue;
+                    XYZ d = Project(view, curve.GetEndPoint(1)) - Project(view, curve.GetEndPoint(0));
+                    double length = d.GetLength();
+                    if (length >= 1e-8 && Math.Abs(d.DotProduct(up)) / length >= 0.95)
+                        return true;
+                }
+                break;
+            }
+            return false;
+        }
+
         private static bool SpanZ(Rebar bar, out double lo, out double hi)
         {
             lo = 0; hi = 0;
             try
             {
-                var first = bar.GetCenterlineCurves(false, true, true, bar.IsRebarFreeForm() ? MultiplanarOption.IncludeAllMultiplanarCurves : MultiplanarOption.IncludeOnlyPlanarCurves, 0);
-                var last = bar.GetCenterlineCurves(false, true, true, bar.IsRebarFreeForm() ? MultiplanarOption.IncludeAllMultiplanarCurves : MultiplanarOption.IncludeOnlyPlanarCurves,
-                    Math.Max(0, bar.NumberOfBarPositions - 1));
+                var mode = bar.IsRebarFreeForm()
+                    ? MultiplanarOption.IncludeAllMultiplanarCurves
+                    : MultiplanarOption.IncludeOnlyPlanarCurves;
+                int firstIdx = -1, lastIdx = -1;
+                for (int i = 0; i < bar.NumberOfBarPositions; i++)
+                {
+                    if (!bar.DoesBarExistAtPosition(i)) continue;
+                    if (firstIdx < 0) firstIdx = i;
+                    lastIdx = i;
+                }
+                if (firstIdx < 0) return false;
+                var first = bar.GetTransformedCenterlineCurves(false, true, true, mode, firstIdx);
+                var last = firstIdx == lastIdx
+                    ? first
+                    : bar.GetTransformedCenterlineCurves(false, true, true, mode, lastIdx);
                 if (first.Count == 0 || last.Count == 0) return false;
                 double z0 = first[0].GetEndPoint(0).Z, z1 = last[0].GetEndPoint(0).Z;
                 lo = Math.Min(z0, z1); hi = Math.Max(z0, z1);

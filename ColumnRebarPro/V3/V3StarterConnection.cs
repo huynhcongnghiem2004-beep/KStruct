@@ -34,6 +34,8 @@ namespace ColumnRebarPro.V3
             {
                 var lower = works[i]; var upper = works[i + 1];
                 var a = lower.Config; var b = upper.Config;
+                if (a.TerminalInwardHook90)
+                    throw new InvalidOperationException("Móc 90° hướng tâm chỉ áp dụng cho cột cuối tuyến, không có cột tầng trên.");
                 if (!a.StarterBars) continue;
                 var g = lower.Geometry; var h = upper.Geometry;
                 double gapMm = V3Units.Mm(h.Bottom - g.Top);
@@ -123,7 +125,7 @@ namespace ColumnRebarPro.V3
                     double maxColumnStagger = Math.Max(100, V3Units.Mm(h.Height) - upperEndInsetMm - 100);
                     if (stagger > maxColumnStagger)
                         stagger = maxColumnStagger;
-                    if (a.StarterLength - 2 * stagger <= 0)
+                    if (a.StarterLength - stagger <= 0)
                         stagger = Math.Max(50, a.StarterLength / 3);
 
                     if(stagger<=0 || V3Units.Mm(h.Height)-upperEndInsetMm<=stagger)
@@ -131,9 +133,10 @@ namespace ColumnRebarPro.V3
                     int rank=0;
                     foreach(var bar in plan.Bars.Where(candidate=>!candidate.Terminated).OrderBy(candidate=>candidate.LowerIndex))
                     {
-                        double offset=(rank++%2==0)?stagger:-stagger;
+                        bool raised=(rank++%2==0);
+                        double offset=raised?stagger:0;
                         bar.SpliceUpperStartZMm=V3Units.Mm(h.Bottom)+upperEndInsetMm+offset;
-                        bar.SpliceEndOffsetMm=offset<0?-2*stagger:0;
+                        bar.SpliceEndOffsetMm=raised?0:-stagger;
                         upper.IncomingSpliceOffsets.Add(new V3PositionOffset {Position=bar.Upper,OffsetMm=offset});
                     }
                     plan.StaggerDistanceMm=stagger;

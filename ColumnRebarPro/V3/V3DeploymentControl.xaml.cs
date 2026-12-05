@@ -210,6 +210,14 @@ namespace ColumnRebarPro.V3
                 return (DeploymentSettingsFile)new XmlSerializer(typeof(DeploymentSettingsFile)).Deserialize(input);
         }
 
+        internal static DeploymentSettingsFile ResolveSavedSettings(Document doc)
+        {
+            if (LoadSavedSettings(doc) == null) return null;
+            var control = new V3DeploymentControl();
+            control.Initialize(doc);
+            return control.Capture();
+        }
+
         internal static DeploymentSettingsFile ForExistingRebar(Document doc)
         {
             // Resolve saved family/type identities through the same UI loader, including

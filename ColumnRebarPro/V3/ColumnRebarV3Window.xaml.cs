@@ -649,6 +649,8 @@ namespace ColumnRebarPro.V3
                 else if (ReferenceEquals(sender, QuickJointTiesCheck))
                 {
                     ActiveConfig.ShowJointTies = QuickJointTiesCheck.IsChecked == true;
+                    if (JointOmitTiesCheck != null)
+                        JointOmitTiesCheck.IsChecked = !ActiveConfig.ShowJointTies;
                 }
             }
             finally { _compactSync = false; }
@@ -1059,8 +1061,13 @@ namespace ColumnRebarPro.V3
             if (!SaveActive(true)) return;
             var c = ActiveConfig;
             if (c == null) return;
-            foreach (ColumnSegment s in _segments)
-                _configs[s.Id.Value] = c.Copy();
+            for (int i = 0; i < _segments.Count; i++)
+            {
+                var copy = c.Copy();
+                if (i != 0) copy.FoundationAnchorEnabled = false;
+                if (i != _segments.Count - 1) copy.TerminalInwardHook90 = false;
+                _configs[_segments[i].Id.Value] = copy;
+            }
             foreach (FloorRow row in _rows)
                 RefreshFloorPreview(row, _configs[row.Segment.Id.Value]);
             LoadActive();

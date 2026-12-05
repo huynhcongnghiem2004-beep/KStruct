@@ -173,6 +173,12 @@ static class StarterTests
         V3StarterConnection.Resolve(pair);
         Check(pair[1].IncomingStagger && pair[1].IncomingSpliceOffsets.Count > 0,
             "Explicit stagger setting must preserve a staggered connection plan");
+        Check(pair[1].IncomingSpliceOffsets.All(o => o.OffsetMm >= -1e-6),
+            "Staggered 50% splice offsets must stay at or above the upper column base");
+        Check(pair[0].ConnectionPlan.Bars.Where(b => !b.Terminated).All(b => b.SpliceEndOffsetMm >= -pair[0].ConnectionPlan.StaggerDistanceMm - 1e-6),
+            "Staggered 50% starter end offset must not shorten lower starter bars by 2 * stagger");
+        var lowerRoofHook = Pair(); lowerRoofHook[0].Config.StarterBars = false; lowerRoofHook[0].Config.TerminalInwardHook90 = true;
+        Reject(() => V3StarterConnection.Resolve(lowerRoofHook), "Móc 90° hướng tâm chỉ áp dụng cho cột cuối tuyến");
         pair=Pair();pair[0].Config.BottleneckRibbed=false;
         Reject(()=>V3StarterConnection.Resolve(pair),"thép trơn");
         pair=Pair();pair[0].Config.BottleneckSlope=1000;
