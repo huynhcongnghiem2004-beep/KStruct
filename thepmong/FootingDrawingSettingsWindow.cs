@@ -69,8 +69,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly ComboBox _rebarTag = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _foundationTag = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _dimension = new ComboBox { MinWidth = 150 };
-        private Canvas _planCanvas;
-        private Canvas _sectionCanvas;
+        private Canvas _revitCanvas;
         private readonly ComboBox _existingSheet = new ComboBox { MinWidth = 260 };
         private readonly CheckBox _topLayer = new CheckBox { Content = "Tạo chế độ xem chi tiết trên cùng", IsChecked = true, Margin = new Thickness(4) };
         private readonly CheckBox _bottomLayer = new CheckBox { Content = "Tạo chế độ xem chi tiết dưới cùng", IsChecked = true, Margin = new Thickness(4) };
@@ -105,10 +104,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _callouts.IsChecked = parent != null;
             _callouts.IsEnabled = parent != null;
             Title = "KStruct - Tạo hồ sơ móng cọc & móng đơn";
-            Width = Math.Min(1560, SystemParameters.WorkArea.Width - 30);
-            Height = Math.Min(980, SystemParameters.WorkArea.Height - 30);
-            MinWidth = 1080;
-            MinHeight = 680;
+            Width = Math.Min(1440, SystemParameters.WorkArea.Width - 30);
+            Height = Math.Min(880, SystemParameters.WorkArea.Height - 30);
+            MinWidth = 940;
+            MinHeight = 600;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResize;
             FontFamily = new FontFamily("Segoe UI");
@@ -141,13 +140,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var preferred = detailItems.Where(x => x.FamilyName == "BS_FM_Detail Rebar 2D Top & Bot").ToList();
             _planTopDetail.SelectedItem = _planTopDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Top")?.Id);
             _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Bot")?.Id);
-            _usePlanDetail.Checked += (s, e) => { _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = true; };
-            _usePlanDetail.Unchecked += (s, e) => { _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = false; };
+            _usePlanDetail.Checked += (s, e) => RefreshPreviews();
+            _usePlanDetail.Unchecked += (s, e) => RefreshPreviews();
             _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = false;
             // Only explicit user action or a saved opt-in profile may enable this feature.
             _pileSection2D.IsChecked = false;
-            _pileSection2D.Checked += (s, e) => _pileSectionFamily.IsEnabled = true;
-            _pileSection2D.Unchecked += (s, e) => _pileSectionFamily.IsEnabled = false;
+            _pileSection2D.Checked += (s, e) => RefreshPreviews();
+            _pileSection2D.Unchecked += (s, e) => RefreshPreviews();
             _pileSectionFamily.IsEnabled = _pileSection2D.IsChecked == true;
             Populate(_rebarTag, FootingDrawingRebarMultiTags.Types(doc)
                 .Select(x => new Item { Text = x.Name, Element = x }), null, true);
@@ -161,12 +160,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
 
 
-            foreach (string mode in new[] { "Auto", "Isolated", "PileCap" }) _footingKind.Items.Add(mode);
+            _footingKind.Items.Add(new KeyValuePair<string, string>("Auto", "Tự động (theo Family/Type)"));
+            _footingKind.Items.Add(new KeyValuePair<string, string>("Isolated", "Móng đơn"));
+            _footingKind.Items.Add(new KeyValuePair<string, string>("PileCap", "Đài cọc"));
+            _footingKind.DisplayMemberPath = "Value";
             _footingKind.SelectedIndex = 0;
-            _footingKind.SelectionChanged += (s, e) => RefreshPreviews();
+            _footingKind.SelectionChanged += (s, e) => { UpdateHostLabels(); RefreshPreviews(); };
             _existingSheet.SelectionChanged += (s, e) => { if (_existingSheet.SelectedItem is Item i && i.Element is ViewSheet) _newSheet.IsChecked = false; };
-            _newSheet.Checked += (s, e) => _existingSheet.IsEnabled = false;
-            _newSheet.Unchecked += (s, e) => _existingSheet.IsEnabled = true;
+            _newSheet.Checked += (s, e) => RefreshPreviews();
+            _newSheet.Unchecked += (s, e) => RefreshPreviews();
             foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _callouts, _detailA, _detailB, _dimensions, _tags })
             { check.Checked += (s, e) => RefreshPreviews(); check.Unchecked += (s, e) => RefreshPreviews(); }
             foreach (ComboBox combo in new[] { _planType, _detailType, _planTemplate, _sectionTemplate, _dimension, _rebarTag, _foundationTag })
@@ -189,6 +191,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             RefreshPreviews();
         }
 
+        private string SelectedFootingKindMode() =>
+            _footingKind.SelectedItem is KeyValuePair<string, string> pair ? pair.Key : "Auto";
+
+        private void SelectFootingKindMode(string mode)
+        {
+            string normalized = new[] { "Auto", "Isolated", "PileCap" }.Contains(mode) ? mode : "Auto";
+            for (int i = 0; i < _footingKind.Items.Count; i++)
+            {
+                if (_footingKind.Items[i] is KeyValuePair<string, string> pair && pair.Key == normalized)
+                {
+                    _footingKind.SelectedIndex = i;
+                    return;
+                }
+            }
+            _footingKind.SelectedIndex = 0;
+        }
+
         private void RefreshPreviews()
         {
             _autoSectionX.IsEnabled = _reverseX.IsEnabled = _detailA.IsChecked == true;
@@ -196,17 +215,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _sectionXOffset.IsEnabled = _detailA.IsChecked == true && _autoSectionX.IsChecked != true;
             _sectionYOffset.IsEnabled = _detailB.IsChecked == true && _autoSectionY.IsChecked != true;
             _detailType.IsEnabled = _sectionTemplate.IsEnabled = _sectionScale.IsEnabled = _sectionDepth.IsEnabled = AnyDetailSelected;
+            string kindMode = SelectedFootingKindMode();
             bool detectedPile = _previewHost != null && IsPileCap(_previewHost);
-            bool pile = FootingDrawingLayerPolicy.IsPileCap(_footingKind.SelectedItem as string, detectedPile);
+            bool pile = FootingDrawingLayerPolicy.IsPileCap(kindMode, detectedPile);
             _bottomLayer.IsChecked = true;
             _topLayer.IsChecked = pile;
             _bottomLayer.IsEnabled = _topLayer.IsEnabled = false;
-            _noteTop.IsEnabled = pile;
+            _noteTop.IsEnabled = pile && _tags.IsChecked == true;
+            _noteBot.IsEnabled = _tags.IsChecked == true;
             // Mixed selection may contain pile caps even when the preview host is isolated.
             _pileSection2D.IsEnabled = AnyDetailSelected && CheckedFootings.Any(host =>
-                FootingDrawingLayerPolicy.IsPileCap(_footingKind.SelectedItem as string, IsPileCap(host)));
-            if (_planCanvas == null || _sectionCanvas == null) return;
-            try { DrawModelPlanPreview(_planCanvas); DrawSheetPreview(_sectionCanvas); }
+                FootingDrawingLayerPolicy.IsPileCap(kindMode, IsPileCap(host)));
+            SyncDependentPanels(pile);
+            if (_revitCanvas == null) return;
+            try { DrawRevitPreview(_revitCanvas); }
             catch (Exception ex) { _status.Text = "Không xem trước được móng: " + ex.Message; }
         }
 
@@ -429,14 +451,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             SheetMarginMm = ParseDouble(_sheetMargin.Text, 10), SourceViewUniqueId = Selected(_sourcePlan)?.UniqueId,
             CreateCallouts = _callouts.IsChecked == true, CreateSections = AnyDetailSelected, CreateDetailA = _detailA.IsChecked == true, CreateDetailB = _detailB.IsChecked == true,
             CreateDimensions = _dimensions.IsChecked == true, CreateTags = _tags.IsChecked == true,
-            FootingKindMode = _footingKind.SelectedItem as string ?? "Auto",
+            FootingKindMode = SelectedFootingKindMode(),
             AnnotateBot = _noteBot.IsChecked == true, AnnotateTop = _noteTop.IsChecked == true,
             PlaceOnNewSheet = _newSheet.IsChecked == true, ExistingSheetUniqueId = SheetUniqueId(_existingSheet)
         };
         private void ApplyProfile(FootingDrawingProfile p)
         {
             _templateOnce.IsChecked = p.ApplyViewTemplatesOnce;
-            _footingKind.SelectedItem = new[] { "Auto", "Isolated", "PileCap" }.Contains(p.FootingKindMode) ? p.FootingKindMode : "Auto";
+            SelectFootingKindMode(p.FootingKindMode);
             _noteBot.IsChecked = p.AnnotateBot;
             _noteTop.IsChecked = p.AnnotateTop;
             _usePlanDetail.IsChecked = p.UsePlanDetailComponents;
@@ -572,7 +594,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (_usePlanDetail.IsChecked == true && _planSizeConfirmed.IsChecked != true)
             { MessageBox.Show(this, "Hãy đối chiếu L/W/L1/L2/X/Y với Family Types rồi xác nhận ánh xạ kích thước.", "Chưa xác nhận kích thước"); return; }
             bool anyPileCap = CheckedFootings.Any(f =>
-                FootingDrawingLayerPolicy.IsPileCap(_footingKind.SelectedItem as string, IsPileCap(f)));
+                FootingDrawingLayerPolicy.IsPileCap(SelectedFootingKindMode(), IsPileCap(f)));
             if (_usePlanDetail.IsChecked == true &&
                 ((anyPileCap && !(Selected(_planTopDetail) is FamilySymbol)) ||
                  !(Selected(_planBotDetail) is FamilySymbol)))
@@ -591,7 +613,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (_pileSection2D.IsChecked == true &&
                 CheckedFootings.Any(f => FootingDrawingLayerPolicy.IsPileCap(
-                    _footingKind.SelectedItem as string, IsPileCap(f))))
+                    SelectedFootingKindMode(), IsPileCap(f))))
             {
                 var pileSymbol = Selected(_pileSectionFamily) as FamilySymbol;
                 if (pileSymbol == null || pileSymbol.Family.FamilyPlacementType != FamilyPlacementType.ViewBased)
