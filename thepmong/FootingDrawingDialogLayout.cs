@@ -8,6 +8,8 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 using Transform = Autodesk.Revit.DB.Transform;
 using Grid = System.Windows.Controls.Grid;
+using Point = System.Windows.Point;
+using WpfVisibility = System.Windows.Visibility;
 using WpfLine = System.Windows.Shapes.Line;
 using WpfRect = System.Windows.Shapes.Rectangle;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
@@ -420,7 +422,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             AddTab(tabs, "1. Cơ bản", basic);
 
             // ================= TAB 2: CHI TIẾT =================
-            var detail = new StackPanel();
+            var detailTab = new StackPanel();
 
             var tplBox = new StackPanel();
             tplBox.Children.Add(GroupTitle("View & Template"));
@@ -433,7 +435,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             AddLabeledColumn(tplGrid2, 1, "Template mặt cắt", _sectionTemplate);
             tplBox.Children.Add(tplGrid2);
             tplBox.Children.Add(_templateOnce);
-            detail.Children.Add(SectionBox(tplBox));
+            detailTab.Children.Add(SectionBox(tplBox));
 
             var cutDetailBox = new StackPanel();
             cutDetailBox.Children.Add(GroupTitle("Tuyến cắt A–A / B–B"));
@@ -450,7 +452,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Grid.SetColumn(colA, 0); Grid.SetColumn(colB, 1);
             cutCols.Children.Add(colA); cutCols.Children.Add(colB);
             cutDetailBox.Children.Add(cutCols);
-            detail.Children.Add(SectionBox(cutDetailBox));
+            detailTab.Children.Add(SectionBox(cutDetailBox));
 
             var dimBreakBox = new StackPanel();
             dimBreakBox.Children.Add(GroupTitle("Khoảng cách Dim, Ghi chú & Breakline"));
@@ -471,7 +473,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             brkPanel.Children.Add(_reverseBreak);
             _breakFields = brkPanel;
             dimBreakBox.Children.Add(brkPanel);
-            detail.Children.Add(SectionBox(dimBreakBox));
+            detailTab.Children.Add(SectionBox(dimBreakBox));
 
             var sheetDetailBox = new StackPanel();
             sheetDetailBox.Children.Add(GroupTitle("Đặt tên View & Lề Sheet"));
@@ -482,8 +484,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             AddCompactField(marginGrid, 1, "Chừa phải (mm)", _reserveRight, "Vùng dành cho khung tên bên phải");
             AddCompactField(marginGrid, 2, "Chừa dưới (mm)", _reserveBottom, "Vùng dành cho ghi chú phía dưới");
             sheetDetailBox.Children.Add(marginGrid);
-            detail.Children.Add(SectionBox(sheetDetailBox));
-            AddTab(tabs, "2. Chi tiết", detail);
+            detailTab.Children.Add(SectionBox(sheetDetailBox));
+            AddTab(tabs, "2. Chi tiết", detailTab);
 
             // ================= TAB 3: KÝ HIỆU 2D (Collapsible) =================
             var detail2D = new StackPanel();
@@ -551,8 +553,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             bool newSheet = _newSheet.IsChecked == true;
             _existingSheet.IsEnabled = !newSheet;
-            if (_newSheetFields != null) _newSheetFields.Visibility = newSheet ? Visibility.Visible : Visibility.Collapsed;
-            if (_existingSheetField != null) _existingSheetField.Visibility = newSheet ? Visibility.Collapsed : Visibility.Visible;
+            if (_newSheetFields != null) _newSheetFields.Visibility = newSheet ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            if (_existingSheetField != null) _existingSheetField.Visibility = newSheet ? WpfVisibility.Collapsed : WpfVisibility.Visible;
 
             bool dims = _dimensions.IsChecked == true;
             _dimension.IsEnabled = dims;
@@ -565,15 +567,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _foundationTag.IsEnabled = tags;
 
             bool brk = _beamBreaks.IsChecked == true;
-            if (_breakFields != null) _breakFields.Visibility = brk ? Visibility.Visible : Visibility.Collapsed;
+            if (_breakFields != null) _breakFields.Visibility = brk ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             bool plan2D = _usePlanDetail.IsChecked == true;
             _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = plan2D;
-            if (_plan2DFields != null) _plan2DFields.Visibility = plan2D ? Visibility.Visible : Visibility.Collapsed;
+            if (_plan2DFields != null) _plan2DFields.Visibility = plan2D ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             bool pile2D = _pileSection2D.IsChecked == true && _pileSection2D.IsEnabled;
             _pileSectionFamily.IsEnabled = pile2D;
-            if (_pile2DFields != null) _pile2DFields.Visibility = _pileSection2D.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (_pile2DFields != null) _pile2DFields.Visibility = _pileSection2D.IsChecked == true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             // Update read-only project Tag Family detection summary
             Element foundTag = Selected(_foundationTag);
