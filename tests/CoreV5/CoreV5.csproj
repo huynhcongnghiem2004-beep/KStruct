@@ -15,5 +15,6 @@
     <Compile Include="../../Core/V5/StructuralJointCandidatePolicy.cs" Link="StructuralJointCandidatePolicy.cs" />
     <Compile Include="../../Core/V5/V5RebarInputPolicy.cs" Link="V5RebarInputPolicy.cs" />
     <Compile Include="../../Core/V5/V5ExecutionGatePolicy.cs" Link="V5ExecutionGatePolicy.cs" />
+    <Compile Include="../../Core/RevitPreview/RevitTagStyleDetector.cs" Link="RevitTagStyleDetector.cs" />
   </ItemGroup>
 </Project>
