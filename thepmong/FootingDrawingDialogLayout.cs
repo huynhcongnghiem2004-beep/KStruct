@@ -55,6 +55,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private UIElement _breakFields;
         private UIElement _plan2DFields;
         private UIElement _pile2DFields;
+        private UIElement _advancedPanel;
+        private Button _toggleAdvancedBtn;
+        private bool _advancedVisible;
         private Button _modeSheetBtn;
         private Button _modePlanBtn;
         private Button _modeSectionBtn;
@@ -71,24 +74,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private UIElement BuildMockupLayout(IList<FamilyInstance> footings)
         {
             var root = new Grid { Margin = new Thickness(10) };
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Header + Preset bar
-            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 3 columns
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Compact Header
+            root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); // 2 columns
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); // Footer
 
-            // 1. Top Compact Header + Preset Bar (replaces entire 4th tab)
+            // 1. Compact Top Bar: Title + Preset quick select + Repick + Advanced toggle
             root.Children.Add(BuildTopPresetBar());
 
-            // 2. 3-Column Main Grid: Left (Hosts) | Center (Revit Sim Preview) | Right (3 Tabs)
+            // 2. Streamlined 2-Column Main Grid: Left (Revit Sim Preview) | Right (Compact Settings + collapsible Advanced)
             var columns = new Grid { Margin = new Thickness(0, 8, 0, 8) };
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0.75, GridUnitType.Star), MinWidth = 195 });
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.55, GridUnitType.Star), MinWidth = 360 });
-            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.45, GridUnitType.Star), MinWidth = 350 });
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star), MinWidth = 400 });
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star), MinWidth = 360 });
             Grid.SetRow(columns, 1);
             root.Children.Add(columns);
 
-            AddColumn(columns, BuildHostsColumn(footings), 0);
-            AddColumn(columns, BuildRevitPreviewColumn(), 1);
-            AddColumn(columns, BuildSettingsTabsColumn(), 2);
+            AddColumn(columns, BuildRevitPreviewColumn(), 0);
+            AddColumn(columns, BuildCompactSettingsColumn(footings), 1);
 
             // 3. Compact Footer (Status + Primary Actions)
             var footerBorder = new Border
@@ -101,10 +102,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             var footer = new DockPanel();
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            actions.Children.Add(new Button { Content = "Hủy", IsCancel = true, Padding = new Thickness(14, 6, 14, 6) });
+            actions.Children.Add(new Button { Content = "Hủy", IsCancel = true, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) });
             var create = new Button
             {
                 Content = "Tạo hồ sơ",
+                IsDefault = true,
                 Background = Brush("#006CD8"),
                 Foreground = Brushes.White,
                 BorderBrush = Brush("#005BB5"),
@@ -160,88 +162,111 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var titleStack = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
             titleStack.Children.Add(new TextBlock
             {
-                Text = "Revit 2024  |  Tạo hồ sơ móng cọc & móng đơn",
+                Text = "KStruct  |  Tạo hồ sơ móng cọc & móng đơn",
                 FontSize = 14.5,
                 FontWeight = FontWeights.Bold,
                 Foreground = Brush("#135B96")
             });
-            titleStack.Children.Add(new TextBlock
-            {
-                Text = "Danh sách móng (trái) • Xem trước giả lập Revit (giữa) • 3 Tab thiết lập (phải)",
-                FontSize = 11,
-                Foreground = Brush("#64748B")
-            });
+            _hostSummary.Foreground = Brush("#64748B");
+            _hostSummary.FontSize = 11.5;
+            titleStack.Children.Add(_hostSummary);
             DockPanel.SetDock(titleStack, Dock.Left);
             dock.Children.Add(titleStack);
 
-            var presetWrap = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            presetWrap.Children.Add(new TextBlock { Text = "Preset:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), FontSize = 12, Foreground = Brush("#475569") });
-            _profiles.Width = 155;
+            var topActions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            topActions.Children.Add(new TextBlock { Text = "Mẫu:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), FontSize = 12, Foreground = Brush("#475569") });
+            _profiles.Width = 150;
             _profiles.Margin = new Thickness(0, 0, 6, 0);
-            presetWrap.Children.Add(_profiles);
-            AddCompactButton(presetWrap, "Nạp", () => { if (_profiles.SelectedItem is FootingDrawingProfile p) { ApplyProfile(p); RefreshPreviews(); } });
-            _profileName.Width = 110;
-            _profileName.Margin = new Thickness(0, 0, 6, 0);
-            _profileName.ToolTip = "Nhập tên cấu hình mới để lưu Preset";
-            presetWrap.Children.Add(_profileName);
-            AddCompactButton(presetWrap, "Lưu", SaveProfile);
-            AddCompactButton(presetWrap, "Xóa", DeleteProfile);
-            AddCompactButton(presetWrap, "Nhập XML", ImportProfiles);
-            AddCompactButton(presetWrap, "Xuất XML", ExportProfiles);
-            _remember.Margin = new Thickness(4, 0, 0, 0);
-            _remember.ToolTip = "Tự nhớ cấu hình hợp lệ khi bấm Tạo hồ sơ, riêng cho project này.";
-            presetWrap.Children.Add(_remember);
-            dock.Children.Add(presetWrap);
+            _profiles.SelectionChanged += (s, e) =>
+            {
+                if (_profiles.SelectedItem is FootingDrawingProfile p)
+                {
+                    ApplyProfile(p);
+                    RefreshPreviews();
+                }
+            };
+            topActions.Children.Add(_profiles);
 
-            bar.Child = dock;
-            return bar;
-        }
-
-        private UIElement BuildHostsColumn(IList<FamilyInstance> footings)
-        {
-            var hosts = new DockPanel();
-            var topActions = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
             var repick = new Button
             {
-                Content = "Chọn lại từ mô hình",
-                Margin = new Thickness(0, 0, 0, 5),
+                Content = "Chọn lại móng",
+                Padding = new Thickness(9, 4, 9, 4),
+                Margin = new Thickness(0, 0, 6, 0),
+                FontSize = 12,
                 ToolTip = "Đóng cửa sổ và chọn lại móng trong Revit; không thay đổi mô hình."
             };
             repick.Click += (s, e) => { RequestSelection = true; DialogResult = false; };
             topActions.Children.Add(repick);
 
-            var quickRow = new Grid();
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition());
-            quickRow.ColumnDefinitions.Add(new ColumnDefinition());
-            var btnAll = new Button { Content = "Tất cả", Margin = new Thickness(0, 0, 3, 0), Padding = new Thickness(6, 3, 6, 3), FontSize = 11.5 };
-            btnAll.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = true; _previewHost = CheckedFootings.FirstOrDefault(); RefreshPreviews(); };
-            var btnNone = new Button { Content = "Bỏ chọn", Margin = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 3, 6, 3), FontSize = 11.5 };
-            btnNone.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = false; _previewHost = null; RefreshPreviews(); };
-            Grid.SetColumn(btnAll, 0); Grid.SetColumn(btnNone, 1);
-            quickRow.Children.Add(btnAll); quickRow.Children.Add(btnNone);
-            topActions.Children.Add(quickRow);
-            DockPanel.SetDock(topActions, Dock.Top);
-            hosts.Children.Add(topActions);
+            _toggleAdvancedBtn = new Button
+            {
+                Content = "⚙ Nâng cao ▾",
+                Padding = new Thickness(9, 4, 9, 4),
+                Margin = new Thickness(0),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                ToolTip = "Mở rộng/thu gọn các thông số Template, tuyến cắt, Breakline, Ký hiệu 2D và quản lý Preset."
+            };
+            _toggleAdvancedBtn.Click += (s, e) => ToggleAdvancedPanel();
+            topActions.Children.Add(_toggleAdvancedBtn);
 
-            var details = new Border { Background = Brush("#EEF5FC"), CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Margin = new Thickness(0, 8, 0, 0), Child = _hostSummary };
-            DockPanel.SetDock(details, Dock.Bottom);
-            hosts.Children.Add(details);
+            dock.Children.Add(topActions);
 
+            bar.Child = dock;
+            return bar;
+        }
+
+        private void ToggleAdvancedPanel()
+        {
+            _advancedVisible = !_advancedVisible;
+            if (_advancedPanel != null)
+                _advancedPanel.Visibility = _advancedVisible ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            if (_toggleAdvancedBtn != null)
+            {
+                _toggleAdvancedBtn.Content = _advancedVisible ? "⚙ Thu gọn ▴" : "⚙ Nâng cao ▾";
+                _toggleAdvancedBtn.Background = _advancedVisible ? Brush("#E0F2FE") : Brushes.White;
+                _toggleAdvancedBtn.Foreground = _advancedVisible ? Brush("#0369A1") : Brush("#1E293B");
+            }
+        }
+
+        private UIElement BuildHostExpander(IList<FamilyInstance> footings)
+        {
             var hostList = new StackPanel();
+            var quickRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            var btnAll = new Button { Content = "Chọn tất cả", Margin = new Thickness(0, 0, 6, 0), Padding = new Thickness(7, 2, 7, 2), FontSize = 11.5 };
+            btnAll.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = true; _previewHost = CheckedFootings.FirstOrDefault(); RefreshPreviews(); };
+            var btnNone = new Button { Content = "Bỏ chọn", Padding = new Thickness(7, 2, 7, 2), FontSize = 11.5 };
+            btnNone.Click += (s, e) => { foreach (var item in _hostChoices) item.Item1.IsChecked = false; _previewHost = null; RefreshPreviews(); };
+            quickRow.Children.Add(btnAll);
+            quickRow.Children.Add(btnNone);
+            hostList.Children.Add(quickRow);
+
             var existingHosts = new HashSet<string>(new FilteredElementCollector(_doc).OfClass(typeof(View)).Cast<View>()
                 .Select(v => FootingDrawingStorage.TryRead(v, out string h, out string r, out double m) ? h : null).Where(h => h != null));
             foreach (FamilyInstance host in footings)
             {
                 bool existing = existingHosts.Contains(host.UniqueId);
-                var check = new CheckBox { IsChecked = true, Margin = new Thickness(2, 4, 2, 4), Padding = new Thickness(4) };
+                var check = new CheckBox { IsChecked = true, Margin = new Thickness(2, 3, 2, 3), Padding = new Thickness(4) };
                 _hostChoices.Add(Tuple.Create(check, host, existing));
                 check.Checked += (s, e) => SelectPreviewHost(host);
                 check.Unchecked += (s, e) => { _previewHost = CheckedFootings.FirstOrDefault(); RefreshPreviews(); };
                 check.PreviewMouseDown += (s, e) => SelectPreviewHost(host);
                 hostList.Children.Add(check);
             }
-            hosts.Children.Add(new ScrollViewer { Content = hostList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            return CreateCard("DANH SÁCH MÓNG", "Tích chọn móng cần tạo hồ sơ", hosts);
+
+            return new Expander
+            {
+                Header = "Danh sách móng đã chọn (" + footings.Count + ")",
+                IsExpanded = footings.Count > 1 && footings.Count <= 4,
+                Margin = new Thickness(0, 0, 0, 6),
+                Content = new ScrollViewer
+                {
+                    Content = hostList,
+                    MaxHeight = 120,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Margin = new Thickness(4, 4, 0, 2)
+                }
+            };
         }
 
         private UIElement BuildRevitPreviewColumn()
@@ -312,13 +337,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return CreateCard("XEM TRƯỚC GIẢ LẬP REVIT", "Nhận diện Family Tag & hình học thực từ project", body);
         }
 
-        private UIElement BuildSettingsTabsColumn()
+        private UIElement BuildCompactSettingsColumn(IList<FamilyInstance> footings)
         {
-            _callouts.Content = "Callout từ view nguồn";
+            _callouts.Content = "Mặt bằng (Callout)";
             _callouts.IsEnabled = true;
             foreach (CheckBox detail in new[] { _detailA, _detailB })
                 detail.Checked += (s, e) => { _callouts.IsChecked = true; if (_topLayer.IsChecked != true && _bottomLayer.IsChecked != true) _bottomLayer.IsChecked = true; };
-            _dimensions.Content = "Tạo kích thước";
+            _dimensions.Content = "Dim kích thước";
             _tags.Content = "Gắn Tag móng & thép";
 
             Populate(_sourcePlan, new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
@@ -331,98 +356,91 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .Where(s => s.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail || s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
                 .Select(s => new Item { Text = s.FamilyName + " : " + s.Name, Element = s }), "break", true);
 
-            var tabs = new TabControl();
+            var rootStack = new StackPanel();
 
-            // ================= TAB 1: CƠ BẢN =================
-            var basic = new StackPanel();
-            var kindGrid = TwoColumnGrid();
-            var kindLeft = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
-            Field(kindLeft, "Loại móng", _footingKind);
-            var kindRight = new Border
-            {
-                Background = Brush("#EEF5FC"),
-                BorderBrush = Brush("#C7DFF5"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4),
-                Padding = new Thickness(8, 6, 8, 6),
-                Margin = new Thickness(6, 20, 0, 0),
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Child = _layerSummary
-            };
+            // 1. Compact host list (collapsible)
+            rootStack.Children.Add(BuildHostExpander(footings));
+
+            // 2. Views to generate + layer summary
+            var viewsBox = new StackPanel();
+            var viewsHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             _layerSummary.Foreground = Brush("#135B96");
-            Grid.SetColumn(kindLeft, 0); Grid.SetColumn(kindRight, 1);
-            kindGrid.Children.Add(kindLeft); kindGrid.Children.Add(kindRight);
-            basic.Children.Add(kindGrid);
-
-            var cutBox = new StackPanel();
+            _layerSummary.FontSize = 11.5;
+            DockPanel.SetDock(_layerSummary, Dock.Right);
+            viewsHeader.Children.Add(_layerSummary);
+            viewsHeader.Children.Add(GroupTitle("Bản vẽ cần tạo"));
+            viewsBox.Children.Add(viewsHeader);
             var cutChecks = new WrapPanel();
+            _callouts.Margin = new Thickness(0, 2, 14, 2);
             _detailA.Content = "Mặt cắt A–A"; _detailA.Margin = new Thickness(0, 2, 14, 2);
-            _detailB.Content = "Mặt cắt B–B"; _detailB.Margin = new Thickness(0, 2, 14, 2);
-            cutChecks.Children.Add(_detailA); cutChecks.Children.Add(_detailB); cutChecks.Children.Add(_callouts);
-            cutBox.Children.Add(cutChecks);
-            var srcPanel = new StackPanel();
-            Field(srcPanel, "View nguồn (Callout)", _sourcePlan);
-            _sourcePlanWrap = srcPanel;
-            cutBox.Children.Add(srcPanel);
-            basic.Children.Add(SectionBox(cutBox));
+            _detailB.Content = "Mặt cắt B–B"; _detailB.Margin = new Thickness(0, 2, 0, 2);
+            cutChecks.Children.Add(_callouts);
+            cutChecks.Children.Add(_detailA);
+            cutChecks.Children.Add(_detailB);
+            viewsBox.Children.Add(cutChecks);
+            rootStack.Children.Add(SectionBox(viewsBox));
 
-            // Compact 4-column Scale & Crop row
-            var scaleCrop = new Grid { Margin = new Thickness(0, 4, 0, 4) };
-            for (int c = 0; c < 4; c++) scaleCrop.ColumnDefinitions.Add(new ColumnDefinition());
-            AddCompactField(scaleCrop, 0, "Tỷ lệ MB 1:", _planScale, "Tỷ lệ mặt bằng");
-            AddCompactField(scaleCrop, 1, "Tỷ lệ MC 1:", _sectionScale, "Tỷ lệ mặt cắt A-A / B-B");
-            AddCompactField(scaleCrop, 2, "Crop mép (mm)", _cropMargin, "Khoảng cách từ mép móng ra biên crop (mm thực tế)");
-            AddCompactField(scaleCrop, 3, "Đáy cọc (mm)", _cropBottomMargin, "Mở rộng đáy crop mặt cắt để thấy cọc dưới đài");
-            basic.Children.Add(scaleCrop);
+            // 3. Scale row (2 core inputs)
+            var scaleGrid = TwoColumnGrid();
+            AddLabeledColumn(scaleGrid, 0, "Tỷ lệ mặt bằng 1:", _planScale);
+            AddLabeledColumn(scaleGrid, 1, "Tỷ lệ mặt cắt 1:", _sectionScale);
+            rootStack.Children.Add(SectionBox(scaleGrid));
 
-            // Sheet destination
+            // 4. Sheet & Title Block
             var sheetBox = new StackPanel();
             sheetBox.Children.Add(_newSheet);
-            var newSheetGrid = TwoColumnGrid();
-            var tbWrap = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
-            Field(tbWrap, "Title Block", _titleBlock);
-            var nameWrap = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
-            nameWrap.Children.Add(new TextBlock { Text = "Tiền tố / Tên sheet", Margin = new Thickness(0, 7, 0, 3), FontSize = 12 });
-            var nameRow = new Grid();
-            nameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(76) });
+            var newSheetStack = new StackPanel();
+            Field(newSheetStack, "Title Block", _titleBlock);
+            var nameRow = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+            nameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
             nameRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            _sheetPrefix.Margin = new Thickness(0, 0, 4, 0);
-            Grid.SetColumn(_sheetPrefix, 0); Grid.SetColumn(_sheetName, 1);
-            nameRow.Children.Add(_sheetPrefix); nameRow.Children.Add(_sheetName);
-            nameWrap.Children.Add(nameRow);
-            Grid.SetColumn(tbWrap, 0); Grid.SetColumn(nameWrap, 1);
-            newSheetGrid.Children.Add(tbWrap); newSheetGrid.Children.Add(nameWrap);
-            _newSheetFields = newSheetGrid;
-            sheetBox.Children.Add(newSheetGrid);
+            var prefixStack = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            Field(prefixStack, "Tiền tố", _sheetPrefix);
+            var titleStack = new StackPanel();
+            Field(titleStack, "Tên sheet", _sheetName);
+            Grid.SetColumn(prefixStack, 0); Grid.SetColumn(titleStack, 1);
+            nameRow.Children.Add(prefixStack); nameRow.Children.Add(titleStack);
+            newSheetStack.Children.Add(nameRow);
+            _newSheetFields = newSheetStack;
+            sheetBox.Children.Add(newSheetStack);
 
             var existWrap = new StackPanel();
             Field(existWrap, "Sheet có sẵn (chỉ hỗ trợ 1 móng mỗi lần)", _existingSheet);
             _existingSheetField = existWrap;
             sheetBox.Children.Add(existWrap);
-            basic.Children.Add(SectionBox(sheetBox));
+            rootStack.Children.Add(SectionBox(sheetBox));
 
-            // Dim & Tag quick 2-column cards
-            var dimTagGrid = TwoColumnGrid();
-            var dimCard = new StackPanel { Margin = new Thickness(0, 0, 5, 0) };
-            dimCard.Children.Add(_dimensions);
-            Field(dimCard, "Dimension Type", _dimension);
-            dimCard.Children.Add(_fourSides);
-            var tagCard = new StackPanel { Margin = new Thickness(5, 0, 0, 0) };
-            tagCard.Children.Add(_tags);
-            Field(tagCard, "Multi-Rebar Annotation Type", _rebarTag);
-            Field(tagCard, "Tag móng / cọc (từ project)", _foundationTag);
+            // 5. Annotations (2 checkboxes + auto-detected tag note)
+            var annoBox = new StackPanel();
+            var annoRow = new WrapPanel();
+            _dimensions.Margin = new Thickness(0, 2, 18, 2);
+            _tags.Margin = new Thickness(0, 2, 0, 2);
+            annoRow.Children.Add(_dimensions);
+            annoRow.Children.Add(_tags);
+            annoBox.Children.Add(annoRow);
             _tagDetectNote.Foreground = Brush("#0369A1");
             _tagDetectNote.Margin = new Thickness(0, 4, 0, 0);
-            tagCard.Children.Add(_tagDetectNote);
-            var dimBorder = SectionBox(dimCard); dimBorder.Margin = new Thickness(0, 4, 4, 4);
-            var tagBorder = SectionBox(tagCard); tagBorder.Margin = new Thickness(4, 4, 0, 4);
-            Grid.SetColumn(dimBorder, 0); Grid.SetColumn(tagBorder, 1);
-            dimTagGrid.Children.Add(dimBorder); dimTagGrid.Children.Add(tagBorder);
-            basic.Children.Add(dimTagGrid);
-            AddTab(tabs, "1. Cơ bản", basic);
+            annoBox.Children.Add(_tagDetectNote);
+            rootStack.Children.Add(SectionBox(annoBox));
 
-            // ================= TAB 2: CHI TIẾT =================
-            var detailTab = new StackPanel();
+            // 6. Collapsible Advanced Tabs (all technical / 2D / preset management controls)
+            var advTabs = new TabControl { Margin = new Thickness(0, 6, 0, 0) };
+
+            // Advanced Tab 1: View, Template & Tuyến cắt
+            var advView = new StackPanel();
+            var kindRow = TwoColumnGrid();
+            AddLabeledColumn(kindRow, 0, "Loại móng", _footingKind);
+            var srcPanel = new StackPanel();
+            Field(srcPanel, "View nguồn (Callout)", _sourcePlan);
+            _sourcePlanWrap = srcPanel;
+            Grid.SetColumn(srcPanel, 1);
+            kindRow.Children.Add(srcPanel);
+            advView.Children.Add(SectionBox(kindRow));
+
+            var cropGrid = TwoColumnGrid();
+            AddLabeledColumn(cropGrid, 0, "Crop mép (mm)", _cropMargin);
+            AddLabeledColumn(cropGrid, 1, "Đáy cọc (mm)", _cropBottomMargin);
+            advView.Children.Add(SectionBox(cropGrid));
 
             var tplBox = new StackPanel();
             tplBox.Children.Add(GroupTitle("View & Template"));
@@ -435,7 +453,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             AddLabeledColumn(tplGrid2, 1, "Template mặt cắt", _sectionTemplate);
             tplBox.Children.Add(tplGrid2);
             tplBox.Children.Add(_templateOnce);
-            detailTab.Children.Add(SectionBox(tplBox));
+            advView.Children.Add(SectionBox(tplBox));
 
             var cutDetailBox = new StackPanel();
             cutDetailBox.Children.Add(GroupTitle("Tuyến cắt A–A / B–B"));
@@ -452,7 +470,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Grid.SetColumn(colA, 0); Grid.SetColumn(colB, 1);
             cutCols.Children.Add(colA); cutCols.Children.Add(colB);
             cutDetailBox.Children.Add(cutCols);
-            detailTab.Children.Add(SectionBox(cutDetailBox));
+            advView.Children.Add(SectionBox(cutDetailBox));
+            AddTab(advTabs, "View & Cắt", advView);
+
+            // Advanced Tab 2: Dim, Tag, Breakline & Lề Sheet
+            var advAnno = new StackPanel();
+            var dtBox = new StackPanel();
+            dtBox.Children.Add(GroupTitle("Loại Dim & Tag"));
+            Field(dtBox, "Dimension Type", _dimension);
+            dtBox.Children.Add(_fourSides);
+            Field(dtBox, "Multi-Rebar Annotation Type", _rebarTag);
+            Field(dtBox, "Tag móng / cọc", _foundationTag);
+            advAnno.Children.Add(SectionBox(dtBox));
 
             var dimBreakBox = new StackPanel();
             dimBreakBox.Children.Add(GroupTitle("Khoảng cách Dim, Ghi chú & Breakline"));
@@ -473,7 +502,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             brkPanel.Children.Add(_reverseBreak);
             _breakFields = brkPanel;
             dimBreakBox.Children.Add(brkPanel);
-            detailTab.Children.Add(SectionBox(dimBreakBox));
+            advAnno.Children.Add(SectionBox(dimBreakBox));
 
             var sheetDetailBox = new StackPanel();
             sheetDetailBox.Children.Add(GroupTitle("Đặt tên View & Lề Sheet"));
@@ -484,12 +513,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             AddCompactField(marginGrid, 1, "Chừa phải (mm)", _reserveRight, "Vùng dành cho khung tên bên phải");
             AddCompactField(marginGrid, 2, "Chừa dưới (mm)", _reserveBottom, "Vùng dành cho ghi chú phía dưới");
             sheetDetailBox.Children.Add(marginGrid);
-            detailTab.Children.Add(SectionBox(sheetDetailBox));
-            AddTab(tabs, "2. Chi tiết", detailTab);
+            advAnno.Children.Add(SectionBox(sheetDetailBox));
+            AddTab(advTabs, "Dim, Tag & Lề", advAnno);
 
-            // ================= TAB 3: KÝ HIỆU 2D (Collapsible) =================
+            // Advanced Tab 3: Ký hiệu 2D & Quản lý Mẫu (Preset)
             var detail2D = new StackPanel();
-            detail2D.Children.Add(Note("Các tham số nâng cao chỉ bung ra khi tích chọn sử dụng Family Detail Component 2D có sẵn trong project."));
+            var presetBox = new StackPanel();
+            presetBox.Children.Add(GroupTitle("Quản lý mẫu cấu hình (Preset)"));
+            Field(presetBox, "Tên mẫu mới", _profileName);
+            var presetBtns = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
+            AddCompactButton(presetBtns, "Lưu mẫu", SaveProfile);
+            AddCompactButton(presetBtns, "Xóa mẫu", DeleteProfile);
+            AddCompactButton(presetBtns, "Nhập XML", ImportProfiles);
+            AddCompactButton(presetBtns, "Xuất XML", ExportProfiles);
+            presetBox.Children.Add(presetBtns);
+            presetBox.Children.Add(_remember);
+            detail2D.Children.Add(SectionBox(presetBox));
 
             var plan2DBox = new StackPanel();
             plan2DBox.Children.Add(_usePlanDetail);
@@ -538,9 +577,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _pile2DFields = pile2DPanel;
             pile2DBox.Children.Add(pile2DPanel);
             detail2D.Children.Add(SectionBox(pile2DBox));
-            AddTab(tabs, "3. Ký hiệu 2D", detail2D);
+            AddTab(advTabs, "2D & Mẫu", detail2D);
 
-            return CreateCard("THIẾT LẬP HỒ SƠ", "1. Cơ bản • 2. Chi tiết • 3. Ký hiệu 2D", tabs);
+            advTabs.Visibility = WpfVisibility.Collapsed;
+            _advancedPanel = advTabs;
+            rootStack.Children.Add(advTabs);
+
+            var scroller = new ScrollViewer
+            {
+                Content = rootStack,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            return CreateCard("THIẾT LẬP NHANH", "Cấu hình cốt lõi • Bấm ⚙ Nâng cao để chỉnh chi tiết", scroller);
         }
 
         private void SyncDependentPanels(bool isPile)
