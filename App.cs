@@ -26,6 +26,7 @@ namespace SDK_HD.KStruct
                     ?? app.CreateRibbonPanel(tab, "Vẽ kết cấu nhanh");
                 string dll = Assembly.GetExecutingAssembly().Location;
                 Add(panel, dll, "KStruct_Column", "Vẽ\nCột", typeof(DrawColumnsCommand), "Column");
+                Add(panel, dll, "KStruct_SplitColumnsByLevel", "Tách cột\ntheo tầng", typeof(global::SDK_HD.KStruct.NativeDocumentation.SplitStructuralColumnAtLevelCommand), "Column");
                 Add(panel, dll, "KStruct_Beam", "Vẽ\nDầm", typeof(DrawBeamsCommand), "Beam");
                 Add(panel, dll, "KStruct_Floor", "Vẽ\nSàn", typeof(DrawFloorCommand), "Floor");
                 Add(panel, dll, "KStruct_Footing", "Móng\ndưới cột", typeof(DrawFootingsCommand), "Footing");

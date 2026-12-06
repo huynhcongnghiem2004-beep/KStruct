@@ -30,8 +30,10 @@ namespace ColumnRebarPro.V3
             Document doc = ui.Document;
             try
             {
-                List<List<ColumnSegment>> stacks = PickStacks(ui, doc);
-                if (stacks == null || stacks.Count == 0)
+                List<List<ColumnSegment>> stacks = PickStacks(ui, doc, data.Application.MainWindowHandle);
+                if (stacks == null)
+                    return Result.Cancelled;
+                if (stacks.Count == 0)
                     throw new InvalidOperationException("Không có tuyến cột nào được chọn.");
 
                 var loadedDiameters = new FilteredElementCollector(doc).OfClass(typeof(RebarBarType))
@@ -351,7 +353,7 @@ namespace ColumnRebarPro.V3
             }
         }
 
-        private static List<List<ColumnSegment>> PickStacks(UIDocument ui, Document doc)
+        private static List<List<ColumnSegment>> PickStacks(UIDocument ui, Document doc, IntPtr ownerHandle)
         {
             var filter = new StructuralColumnFilter();
 
@@ -371,6 +373,53 @@ namespace ColumnRebarPro.V3
 
             if (picked.Count == 0)
                 throw new InvalidOperationException("Không phát hiện cột phù hợp.");
+
+            // Check both picked columns and any vertically aligned stack members for multi-story spans.
+            var initialStackColumns = new List<FamilyInstance>();
+            var initialSeen = new HashSet<ElementId>();
+            foreach (FamilyInstance col in picked)
+            {
+                if (initialSeen.Add(col.Id))
+                    initialStackColumns.Add(col);
+                foreach (ColumnSegment seg in ColumnStackFinder.Find(doc, col))
+                {
+                    if (!initialSeen.Add(seg.Id)) continue;
+                    var member = doc.GetElement(seg.Id) as FamilyInstance;
+                    if (member != null) initialStackColumns.Add(member);
+                }
+            }
+
+            List<FamilyInstance> multiStory = global::SDK_HD.KStruct.NativeDocumentation
+                .SplitStructuralColumnAtLevelCommand.FindMultiStoryColumns(doc, initialStackColumns);
+            if (multiStory.Count > 0)
+            {
+                var dlg = new TaskDialog("KStruct V4 - Phát hiện cột xuyên tầng")
+                {
+                    MainInstruction = "Phát hiện " + multiStory.Count + " cột chạy xuyên qua nhiều tầng.",
+                    MainContent = "Cột đang là 1 đối tượng liên tục đi qua nhiều Level. " +
+                                  "Để Tạo thép cột V4 nhận diện từng tầng, nối thép so le và bố trí đai dày đúng vùng nút dầm, " +
+                                  "nên tách cột theo các Level trước khi tiếp tục.",
+                    CommonButtons = TaskDialogCommonButtons.Cancel
+                };
+                dlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink1,
+                    "Tách cột theo các tầng rồi tiếp tục Tạo thép cột V4 (Khuyên dùng)");
+                dlg.AddCommandLink(TaskDialogCommandLinkId.CommandLink2,
+                    "Giữ nguyên cột xuyên suốt (chạy như 1 đoạn liên tục)");
+                TaskDialogResult choice = dlg.Show();
+                if (choice == TaskDialogResult.Cancel)
+                    return null;
+                if (choice == TaskDialogResult.CommandLink1)
+                {
+                    int splitCount, createdCount;
+                    List<string> skipped;
+                    bool splitOk = global::SDK_HD.KStruct.NativeDocumentation
+                        .SplitStructuralColumnAtLevelCommand.PromptAndSplitColumns(
+                            doc, ownerHandle, multiStory, showSummaryDialog: false,
+                            out splitCount, out createdCount, out skipped);
+                    if (!splitOk)
+                        return null;
+                }
+            }
 
             var result = new List<List<ColumnSegment>>();
             var seen = new HashSet<ElementId>();
