@@ -104,10 +104,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _callouts.IsChecked = parent != null;
             _callouts.IsEnabled = parent != null;
             Title = "KStruct - Tạo hồ sơ móng cọc & móng đơn";
-            Width = Math.Min(1440, SystemParameters.WorkArea.Width - 30);
-            Height = Math.Min(880, SystemParameters.WorkArea.Height - 30);
-            MinWidth = 940;
-            MinHeight = 600;
+            Width = Math.Min(1080, SystemParameters.WorkArea.Width - 40);
+            Height = Math.Min(680, SystemParameters.WorkArea.Height - 40);
+            MinWidth = 860;
+            MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ResizeMode = ResizeMode.CanResize;
             FontFamily = new FontFamily("Segoe UI");
