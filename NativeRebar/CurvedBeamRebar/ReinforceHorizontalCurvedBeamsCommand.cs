@@ -142,6 +142,8 @@ namespace SDK_HD.KStruct.NativeRebar
             if (box == null) throw new InvalidOperationException("Không đọc được bounding box dầm.");
             double width = ParameterValue(beam, BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
             double height = ParameterValue(beam, BuiltInParameter.STRUCTURAL_SECTION_COMMON_HEIGHT);
+            if (width <= 0) width = NamedLengthParameter(beam, "b", "B", "Width", "Beam Width");
+            if (height <= 0) height = NamedLengthParameter(beam, "h", "H", "Height", "Depth", "Beam Height");
             if (width <= 0 || height <= 0)
                 throw new InvalidOperationException("Không đọc được bề rộng/chiều cao tiết diện chữ nhật từ tham số kết cấu.");
 
@@ -162,6 +164,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 throw new InvalidOperationException("Khoảng cách tâm hai lớp thép phía trên nhỏ hơn tổng bán kính hai thanh.");
             if (options.BottomLayer2Count > 0 && layerSpacing < (options.BottomType.BarNominalDiameter + options.BottomLayer2Type.BarNominalDiameter) / 2.0)
                 throw new InvalidOperationException("Khoảng cách tâm hai lớp thép phía dưới nhỏ hơn tổng bán kính hai thanh.");
+            double topLowestZ = centerOffsetZ + height / 2.0 - cover - tieDia -
+                (options.TopLayer2Count > 0
+                    ? options.TopType.BarNominalDiameter / 2.0 + layerSpacing + options.TopLayer2Type.BarNominalDiameter / 2.0
+                    : options.TopType.BarNominalDiameter);
+            double bottomHighestZ = centerOffsetZ - height / 2.0 + cover + tieDia +
+                (options.BottomLayer2Count > 0
+                    ? options.BottomType.BarNominalDiameter / 2.0 + layerSpacing + options.BottomLayer2Type.BarNominalDiameter / 2.0
+                    : options.BottomType.BarNominalDiameter);
+            if (topLowestZ <= bottomHighestZ)
+                throw new InvalidOperationException("Lớp thép trên và lớp thép dưới bị chồng lấn trong tiết diện dầm cong.");
             CreateLongitudinalRow(doc, beam, path, options.BottomType, options.BottomCount, width, height,
                 centerOffsetZ, cover, tieDia, false, 0, spacingOptions.StartHook, spacingOptions.EndHook,
                 options.Unobscured, options.SolidIn3D, options.HookXBottomMm, options.HookYBottomMm);
@@ -243,11 +255,13 @@ namespace SDK_HD.KStruct.NativeRebar
             double elevation = top
                 ? centerOffsetZ + height / 2.0 - inset - layerSpacing
                 : centerOffsetZ - height / 2.0 + inset + layerSpacing;
-            double allowableCenter = height / 2.0 - cover - tieDia / 2.0 - dia / 2.0;
-            if (Math.Abs(elevation) > allowableCenter + doc.Application.ShortCurveTolerance)
+            double allowableCenter = height / 2.0 - cover - tieDia - dia / 2.0;
+            if (Math.Abs(elevation - centerOffsetZ) > allowableCenter + doc.Application.ShortCurveTolerance)
                 throw new InvalidOperationException("Chiều cao tiết diện không đủ chỗ cho lớp thép " + type.Name + ".");
+            if (count > 1 && 2.0 * halfWidth < (count - 1) * dia)
+                throw new InvalidOperationException("Bề rộng dầm không đủ đặt " + count + " thanh " + type.Name + " mà không chạm nhau.");
             CreateLongitudinalBars(doc, beam, path, type, count, -halfWidth, halfWidth,
-                elevation, inset, startHook, endHook, unobscured, solidIn3D, doc.ActiveView, hookXmm, hookYmm);
+                elevation, inset, top, height, centerOffsetZ, cover, tieDia, startHook, endHook, unobscured, solidIn3D, doc.ActiveView, hookXmm, hookYmm);
         }
 
         private static void AddStations(List<double> stations, double start, double end, double spacing)
@@ -384,9 +398,9 @@ namespace SDK_HD.KStruct.NativeRebar
             ok.Click += (s, e) =>
             {
                 double endValue, midValue, zoneValue;
-                if (!double.TryParse(endSpacing.Text, out endValue) || endValue <= 0 ||
-                    !double.TryParse(midSpacing.Text, out midValue) || midValue <= 0 ||
-                    !double.TryParse(zone.Text, out zoneValue) || zoneValue < 0)
+                if (!TryParseMm(endSpacing.Text, out endValue) || endValue <= 0 ||
+                    !TryParseMm(midSpacing.Text, out midValue) || midValue <= 0 ||
+                    !TryParseMm(zone.Text, out zoneValue) || zoneValue < 0)
                 { TaskDialog.Show("KStruct - Dầm cong", "Khoảng cách phải lớn hơn 0; chiều dài vùng phải không âm."); return; }
                 window.DialogResult = true;
             };
@@ -394,7 +408,10 @@ namespace SDK_HD.KStruct.NativeRebar
             window.Content = root;
             new WindowInteropHelper(window).Owner = owner;
             if (window.ShowDialog() != true) return null;
-            return new SpacingOptions { EndSpacingMm = double.Parse(endSpacing.Text), MidSpacingMm = double.Parse(midSpacing.Text), EndZoneMm = double.Parse(zone.Text), StartHook = ((HookChoice)startHook.SelectedItem).Type, EndHook = ((HookChoice)endHook.SelectedItem).Type };
+            TryParseMm(endSpacing.Text, out double parsedEnd);
+            TryParseMm(midSpacing.Text, out double parsedMid);
+            TryParseMm(zone.Text, out double parsedZone);
+            return new SpacingOptions { EndSpacingMm = parsedEnd, MidSpacingMm = parsedMid, EndZoneMm = parsedZone, StartHook = ((HookChoice)startHook.SelectedItem).Type, EndHook = ((HookChoice)endHook.SelectedItem).Type };
         }
 
         private static System.Windows.Controls.ComboBox AddHookChoice(System.Windows.Controls.Panel root, string label, IList<HookChoice> choices)
@@ -411,13 +428,18 @@ namespace SDK_HD.KStruct.NativeRebar
             root.Children.Add(box);
             return box;
         }
+        private static bool TryParseMm(string text, out double value)
+        {
+            string normalized = (text ?? "").Trim().Replace(',', '.');
+            return double.TryParse(normalized, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
         private static void CreateLongitudinalBars(Document doc, FamilyInstance beam, Arc path, RebarBarType type,
-            int count, double minW, double maxW, double elevationOffset, double inset, RebarHookType startHook, RebarHookType endHook,
+            int count, double minW, double maxW, double elevationOffset, double inset, bool top, double beamHeight,
+            double centerOffsetZ, double cover, double tieDia, RebarHookType startHook, RebarHookType endHook,
             bool unobscured, bool solidIn3D, View view, double hookXmm, double hookYmm)
         {
-            double start = path.GetEndParameter(0) + inset / path.Radius;
-            double end = path.GetEndParameter(1) - inset / path.Radius;
-            if (end <= start) throw new InvalidOperationException("Cung không đủ dài sau khi trừ cover và neo.");
             double radialSign = Math.Sign((path.Evaluate(0.5, true) - path.Center).Normalize()
                 .DotProduct(XYZ.BasisZ.CrossProduct(path.ComputeDerivatives(0.5, true).BasisX.Normalize())));
             if (radialSign == 0) throw new InvalidOperationException("Không xác định được phương bán kính của cung.");
@@ -426,6 +448,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 double offset = count == 1 ? (minW + maxW) / 2.0 : minW + (maxW - minW) * i / (count - 1.0);
                 double radius = path.Radius + radialSign * offset;
                 if (radius <= 0) throw new InvalidOperationException("Offset thép dọc làm bán kính cung không hợp lệ.");
+                double start = path.GetEndParameter(0) + inset / radius;
+                double end = path.GetEndParameter(1) - inset / radius;
+                if (end <= start) throw new InvalidOperationException("Cung không đủ dài sau khi trừ cover và neo.");
                 XYZ center = new XYZ(path.Center.X, path.Center.Y, path.Center.Z + elevationOffset);
                 Arc barCurve = Arc.Create(center, radius, start, end, path.XDirection, path.YDirection);
                 bool customHook = hookXmm > 0 || hookYmm > 0;
@@ -434,30 +459,46 @@ namespace SDK_HD.KStruct.NativeRebar
                 RebarHookType actualEndHook = customHook ? null : endHook;
                 if (customHook)
                 {
-                    double hookX = UnitUtils.ConvertToInternalUnits(hookXmm, UnitTypeId.Millimeters);
-                    double hookY = UnitUtils.ConvertToInternalUnits(hookYmm, UnitTypeId.Millimeters);
+                    double hookLegZ = UnitUtils.ConvertToInternalUnits(Math.Max(0, hookYmm), UnitTypeId.Millimeters);
+                    double hookFoot = UnitUtils.ConvertToInternalUnits(Math.Max(0, hookXmm), UnitTypeId.Millimeters);
+                    double maxVertLeg = Math.Max(0, beamHeight - 2.0 * inset);
+                    if (hookLegZ > maxVertLeg)
+                        throw new InvalidOperationException("Chiều dài móc đứng Hook Y vượt quá chiều cao lõi bê tông dầm cong.");
+                    XYZ vertDir = top ? -XYZ.BasisZ : XYZ.BasisZ;
                     double startParameter = barCurve.GetEndParameter(0);
                     double endParameter = barCurve.GetEndParameter(1);
                     XYZ startPoint = barCurve.GetEndPoint(0);
                     XYZ endPoint = barCurve.GetEndPoint(1);
                     XYZ startTangent = path.ComputeDerivatives(startParameter, false).BasisX.Normalize();
                     XYZ endTangent = path.ComputeDerivatives(endParameter, false).BasisX.Normalize();
-                    XYZ startRadial = (startPoint - center).Normalize();
-                    XYZ endRadial = (endPoint - center).Normalize();
-                    XYZ startCorner = startPoint - startTangent * hookX;
-                    XYZ endCorner = endPoint + endTangent * hookX;
-                    XYZ startTip = startCorner - startRadial * hookY;
-                    XYZ endTip = endCorner - endRadial * hookY;
-                    if (hookY > doc.Application.ShortCurveTolerance) curves.Add(Line.CreateBound(startTip, startCorner));
-                    if (hookX > doc.Application.ShortCurveTolerance) curves.Add(Line.CreateBound(startCorner, startPoint));
+                    XYZ startDrop = startPoint + vertDir * hookLegZ;
+                    XYZ endDrop = endPoint + vertDir * hookLegZ;
+                    if (hookLegZ > doc.Application.ShortCurveTolerance)
+                    {
+                        if (hookFoot > doc.Application.ShortCurveTolerance)
+                            curves.Add(Line.CreateBound(startDrop + startTangent * hookFoot, startDrop));
+                        curves.Add(Line.CreateBound(startDrop, startPoint));
+                    }
                     curves.Add(barCurve);
-                    if (hookX > doc.Application.ShortCurveTolerance) curves.Add(Line.CreateBound(endPoint, endCorner));
-                    if (hookY > doc.Application.ShortCurveTolerance) curves.Add(Line.CreateBound(endCorner, endTip));
+                    if (hookLegZ > doc.Application.ShortCurveTolerance)
+                    {
+                        curves.Add(Line.CreateBound(endPoint, endDrop));
+                        if (hookFoot > doc.Application.ShortCurveTolerance)
+                            curves.Add(Line.CreateBound(endDrop, endDrop - endTangent * hookFoot));
+                    }
                 }
                 else curves.Add(barCurve);
-                Rebar bar = ExistingProjectRebar.Create(doc, RebarStyle.Standard, type, actualStartHook, actualEndHook, beam,
-                    path.Normal, curves, RebarHookOrientation.Left,
-                    RebarHookOrientation.Right, "Thép dọc dầm cong " + beam.Id.Value);
+                Rebar bar;
+                try
+                {
+                    bar = ExistingProjectRebar.Create(doc, RebarStyle.Standard, type, actualStartHook, actualEndHook, beam,
+                        path.Normal, curves, RebarHookOrientation.Left,
+                        RebarHookOrientation.Right, "Thép dọc dầm cong " + beam.Id.Value);
+                }
+                catch (InvalidOperationException) when (actualStartHook == null && actualEndHook == null)
+                {
+                    bar = ExistingProjectRebar.CreateFreeForm(doc, type, beam, curves, "Thép dọc dầm cong " + beam.Id.Value);
+                }
                 if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh dọc.");
                 ApplyRebarDisplay(bar, view, unobscured, solidIn3D);
                 SetPartition(bar, beam.Id);
@@ -484,6 +525,19 @@ namespace SDK_HD.KStruct.NativeRebar
             if (view3D.DetailLevel != ViewDetailLevel.Fine) view3D.DetailLevel = ViewDetailLevel.Fine;
         }
 
+        private static double NamedLengthParameter(Element element, params string[] names)
+        {
+            foreach (string name in names)
+            {
+                Parameter p = element.LookupParameter(name);
+                if ((p == null || !p.HasValue) && element is FamilyInstance fi && fi.Symbol != null)
+                    p = fi.Symbol.LookupParameter(name);
+                if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0)
+                    return p.AsDouble();
+            }
+            return 0;
+        }
+
         private static double ParameterValue(Element element, BuiltInParameter id)
         {
             Parameter parameter = element.get_Parameter(id);
@@ -495,21 +549,12 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static List<ElementId> FindManagedBars(Document doc, ElementId beamId)
         {
-            string partitionName = "KSTR_CURVED_BEAM_" + beamId.Value;
-            return new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType()
-                .Cast<Rebar>().Where(bar => bar.GetHostId() == beamId)
-                .Where(bar =>
-                {
-                    Parameter partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                    return partition != null && partition.HasValue &&
-                        string.Equals(partition.AsString(), partitionName, StringComparison.OrdinalIgnoreCase);
-                }).Select(bar => bar.Id).ToList();
+            return BeamRebarLifecycleStore.FindManagedBars(doc, beamId, "KSTR_CURVED_BEAM_");
         }
 
         private static void SetPartition(Rebar rebar, ElementId beamId)
         {
-            Parameter parameter = rebar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-            if (parameter != null && !parameter.IsReadOnly) parameter.Set("KSTR_CURVED_BEAM_" + beamId.Value);
+            BeamRebarLifecycleStore.TagManagedBar(rebar, "KSTR_CURVED_BEAM_" + beamId.Value, beamId);
         }
 
         private static bool IsFraming(FamilyInstance instance) => instance != null && instance.Category != null &&

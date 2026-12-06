@@ -696,7 +696,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 SideBarSpacingMm = Number(sideSpacingBox.Text, 400),
                 SideBarAnchorageMm = Number(sideAnchorageBox.Text, 100),
                 TcvnCutoffEnabled = tcvnCutoffCheck.IsChecked == true,
-                TcvnConcreteRbtMpa = Number(tcvnRbtBox.Text, 0), TcvnSteelRsMpa = Number(tcvnRsBox.Text, 0),
+                TcvnConcreteRbtMpa = Number(tcvnRbtBox.Text, 1.05), TcvnSteelRsMpa = Number(tcvnRsBox.Text, 350.0),
                 TcvnBondEta1 = Number(tcvnEta1Box.Text, 2.5),
                 TcvnAreaRatio = Number(tcvnAreaRatioBox.Text, 1.0), TcvnAlpha = Number(tcvnAlphaBox.Text, 1.0),
                 TopStartHook = ((HookChoice)topStartHook.SelectedItem)?.Type, TopEndHook = ((HookChoice)topEndHook.SelectedItem)?.Type,
@@ -709,6 +709,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 PreviewBeamLengthMm = defaults?.PreviewBeamLengthMm ?? 0, PreviewBeamWidthMm = defaults?.PreviewBeamWidthMm ?? 0,
                 PreviewBeamHeightMm = defaults?.PreviewBeamHeightMm ?? 0, PreviewSupports = defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>(),
                 PreviewBeamSections = defaults?.PreviewBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                RebarBeamSections = defaults?.RebarBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                SelectedSecondaryBeamIds = defaults?.SelectedSecondaryBeamIds,
+                DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
                 DetailedBars = ToDetailedSpecs(rows, ((HookChoice)topStartHook.SelectedItem)?.Type, ((HookChoice)topEndHook.SelectedItem)?.Type,
                     ((HookChoice)bottomStartHook.SelectedItem)?.Type, ((HookChoice)bottomEndHook.SelectedItem)?.Type, false),
             };
@@ -1795,11 +1798,14 @@ namespace SDK_HD.KStruct.NativeRebar
                 PreviewBeamLengthMm = defaults?.PreviewBeamLengthMm ?? 0, PreviewBeamWidthMm = defaults?.PreviewBeamWidthMm ?? 0,
                 PreviewBeamHeightMm = defaults?.PreviewBeamHeightMm ?? 0, PreviewSupports = defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>(),
                 PreviewBeamSections = defaults?.PreviewBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                RebarBeamSections = defaults?.RebarBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                SelectedSecondaryBeamIds = defaults?.SelectedSecondaryBeamIds,
+                DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
                 DetailedBars = ToDetailedSpecs(rows, defaults?.TopStartHook, defaults?.TopEndHook, defaults?.BottomStartHook, defaults?.BottomEndHook, true),
                 StirrupSupportOffsetMm = defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
                     TcvnCutoffEnabled = defaults?.TcvnCutoffEnabled ?? true,
-                    TcvnConcreteRbtMpa = defaults?.TcvnConcreteRbtMpa ?? 0,
-                    TcvnSteelRsMpa = defaults?.TcvnSteelRsMpa ?? 0,
+                    TcvnConcreteRbtMpa = defaults?.TcvnConcreteRbtMpa > 0 ? defaults.TcvnConcreteRbtMpa : 1.05,
+                    TcvnSteelRsMpa = defaults?.TcvnSteelRsMpa > 0 ? defaults.TcvnSteelRsMpa : 350.0,
                     TcvnBondEta1 = defaults?.TcvnBondEta1 > 0 ? defaults.TcvnBondEta1 : 2.5,
                     TcvnAreaRatio = defaults?.TcvnAreaRatio > 0 ? defaults.TcvnAreaRatio : 1.0,
                     TcvnAlpha = defaults?.TcvnAlpha > 0 ? defaults.TcvnAlpha : 1.0,
@@ -2629,8 +2635,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 var next = Button("Kế tiếp", 62); var del = Button("Xóa", 54); var clear = Button("Xóa hết", 64);
                 add.Click += (s,e) => { row.Count = CountValue(countCombo); row.Type = (typeCombo.SelectedItem as BarChoice)?.Type ?? row.Type; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 next.Click += (s,e) => { int i = Math.Max(0, types.ToList().FindIndex(t => t.Id == row.Type?.Id)); typeCombo.SelectedIndex = (i + 1) % Math.Max(1, types.Count); };
-                del.Click += (s,e) => { if (row.Optional) row.Count = 0; else row.Count = 1; countCombo.SelectedIndex = Math.Max(0, row.Count - 1); summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
-                clear.Click += (s,e) => { if (row.Optional) row.Count = 0; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
+                del.Click += (s,e) => { syncingControls = true; row.Count = row.Optional ? 0 : 1; countCombo.SelectedIndex = Math.Max(0, row.Count - 1); infoCount.SelectedIndex = Math.Max(0, Math.Min(11, row.Count - 1)); syncingControls = false; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
+                clear.Click += (s,e) => { if (row.Optional) { syncingControls = true; row.Count = 0; row.Bars.Clear(); countCombo.SelectedIndex = 0; infoCount.SelectedIndex = 0; syncingControls = false; } summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 buttons.Children.Add(add); buttons.Children.Add(next); buttons.Children.Add(del); buttons.Children.Add(clear);
                 DockPanel.SetDock(buttons, Dock.Right); summary.Children.Add(buttons);
                 stack.Children.Add(Card(summary, new Thickness(8,6,8,6)));

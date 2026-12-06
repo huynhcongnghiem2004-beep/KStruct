@@ -314,8 +314,10 @@ namespace SDK_HD.KStruct.NativeRebar
                     .FirstOrDefault(item => (string)item.Attribute("Id") == relationshipId);
                 if (relationship == null) throw new InvalidOperationException("Không tìm thấy sheet đầu tiên trong workbook.");
                 string target = ((string)relationship.Attribute("Target") ?? "").Replace('\\', '/');
-                string sheetPath = target.StartsWith("/", StringComparison.Ordinal)
-                    ? target.TrimStart('/') : "xl/" + target.TrimStart('.','/');
+                string trimmedTarget = target.TrimStart('.', '/');
+                string sheetPath = target.StartsWith("/", StringComparison.Ordinal) ||
+                    trimmedTarget.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)
+                    ? trimmedTarget : "xl/" + trimmedTarget;
                 XDocument sheet = LoadXml(archive, sheetPath);
                 List<string> shared = ReadSharedStrings(archive, main);
                 var rows = new List<Dictionary<int, string>>();

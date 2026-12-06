@@ -64,8 +64,13 @@ namespace SDK_HD.KStruct.NativeRebar
                 var bars = selected.OfType<Rebar>().ToList();
                 HashSet<ElementId> hostIds = selected.Where(element => !(element is Rebar)).Select(element => element.Id).ToHashSet();
                 if (hostIds.Count > 0)
-                    bars.AddRange(new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
-                        .Where(bar => hostIds.Contains(bar.GetHostId())));
+                    bars.AddRange(new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType().Cast<Rebar>()
+                        .Where(bar => hostIds.Contains(bar.GetHostId()))
+                        .Where(bar =>
+                        {
+                            RebarShape barShape = doc.GetElement(bar.GetShapeId()) as RebarShape;
+                            return barShape == null || barShape.RebarStyle != RebarStyle.StirrupTie;
+                        }));
                 bars = bars.GroupBy(bar => bar.Id).Select(group => group.First()).ToList();
                 if (bars.Count == 0)
                 {
@@ -176,7 +181,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false
             };
             var root = new StackPanel { Margin = new Thickness(12) };
-            var stock = AddInput(root, "Chiều dài cây thép tối đa (mm):", "12000");
+            var stock = AddInput(root, "Chiều dài cây thép tối đa (mm):", "11700");
             var lap = AddInput(root, "Chiều dài nối chồng (mm):", "800");
             var stagger = new CheckBox { Content = "So le vị trí nối giữa các thanh cùng nhóm", IsChecked = true, Margin = new Thickness(0, 8, 0, 4) };
             root.Children.Add(stagger);
@@ -195,7 +200,7 @@ namespace SDK_HD.KStruct.NativeRebar
             ok.Click += (sender, args) =>
             {
                 double s, l;
-                if (!double.TryParse(stock.Text, out s) || !double.TryParse(lap.Text, out l) || s <= 0 || l <= 0 || l >= s)
+                if (!TryParseMm(stock.Text, out s) || !TryParseMm(lap.Text, out l) || s <= 0 || l <= 0 || l >= s)
                 {
                     TaskDialog.Show("KStruct - Preview nối thép", "Chiều dài cây và chiều dài nối phải dương; chiều dài nối phải nhỏ hơn chiều dài cây.");
                     return;
@@ -203,10 +208,18 @@ namespace SDK_HD.KStruct.NativeRebar
                 window.DialogResult = true;
             };
             if (window.ShowDialog() != true) return null;
+            TryParseMm(stock.Text, out double parsedStock);
+            TryParseMm(lap.Text, out double parsedLap);
             return new PreviewOptions
             {
-                StockLengthMm = double.Parse(stock.Text), LapLengthMm = double.Parse(lap.Text), Stagger = stagger.IsChecked == true
+                StockLengthMm = parsedStock, LapLengthMm = parsedLap, Stagger = stagger.IsChecked == true
             };
+        }
+
+        private static bool TryParseMm(string text, out double value)
+        {
+            string normalized = (text ?? "").Trim().Replace(',', '.');
+            return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
 
         private static void ShowPreview(IntPtr owner, IList<SpliceRow> rows, PreviewOptions options, int skipped)
@@ -217,19 +230,23 @@ namespace SDK_HD.KStruct.NativeRebar
                 MinWidth = 800, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterOwner
             };
             var root = new DockPanel { Margin = new Thickness(12) };
-            var footer = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0), LastChildFill = true };
             DockPanel.SetDock(footer, Dock.Bottom);
+            var footerButtons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            var export = new Button { Content = "Xuất CSV", Width = 84, Margin = new Thickness(0, 0, 8, 0) };
+            var close = new Button { Content = "Đóng", Width = 72, IsCancel = true };
+            footerButtons.Children.Add(export); footerButtons.Children.Add(close);
+            DockPanel.SetDock(footerButtons, Dock.Right);
+            footer.Children.Add(footerButtons);
             footer.Children.Add(new TextBlock
             {
                 Text = rows.Count + " vị trí | thép cây " + options.StockLengthMm.ToString("0", CultureInfo.CurrentCulture) +
                     " mm | nối " + options.LapLengthMm.ToString("0", CultureInfo.CurrentCulture) + " mm" +
                     (skipped > 0 ? " | bỏ qua " + skipped + " vị trí không đọc được centerline" : "") +
                     " | với thanh có móc/uốn, khoảng nối tính theo tổng centerline; cần rà để nối nằm trên đoạn thẳng phù hợp.",
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0)
+                TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center
             });
-            var export = new Button { Content = "Xuất CSV", Width = 84, Margin = new Thickness(0, 0, 8, 0) };
-            var close = new Button { Content = "Đóng", Width = 72, IsCancel = true };
-            footer.Children.Add(export); footer.Children.Add(close); root.Children.Add(footer);
+            root.Children.Add(footer);
             var view = new ListView { ItemsSource = rows };
             var grid = new GridView();
             AddColumn(grid, "Rebar", "Rebar", 115); AddColumn(grid, "Host", "Host", 150); AddColumn(grid, "Loại thép", "BarType", 190);

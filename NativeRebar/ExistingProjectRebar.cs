@@ -29,7 +29,10 @@ namespace SDK_HD.KStruct.NativeRebar
                     "Móc đầu/cuối: "+(start?.Name??"không")+" / "+(end?.Name??"không")+". "+ex.Message,ex);
             }
             if(bar==null || !shapes.Contains(bar.GetShapeId().Value))
+            {
+                if(bar!=null) doc.Delete(bar.Id);
                 throw new InvalidOperationException(description+": không có Rebar Shape có sẵn tương thích với hình học và Hook đã chọn; lệnh không tự sinh shape.");
+            }
             return bar;
         }
 
@@ -53,8 +56,11 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 throw new InvalidOperationException(description+": Revit không vẽ được thép FreeForm. "+ex.Message,ex);
             }
-            if(bar==null)
+            if(bar==null || result!=RebarFreeFormValidationResult.Success)
+            {
+                if(bar!=null) doc.Delete(bar.Id);
                 throw new InvalidOperationException(description+": Revit không vẽ được thép FreeForm ("+result+").");
+            }
             return bar;
         }
     }
