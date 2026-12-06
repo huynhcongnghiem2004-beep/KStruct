@@ -88,206 +88,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 if (picked.Count == 0) return Result.Cancelled;
 
-                var rebarHostIds = new HashSet<ElementId>(
-                    new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
-                        .Select(r => r.GetHostId()));
-
-                List<Level> allLevels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
-                    .OrderBy(l => l.Elevation).ToList();
-
-                var eligible = new List<ColumnCandidate>();
-                var skipped = new List<string>();
-                var unionLevels = new Dictionary<ElementId, Level>();
-
-                foreach (FamilyInstance column in picked)
-                {
-                    if (!(column.Location is LocationPoint))
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": chỉ hỗ trợ cột đứng dạng điểm.");
-                        continue;
-                    }
-                    if (rebarHostIds.Contains(column.Id))
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": đang host Rebar (cần xử lý cốt thép trước).");
-                        continue;
-                    }
-
-                    Parameter baseLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_PARAM);
-                    Parameter topLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM);
-                    if (baseLevelParam == null || topLevelParam == null ||
-                        baseLevelParam.StorageType != StorageType.ElementId ||
-                        topLevelParam.StorageType != StorageType.ElementId)
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": thiếu ràng buộc Base/Top Level.");
-                        continue;
-                    }
-
-                    Level baseLevel = doc.GetElement(baseLevelParam.AsElementId()) as Level;
-                    Level topLevel = doc.GetElement(topLevelParam.AsElementId()) as Level;
-                    if (baseLevel == null || topLevel == null)
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": không đọc được Base/Top Level.");
-                        continue;
-                    }
-
-                    double baseOffset = ReadDouble(column, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM);
-                    double topOffset = ReadDouble(column, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM);
-                    double actualBase = baseLevel.Elevation + baseOffset;
-                    double actualTop = topLevel.Elevation + topOffset;
-                    if (actualTop <= actualBase + 1e-4)
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": cao độ đỉnh không lớn hơn chân cột.");
-                        continue;
-                    }
-
-                    List<Level> intermediate = allLevels
-                        .Where(l => l.Elevation > actualBase + 1e-4 && l.Elevation < actualTop - 1e-4)
-                        .ToList();
-                    if (intermediate.Count == 0)
-                    {
-                        skipped.Add("Cột " + column.Id.Value + ": không có Level trung gian để tách.");
-                        continue;
-                    }
-
-                    foreach (Level l in intermediate)
-                        unionLevels[l.Id] = l;
-
-                    eligible.Add(new ColumnCandidate
-                    {
-                        Column = column,
-                        BaseLevel = baseLevel,
-                        TopLevel = topLevel,
-                        BaseOffset = baseOffset,
-                        TopOffset = topOffset,
-                        ActualBase = actualBase,
-                        ActualTop = actualTop,
-                        OriginalMark = ReadString(column, BuiltInParameter.ALL_MODEL_MARK)
-                    });
-                }
-
-                if (eligible.Count == 0)
-                {
-                    TaskDialog.Show("KStruct - Tách cột theo tầng",
-                        "Không có cột hợp lệ nào để tách.\n" + string.Join("\n", skipped.Take(10)));
-                    return Result.Cancelled;
-                }
-
-                List<Level> orderedUnionLevels = unionLevels.Values.OrderBy(l => l.Elevation).ToList();
-                SplitOptions options = ShowOptionsDialog(
-                    data.Application.MainWindowHandle,
-                    orderedUnionLevels,
-                    eligible.Count,
-                    skipped.Count);
-                if (options == null || options.SelectedLevels.Count == 0)
-                    return Result.Cancelled;
-
-                double cutTopOffsetFt = UnitUtils.ConvertToInternalUnits(options.CutTopOffsetMm, UnitTypeId.Millimeters);
-                int splitColumnCount = 0;
-                int createdSegments = 0;
-
-                using (var tx = new Transaction(doc, "KStruct - Tách cột theo tầng"))
-                {
-                    tx.Start();
-                    foreach (ColumnCandidate item in eligible)
-                    {
-                        List<Level> cuts = options.SelectedLevels
-                            .Where(l => l.Elevation > item.ActualBase + 1e-4 && l.Elevation < item.ActualTop - 1e-4)
-                            .OrderBy(l => l.Elevation)
-                            .ToList();
-                        if (cuts.Count == 0)
-                        {
-                            skipped.Add("Cột " + item.Column.Id.Value + ": không đi qua Level nào được chọn.");
-                            continue;
-                        }
-
-                        // Validate positive height for every resulting segment before mutating.
-                        bool validHeights = true;
-                        double prevZ = item.ActualBase;
-                        for (int i = 0; i < cuts.Count; i++)
-                        {
-                            double segTop = cuts[i].Elevation + cutTopOffsetFt;
-                            if (segTop <= prevZ + 1e-4)
-                            {
-                                validHeights = false;
-                                break;
-                            }
-                            prevZ = cuts[i].Elevation;
-                        }
-                        if (item.ActualTop <= prevZ + 1e-4)
-                            validHeights = false;
-
-                        if (!validHeights)
-                        {
-                            skipped.Add("Cột " + item.Column.Id.Value + ": Top Offset (" +
-                                options.CutTopOffsetMm.ToString("0.#", CultureInfo.InvariantCulture) +
-                                " mm) làm một đoạn cột có chiều cao ≤ 0.");
-                            continue;
-                        }
-
-                        FamilyInstance orig = item.Column;
-                        bool wasPinned = orig.Pinned;
-                        if (wasPinned) orig.Pinned = false;
-
-                        // Duplicate N times while original still carries its full original parameters.
-                        var upperSegments = new List<FamilyInstance>(cuts.Count);
-                        for (int i = 0; i < cuts.Count; i++)
-                        {
-                            ICollection<ElementId> copies = ElementTransformUtils.CopyElement(doc, orig.Id, XYZ.Zero);
-                            FamilyInstance copy = copies.Select(doc.GetElement).OfType<FamilyInstance>()
-                                .FirstOrDefault(c => c.Id != orig.Id && IsColumn(c));
-                            if (copy == null)
-                                throw new InvalidOperationException("Không tạo được đoạn cột tầng trên cho cột " + orig.Id.Value + ".");
-                            if (copy.Pinned) copy.Pinned = false;
-                            upperSegments.Add(copy);
-                        }
-
-                        // Segment 0 (lowest): original column keeps its Base Level/Offset, top cut at cuts[0].
-                        SetElementId(orig, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, cuts[0].Id);
-                        SetDouble(orig, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, cutTopOffsetFt);
-                        ApplyMark(orig, item.OriginalMark, item.BaseLevel.Name, options.MarkMode, isOriginal: true);
-                        if (wasPinned) orig.Pinned = true;
-
-                        // Segments 1..cuts.Count: upper copies.
-                        for (int i = 0; i < cuts.Count; i++)
-                        {
-                            FamilyInstance seg = upperSegments[i];
-                            Level segBase = cuts[i];
-                            bool isTop = (i == cuts.Count - 1);
-                            Level segTopLevel = isTop ? item.TopLevel : cuts[i + 1];
-                            double segTopOffset = isTop ? item.TopOffset : cutTopOffsetFt;
-
-                            SetElementId(seg, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, segBase.Id);
-                            SetDouble(seg, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, 0);
-                            SetElementId(seg, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, segTopLevel.Id);
-                            SetDouble(seg, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, segTopOffset);
-                            ApplyMark(seg, item.OriginalMark, segBase.Name, options.MarkMode, isOriginal: false);
-                            if (wasPinned) seg.Pinned = true;
-                        }
-
-                        splitColumnCount++;
-                        createdSegments += upperSegments.Count;
-                    }
-
-                    if (splitColumnCount == 0)
-                    {
-                        tx.RollBack();
-                        TaskDialog.Show("KStruct - Tách cột theo tầng",
-                            "Không tách được cột nào theo các Level đã chọn.\n" + string.Join("\n", skipped.Take(10)));
-                        return Result.Cancelled;
-                    }
-
-                    if (tx.Commit() != TransactionStatus.Committed)
-                        throw new InvalidOperationException("Revit không chấp nhận giao dịch tách cột.");
-                }
-
-                string report = "Đã tách " + splitColumnCount + " cột xuyên tầng thành " +
-                    (splitColumnCount + createdSegments) + " đoạn cột theo " +
-                    options.SelectedLevels.Count + " Level đã chọn (tạo mới " + createdSegments + " đoạn).";
-                if (skipped.Count > 0)
-                    report += "\n\nBỏ qua (" + skipped.Count + "):\n" + string.Join("\n", skipped.Take(10));
-
-                TaskDialog.Show("KStruct - Tách cột theo tầng", report);
-                return Result.Succeeded;
+                int splitColumnCount, createdSegments;
+                List<string> skipped;
+                bool ok = PromptAndSplitColumns(doc, data.Application.MainWindowHandle, picked,
+                    showSummaryDialog: true, out splitColumnCount, out createdSegments, out skipped);
+                return ok ? Result.Succeeded : Result.Cancelled;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
             catch (Exception ex)
@@ -296,6 +101,258 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 TaskDialog.Show("KStruct - Tách cột theo tầng", ex.Message);
                 return Result.Failed;
             }
+        }
+
+        internal static List<FamilyInstance> FindMultiStoryColumns(Document doc, IEnumerable<FamilyInstance> columns)
+        {
+            var result = new List<FamilyInstance>();
+            if (doc == null || columns == null) return result;
+
+            var rebarHostIds = new HashSet<ElementId>(
+                new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                    .Select(r => r.GetHostId()));
+            List<Level> allLevels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
+                .OrderBy(l => l.Elevation).ToList();
+
+            foreach (FamilyInstance column in columns.Where(IsColumn).Distinct())
+            {
+                if (!(column.Location is LocationPoint)) continue;
+                if (rebarHostIds.Contains(column.Id)) continue;
+                Parameter baseLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_PARAM);
+                Parameter topLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM);
+                if (baseLevelParam == null || topLevelParam == null ||
+                    baseLevelParam.StorageType != StorageType.ElementId ||
+                    topLevelParam.StorageType != StorageType.ElementId)
+                    continue;
+                Level baseLevel = doc.GetElement(baseLevelParam.AsElementId()) as Level;
+                Level topLevel = doc.GetElement(topLevelParam.AsElementId()) as Level;
+                if (baseLevel == null || topLevel == null) continue;
+
+                double actualBase = baseLevel.Elevation + ReadDouble(column, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM);
+                double actualTop = topLevel.Elevation + ReadDouble(column, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM);
+                if (actualTop <= actualBase + 1e-4) continue;
+
+                if (allLevels.Any(l => l.Elevation > actualBase + 1e-4 && l.Elevation < actualTop - 1e-4))
+                    result.Add(column);
+            }
+            return result;
+        }
+
+        internal static bool PromptAndSplitColumns(
+            Document doc,
+            IntPtr ownerHandle,
+            IList<FamilyInstance> picked,
+            bool showSummaryDialog,
+            out int splitColumnCount,
+            out int createdSegments,
+            out List<string> skipped)
+        {
+            splitColumnCount = 0;
+            createdSegments = 0;
+            skipped = new List<string>();
+
+            var rebarHostIds = new HashSet<ElementId>(
+                new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                    .Select(r => r.GetHostId()));
+
+            List<Level> allLevels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
+                .OrderBy(l => l.Elevation).ToList();
+
+            var eligible = new List<ColumnCandidate>();
+            var unionLevels = new Dictionary<ElementId, Level>();
+
+            foreach (FamilyInstance column in picked)
+            {
+                if (!(column.Location is LocationPoint))
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": chỉ hỗ trợ cột đứng dạng điểm.");
+                    continue;
+                }
+                if (rebarHostIds.Contains(column.Id))
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": đang host Rebar (cần xử lý cốt thép trước).");
+                    continue;
+                }
+
+                Parameter baseLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_PARAM);
+                Parameter topLevelParam = column.get_Parameter(BuiltInParameter.FAMILY_TOP_LEVEL_PARAM);
+                if (baseLevelParam == null || topLevelParam == null ||
+                    baseLevelParam.StorageType != StorageType.ElementId ||
+                    topLevelParam.StorageType != StorageType.ElementId)
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": thiếu ràng buộc Base/Top Level.");
+                    continue;
+                }
+
+                Level baseLevel = doc.GetElement(baseLevelParam.AsElementId()) as Level;
+                Level topLevel = doc.GetElement(topLevelParam.AsElementId()) as Level;
+                if (baseLevel == null || topLevel == null)
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": không đọc được Base/Top Level.");
+                    continue;
+                }
+
+                double baseOffset = ReadDouble(column, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM);
+                double topOffset = ReadDouble(column, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM);
+                double actualBase = baseLevel.Elevation + baseOffset;
+                double actualTop = topLevel.Elevation + topOffset;
+                if (actualTop <= actualBase + 1e-4)
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": cao độ đỉnh không lớn hơn chân cột.");
+                    continue;
+                }
+
+                List<Level> intermediate = allLevels
+                    .Where(l => l.Elevation > actualBase + 1e-4 && l.Elevation < actualTop - 1e-4)
+                    .ToList();
+                if (intermediate.Count == 0)
+                {
+                    skipped.Add("Cột " + column.Id.Value + ": không có Level trung gian để tách.");
+                    continue;
+                }
+
+                foreach (Level l in intermediate)
+                    unionLevels[l.Id] = l;
+
+                eligible.Add(new ColumnCandidate
+                {
+                    Column = column,
+                    BaseLevel = baseLevel,
+                    TopLevel = topLevel,
+                    BaseOffset = baseOffset,
+                    TopOffset = topOffset,
+                    ActualBase = actualBase,
+                    ActualTop = actualTop,
+                    OriginalMark = ReadString(column, BuiltInParameter.ALL_MODEL_MARK)
+                });
+            }
+
+            if (eligible.Count == 0)
+            {
+                if (showSummaryDialog)
+                    TaskDialog.Show("KStruct - Tách cột theo tầng",
+                        "Không có cột hợp lệ nào để tách.\n" + string.Join("\n", skipped.Take(10)));
+                return false;
+            }
+
+            List<Level> orderedUnionLevels = unionLevels.Values.OrderBy(l => l.Elevation).ToList();
+            SplitOptions options = ShowOptionsDialog(
+                ownerHandle,
+                orderedUnionLevels,
+                eligible.Count,
+                skipped.Count);
+            if (options == null || options.SelectedLevels.Count == 0)
+                return false;
+
+            double cutTopOffsetFt = UnitUtils.ConvertToInternalUnits(options.CutTopOffsetMm, UnitTypeId.Millimeters);
+
+            using (var tx = new Transaction(doc, "KStruct - Tách cột theo tầng"))
+            {
+                tx.Start();
+                foreach (ColumnCandidate item in eligible)
+                {
+                    List<Level> cuts = options.SelectedLevels
+                        .Where(l => l.Elevation > item.ActualBase + 1e-4 && l.Elevation < item.ActualTop - 1e-4)
+                        .OrderBy(l => l.Elevation)
+                        .ToList();
+                    if (cuts.Count == 0)
+                    {
+                        skipped.Add("Cột " + item.Column.Id.Value + ": không đi qua Level nào được chọn.");
+                        continue;
+                    }
+
+                    // Validate positive height for every resulting segment before mutating.
+                    bool validHeights = true;
+                    double prevZ = item.ActualBase;
+                    for (int i = 0; i < cuts.Count; i++)
+                    {
+                        double segTop = cuts[i].Elevation + cutTopOffsetFt;
+                        if (segTop <= prevZ + 1e-4)
+                        {
+                            validHeights = false;
+                            break;
+                        }
+                        prevZ = cuts[i].Elevation;
+                    }
+                    if (item.ActualTop <= prevZ + 1e-4)
+                        validHeights = false;
+
+                    if (!validHeights)
+                    {
+                        skipped.Add("Cột " + item.Column.Id.Value + ": Top Offset (" +
+                            options.CutTopOffsetMm.ToString("0.#", CultureInfo.InvariantCulture) +
+                            " mm) làm một đoạn cột có chiều cao ≤ 0.");
+                        continue;
+                    }
+
+                    FamilyInstance orig = item.Column;
+                    bool wasPinned = orig.Pinned;
+                    if (wasPinned) orig.Pinned = false;
+
+                    // Duplicate N times while original still carries its full original parameters.
+                    var upperSegments = new List<FamilyInstance>(cuts.Count);
+                    for (int i = 0; i < cuts.Count; i++)
+                    {
+                        ICollection<ElementId> copies = ElementTransformUtils.CopyElement(doc, orig.Id, XYZ.Zero);
+                        FamilyInstance copy = copies.Select(doc.GetElement).OfType<FamilyInstance>()
+                            .FirstOrDefault(c => c.Id != orig.Id && IsColumn(c));
+                        if (copy == null)
+                            throw new InvalidOperationException("Không tạo được đoạn cột tầng trên cho cột " + orig.Id.Value + ".");
+                        if (copy.Pinned) copy.Pinned = false;
+                        upperSegments.Add(copy);
+                    }
+
+                    // Segment 0 (lowest): original column keeps its Base Level/Offset, top cut at cuts[0].
+                    SetElementId(orig, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, cuts[0].Id);
+                    SetDouble(orig, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, cutTopOffsetFt);
+                    ApplyMark(orig, item.OriginalMark, item.BaseLevel.Name, options.MarkMode, isOriginal: true);
+                    if (wasPinned) orig.Pinned = true;
+
+                    // Segments 1..cuts.Count: upper copies.
+                    for (int i = 0; i < cuts.Count; i++)
+                    {
+                        FamilyInstance seg = upperSegments[i];
+                        Level segBase = cuts[i];
+                        bool isTop = (i == cuts.Count - 1);
+                        Level segTopLevel = isTop ? item.TopLevel : cuts[i + 1];
+                        double segTopOffset = isTop ? item.TopOffset : cutTopOffsetFt;
+
+                        SetElementId(seg, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, segBase.Id);
+                        SetDouble(seg, BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, 0);
+                        SetElementId(seg, BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, segTopLevel.Id);
+                        SetDouble(seg, BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, segTopOffset);
+                        ApplyMark(seg, item.OriginalMark, segBase.Name, options.MarkMode, isOriginal: false);
+                        if (wasPinned) seg.Pinned = true;
+                    }
+
+                    splitColumnCount++;
+                    createdSegments += upperSegments.Count;
+                }
+
+                if (splitColumnCount == 0)
+                {
+                    tx.RollBack();
+                    if (showSummaryDialog)
+                        TaskDialog.Show("KStruct - Tách cột theo tầng",
+                            "Không tách được cột nào theo các Level đã chọn.\n" + string.Join("\n", skipped.Take(10)));
+                    return false;
+                }
+
+                if (tx.Commit() != TransactionStatus.Committed)
+                    throw new InvalidOperationException("Revit không chấp nhận giao dịch tách cột.");
+            }
+
+            if (showSummaryDialog)
+            {
+                string report = "Đã tách " + splitColumnCount + " cột xuyên tầng thành " +
+                    (splitColumnCount + createdSegments) + " đoạn cột theo " +
+                    options.SelectedLevels.Count + " Level đã chọn (tạo mới " + createdSegments + " đoạn).";
+                if (skipped.Count > 0)
+                    report += "\n\nBỏ qua (" + skipped.Count + "):\n" + string.Join("\n", skipped.Take(10));
+                TaskDialog.Show("KStruct - Tách cột theo tầng", report);
+            }
+
+            return true;
         }
 
         private static bool IsColumn(FamilyInstance instance) =>
