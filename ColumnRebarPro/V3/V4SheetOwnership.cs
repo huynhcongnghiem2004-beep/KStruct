@@ -61,7 +61,7 @@ namespace ColumnRebarPro.V3
         {
             var placed = new FilteredElementCollector(doc)
                 .OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>()
-                .Where(s => s.OwnerViewId == sheet.Id)
+                .Where(s => s.OwnerViewId == sheet.Id && !s.IsTitleblockRevisionSchedule)
                 .OrderBy(s => s.Id.Value).ToList();
             if (placed.Count == 0) return "";
             return "#BBS:" + string.Join(";", placed.Select(s =>
@@ -116,7 +116,7 @@ namespace ColumnRebarPro.V3
                     DrawingSnapshot(doc, sheet, sheet.GetAllPlacedViews())))
                     return false;
                 if (new FilteredElementCollector(doc).OfClass(typeof(ScheduleSheetInstance))
-                    .Cast<ScheduleSheetInstance>().Where(item => item.OwnerViewId == sheet.Id)
+                    .Cast<ScheduleSheetInstance>().Where(item => item.OwnerViewId == sheet.Id && !item.IsTitleblockRevisionSchedule)
                     .Any(item => !(doc.GetElement(item.ScheduleId) is ViewSchedule schedule) ||
                         !schedule.Name.StartsWith("KSTR V4 BBS ", StringComparison.OrdinalIgnoreCase)))
                     return false;

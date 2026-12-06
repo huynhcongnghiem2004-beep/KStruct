@@ -78,7 +78,6 @@ namespace ColumnTransition
             };
             DockPanel.SetDock(heading, Dock.Top);
             left.Children.Add(heading);
-            _segmentList.DisplayMemberPath = "ToString";
             _segmentList.BorderBrush = new SolidColorBrush(Color.FromRgb(215, 221, 229));
             left.Children.Add(_segmentList);
             Grid.SetColumn(left, 0);

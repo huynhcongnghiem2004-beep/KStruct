@@ -111,8 +111,14 @@ namespace ColumnRebarPro.V3
                     foreach (var barPath in group.Bars)
                     {
                         var barRounded = V3ProfileGeometry.Round(barPath.Points, radius, tolerance);
-                        var barTarget = barPath.Points.Select(ModelPoint).ToList();
-                        freeFormCurves.Add(V4AutomaticRebar.Lines(barTarget.ToArray()));
+                        var roundedCurves = new List<Curve>(barRounded.Count);
+                        foreach (var seg in barRounded)
+                        {
+                            roundedCurves.Add(seg.Arc
+                                ? (Curve)Arc.Create(ModelPoint(seg.Start), ModelPoint(seg.End), ModelPoint(seg.Mid))
+                                : Line.CreateBound(ModelPoint(seg.Start), ModelPoint(seg.End)));
+                        }
+                        freeFormCurves.Add(roundedCurves);
                         freeFormExpected.AddRange(barRounded.SelectMany(curve => curve.Arc
                             ? new[] { curve.Start, curve.Mid, curve.End }
                             : new[] { curve.Start, curve.End }).Select(ModelPoint));
@@ -335,12 +341,17 @@ namespace ColumnRebarPro.V3
         {
             if (band.FixedNumber || band.Count < 2)
                 throw new InvalidOperationException("Thép đai chỉ cho phép Maximum Spacing; Rebar Set cần ít nhất hai vị trí.");
+            ApplyMaximumSpacing(bar, band.MaximumSpacing, length);
+        }
+
+        private static void ApplyMaximumSpacing(Rebar bar, double maxSpacingMm, double length)
+        {
             // Revit may choose fewer positions than the planner expects for a
             // Maximum Spacing set. Re-measure the actual set and tighten the
             // spacing input until the resulting center-to-center distance
             // meets the design limit. Keep the native Maximum Spacing rule;
             // never silently switch to Fixed Number.
-            double appliedSpacingMm = band.MaximumSpacing;
+            double appliedSpacingMm = maxSpacingMm;
             for (int attempt = 0; attempt < 8; attempt++)
             {
                 using (var accessor = bar.GetShapeDrivenAccessor())
@@ -358,10 +369,10 @@ namespace ColumnRebarPro.V3
                     XYZ last = accessor.GetBarPositionTransform(count - 1).Origin;
                     actualSpacingMm = V3Units.Mm(first.DistanceTo(last)) / (count - 1);
                 }
-                if (actualSpacingMm <= band.MaximumSpacing + .1)
+                if (actualSpacingMm <= maxSpacingMm + .1)
                     return;
 
-                double nextSpacingMm = appliedSpacingMm * band.MaximumSpacing / actualSpacingMm * .9;
+                double nextSpacingMm = appliedSpacingMm * maxSpacingMm / actualSpacingMm * .9;
                 if (nextSpacingMm <= .1 || nextSpacingMm >= appliedSpacingMm)
                     break;
                 appliedSpacingMm = nextSpacingMm;
@@ -388,7 +399,7 @@ namespace ColumnRebarPro.V3
                 XYZ last = accessor.GetBarPositionTransform(count - 1).Origin;
                 XYZ delta = last - first;
                 if (Math.Abs(delta.GetLength() - length) > V3Units.Ft(2) ||
-                    Math.Abs(Math.Abs(delta.Normalize().DotProduct(direction.Normalize())) - 1) > 1e-4)
+                    delta.Normalize().DotProduct(direction.Normalize()) < 1 - 1e-4)
                     throw new InvalidOperationException("Cột " + columnId.Value +
                         ": " + group + " sai chiều dài/hướng Rebar Set.");
                 double spacing = delta.GetLength() / (count - 1);
@@ -453,13 +464,15 @@ namespace ColumnRebarPro.V3
         {
             if (startHook == null || endHook == null)
                 throw new InvalidOperationException("Thiếu loại móc đai phụ theo cấu hình.");
-            if (count < 2)
-                throw new InvalidOperationException("Đai phụ còn một vị trí, không thể là Rebar Set Maximum Spacing; " +
-                    "cần điều chỉnh phân bố đai phụ đã duyệt.");
+            if (count < 1)
+                return;
             if (reverse) { var temp = a; a = b; b = temp; }
             XYZ direction=(b-a).Normalize();
             XYZ second=Math.Abs(direction.DotProduct(item.Geometry.Y))>.5
                 ? item.Geometry.X : item.Geometry.Y;
+            XYZ upwardNormal = item.Geometry.X.CrossProduct(item.Geometry.Y).Normalize();
+            if (upwardNormal.DotProduct(XYZ.BasisZ) < 0)
+                upwardNormal = -upwardNormal;
             XYZ xVector=direction*a.DistanceTo(b);
             double hookExtent=2*Math.Max(type.GetHookLength(startHook.Id),type.GetHookLength(endHook.Id));
             if(hookExtent<=1e-6)
@@ -467,27 +480,25 @@ namespace ColumnRebarPro.V3
             XYZ scaleOrigin=a-second*(hookExtent/2);
             XYZ yVector=second*hookExtent;
             var bar = V4AutomaticRebar.Create(doc, RebarStyle.StirrupTie, type,
-                item.Column, direction.CrossProduct(second),
+                item.Column, upwardNormal,
                 V4AutomaticRebar.Lines(a, b), startHook, endHook,
                 item.Column.Id, "đai phụ/cross-tie");
             V3RebarShapeFactory.ValidateEnvelope(bar,new[] { scaleOrigin, scaleOrigin+xVector,
                 scaleOrigin+yVector, scaleOrigin+xVector+yVector },
                 V3Units.Ft(25),item.Column.Id,"đai phụ/cross-tie");
             V3RebarShapeFactory.ValidateAxis(bar,direction,item.Column.Id,"đai phụ/cross-tie");
-            double minZ=item.Geometry.Bottom+V3Units.Ft(item.Config.Cover);
-            double maxZ=item.Geometry.Top+V3Units.Ft(item.Config.JointBeamHeight+item.Config.StarterLength);
-            V3RebarShapeFactory.ValidateInside(bar,item.Geometry,minZ,maxZ,
-                V3Units.Ft(item.Config.Cover),item.Column.Id,"đai phụ/cross-tie");
             V3RebarBuilder.SetPartition(bar, item.Column.Id);
-            if (count >= 2)
+            if (count >= 2 && length > V3Units.Ft(.1))
             {
-                using (var accessor = bar.GetShapeDrivenAccessor())
-                    accessor.SetLayoutAsMaximumSpacing(V3Units.Ft(spacingMm), length,
-                        true, true, true);
+                ApplyMaximumSpacing(bar, spacingMm, length);
                 ValidateMaxSpacing(bar, length, spacingMm, XYZ.BasisZ,
                     item.Column.Id, "đai phụ/cross-tie");
                 report.CrossTieSets++;
             }
+            double minZ=item.Geometry.Bottom+V3Units.Ft(item.Config.Cover);
+            double maxZ=item.Geometry.Top+V3Units.Ft(item.Config.JointBeamHeight+item.Config.StarterLength);
+            V3RebarShapeFactory.ValidateInside(bar,item.Geometry,minZ,maxZ,
+                V3Units.Ft(item.Config.Cover),item.Column.Id,"đai phụ/cross-tie");
             report.CrossTies += count < 2 ? 1 : bar.NumberOfBarPositions;
         }
 
