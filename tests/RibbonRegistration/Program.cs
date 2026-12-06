@@ -20,7 +20,8 @@ internal static class Program
         var panels = Regex.Matches(source, @"app\.CreateRibbonPanel\(tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 100, "Expected exactly 100 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 101, "Expected exactly 101 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),
             "The duplicate straight-beam ribbon button must not be registered.");
