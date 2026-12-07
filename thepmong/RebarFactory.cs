@@ -89,16 +89,17 @@ namespace SDK_HD.KStruct.FootingRebar
                 if (rebar == null)
                     throw new InvalidOperationException("Revit không tạo được thanh thép cho " + set.Name + ".");
 
-                if (set.UsesMaximumSpacing)
+                if (set.UsesMaximumSpacing || set.UsesFixedNumber)
                 {
                     double arrayLength = UnitConv.ToFeet(set.ArrayLengthMm);
-                    double maxSpacing = UnitConv.ToFeet(set.MaxSpacing);
                     XYZ distribution = frame.ToWorldDirection(new XYZ(set.Step.X, set.Step.Y, set.Step.Z));
                     bool barsOnNormalSide = normal.DotProduct(distribution) >= 0;
                     using (RebarShapeDrivenAccessor accessor = rebar.GetShapeDrivenAccessor())
                     {
-                        accessor.SetLayoutAsMaximumSpacing(
-                            maxSpacing, arrayLength, barsOnNormalSide, true, true);
+                        if (set.UsesFixedNumber)
+                            accessor.SetLayoutAsFixedNumber(set.Count, arrayLength, barsOnNormalSide, true, true);
+                        else
+                            accessor.SetLayoutAsMaximumSpacing(UnitConv.ToFeet(set.MaxSpacing), arrayLength, barsOnNormalSide, true, true);
                     }
                 }
 

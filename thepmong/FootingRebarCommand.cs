@@ -306,7 +306,7 @@ namespace SDK_HD.KStruct.FootingRebar
             sb.AppendLine("Tuân thủ: TCVN 5574:2018 & TCVN 198:1997");
             sb.AppendLine("Bê tông lót: " + (hasLeanConcrete ? "Có (dùng xác định lớp bảo vệ; không tính vào kích thước móng)." : "Không phát hiện lớp lót bên dưới móng."));
             sb.AppendLine();
-            sb.AppendLine("Các nhóm cốt thép đã tạo (Maximum Spacing):");
+            sb.AppendLine("Các nhóm cốt thép đã tạo:");
             if (created != null && created.Count > 0)
             {
                 foreach (CreatedSet c in created)
@@ -315,7 +315,7 @@ namespace SDK_HD.KStruct.FootingRebar
                     Rebar bar = doc != null ? doc.GetElement(c.RebarId) as Rebar : null;
                     int actualCount = bar != null ? bar.NumberOfBarPositions : s.Count;
                     string desc = s.IsStirrup ? "đai" : "thanh";
-                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : " (Single)";
+                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : s.UsesFixedNumber ? " (Fixed Number)" : " (Single)";
                     sb.AppendLine($"• {s.Name}: {actualCount} {desc} Ø{s.Diameter:0.#}{spacingInfo}");
                 }
             }
@@ -324,7 +324,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 foreach (BarSet s in plan.Sets)
                 {
                     string desc = s.IsStirrup ? "đai" : "thanh";
-                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : " (Single)";
+                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : s.UsesFixedNumber ? " (Fixed Number)" : " (Single)";
                     sb.AppendLine($"• {s.Name}: {s.Count} {desc} Ø{s.Diameter:0.#}{spacingInfo}");
                 }
             }

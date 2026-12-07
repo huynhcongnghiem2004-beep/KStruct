@@ -48,6 +48,25 @@ internal static class Program
             Check(Math.Abs(first.Sets.Single(s => s.Name == "SideTies").MaxSpacing - 200) < 1e-6 &&
                   Math.Abs(first.Sets.Single(s => s.Name == "SideTies").ArrayLengthMm - 340) < 1e-6,
                 "Side ties must carry exact design Maximum Spacing and vertical array length");
+            var fixedPreference = FootingRebarPreference.From(Example());
+            var fixedLayers = new[] { fixedPreference.BottomX, fixedPreference.BottomY, fixedPreference.TopX, fixedPreference.TopY };
+            foreach (var layer in fixedLayers)
+            {
+                layer.Mode = SpacingMode.FixedNumber;
+                layer.Spacing = 6;
+            }
+            fixedPreference.TieMode = SpacingMode.FixedNumber;
+            fixedPreference.TieSpacing = 3;
+            var fixedSettings = FootingRebarPreferenceStore.Deserialize(FootingRebarPreferenceStore.Serialize(fixedPreference)).ToSettings();
+            var fixedPlan = builder.Build(new FootingModel(2400,1800,700), fixedSettings);
+            Check(fixedPlan.Sets.Count == 5 && fixedPlan.Sets.All(s => s.UsesFixedNumber && !s.UsesMaximumSpacing),
+                "Fixed Number must round-trip for every layer and select only the fixed layout");
+            Check(fixedPlan.Sets.All(s => s.Count == (s.IsStirrup ? 3 : 6)),
+                "Fixed Number must preserve the entered counts");
+            Check(Math.Abs(fixedPlan.Sets.Single(s => s.Name == "Bottom-X").Step.Y * 5 - 1684) < 1e-6,
+                "Fixed Number must distribute evenly over the available span");
+            Reject(() => SpacingCalculator.Compute(1000, 6.5, SpacingMode.FixedNumber, out _, out _),
+                "Fixed Number must reject a fractional count");
             var singleBarSet = new BarSet("Single", BarDirection.AlongX, 12,
                 new Point3(50, 50, 56), new Point3(950, 50, 56), new Point3(0, 0, 0), 1, 200, 0);
             Check(!singleBarSet.UsesMaximumSpacing && singleBarSet.ArrayLengthMm == 0,
@@ -62,8 +81,8 @@ internal static class Program
             while (root != null && !Directory.Exists(Path.Combine(root.FullName, ".github"))) root = root.Parent;
             Check(root != null, "Locate repository root for footing Maximum Spacing layout checks");
             string factorySource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/RebarFactory.cs"));
-            Check(factorySource.Contains("SetLayoutAsMaximumSpacing(") && !factorySource.Contains("SetLayoutAsFixedNumber("),
-                "thepmong/RebarFactory.cs must create footing rebar sets with Maximum Spacing, never Fixed Number");
+            Check(factorySource.Contains("SetLayoutAsMaximumSpacing(") && factorySource.Contains("SetLayoutAsFixedNumber("),
+                "thepmong/RebarFactory.cs must support both footing layout rules");
             string postCheckSource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/PostCheck.cs"));
             Check(postCheckSource.Contains("RebarLayoutRule.MaximumSpacing") && postCheckSource.Contains("rebar.MaxSpacing"),
                 "thepmong/PostCheck.cs must verify Maximum Spacing layout rule and MaxSpacing");

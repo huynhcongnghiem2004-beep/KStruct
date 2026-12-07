@@ -159,15 +159,16 @@ namespace SDK_HD.KStruct.FootingRebar
                     Severity.Warning));
             }
 
-            if (l.Spacing > MaxBarSpacing)
+            double first = c.Side + l.Diameter / 2;
+            SpacingCalculator.Compute(spanDimension - 2 * first, l.Spacing, l.Mode, out int n, out double actualStep);
+            double spacingToCheck = l.Mode == SpacingMode.FixedNumber ? actualStep : l.Spacing;
+            if (spacingToCheck > MaxBarSpacing)
             {
                 issues.Add(new RuleIssue("MAX_SPACING_" + layerName,
-                    $"Khoảng cách cốt thép {layerName} (a={l.Spacing:0.#} mm) vượt quá ngưỡng khuyến nghị {MaxBarSpacing:0.#} mm theo tiêu chuẩn cấu tạo.",
+                    $"Khoảng cách cốt thép {layerName} (a={spacingToCheck:0.#} mm) vượt quá ngưỡng khuyến nghị {MaxBarSpacing:0.#} mm theo tiêu chuẩn cấu tạo.",
                     Severity.Warning));
             }
 
-            double first = c.Side + l.Diameter / 2;
-            SpacingCalculator.Compute(spanDimension - 2 * first, l.Spacing, l.Mode, out int n, out double actualStep);
             if (n > 1)
             {
                 double clearGap = actualStep - l.Diameter;

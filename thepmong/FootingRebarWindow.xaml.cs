@@ -115,6 +115,38 @@ namespace SDK_HD.KStruct.FootingRebar
             RenderPreview();
         }
 
+        private string[] _alternateLayoutInputs = { "6", "6", "6", "3" };
+
+        private SpacingMode SelectedLayout => OptFixedNumber.IsChecked == true
+            ? SpacingMode.FixedNumber : SpacingMode.EvenWithinMaxSpacing;
+
+        private void OnLayoutChanged(object sender, RoutedEventArgs e)
+        {
+            if (!IsLoaded || _restoringPreference) return;
+            _restoringPreference = true;
+            var inputs = new[] { TxtSpacingX, TxtSpacingY, TxtSpacingTop, TxtSpacingTie };
+            for (int i = 0; i < inputs.Length; i++)
+            {
+                string previous = inputs[i].Text;
+                inputs[i].Text = _alternateLayoutInputs[i];
+                _alternateLayoutInputs[i] = previous;
+            }
+            UpdateLayoutLabels();
+            _restoringPreference = false;
+            RenderPreview();
+        }
+
+        private void UpdateLayoutLabels()
+        {
+            bool fixedNumber = SelectedLayout == SpacingMode.FixedNumber;
+            LblSpacingX.Text = LblSpacingY.Text = LblSpacingTop.Text =
+                fixedNumber ? "Số thanh" : "Khoảng cách a (mm)";
+            LblSpacingTie.Text = fixedNumber ? "Số đai" : "Khoảng cách đai (mm)";
+        }
+
+        private static string LayoutInput(double value, SpacingMode mode) =>
+            mode == SpacingMode.FixedNumber ? $"n={value:0}" : $"a{value:0.#}";
+
         private void OnParameterChanged(object sender, RoutedEventArgs e)
         {
             if (!IsLoaded || _restoringPreference) return;
@@ -130,15 +162,16 @@ namespace SDK_HD.KStruct.FootingRebar
             if (!valid)
             {
                 TxtInputStatus.Text = "Chưa đủ dữ liệu để xem trước. Kiểm tra các ô trong tab Cốt thép và Bảo vệ: chọn ít nhất một phương đáy, đường kính và khoảng cách phải lớn hơn 0; lớp bảo vệ và đoạn neo không được âm.";
+                if (SelectedLayout == SpacingMode.FixedNumber) TxtInputStatus.Text += " Fixed Number: 1–1002.";
                 TxtConfigurationSummary.Text = "Đang nhập thông số…";
                 TxtPreviewInfo.Text = "Sơ đồ sẽ xuất hiện khi dữ liệu nhập hợp lệ.";
                 return;
             }
             var summary = new List<string>();
-            if (full.Bottom.AlongX.Enabled) summary.Add($"Đáy X: Ø{full.Bottom.AlongX.Diameter:0.#} a{full.Bottom.AlongX.Spacing:0.#}");
-            if (full.Bottom.AlongY.Enabled) summary.Add($"Đáy Y: Ø{full.Bottom.AlongY.Diameter:0.#} a{full.Bottom.AlongY.Spacing:0.#}");
-            if (ChkEnableTop.IsChecked == true) summary.Add($"Trên: Ø{full.Top.AlongX.Diameter:0.###} a{TxtSpacingTop.Text}");
-            if (ChkEnableSideTies.IsChecked == true) summary.Add($"Đai hông: Ø{full.SideTies.Diameter:0.###} a{TxtSpacingTie.Text}");
+            if (full.Bottom.AlongX.Enabled) summary.Add($"Đáy X: Ø{full.Bottom.AlongX.Diameter:0.#} {LayoutInput(full.Bottom.AlongX.Spacing, full.Bottom.AlongX.Mode)}");
+            if (full.Bottom.AlongY.Enabled) summary.Add($"Đáy Y: Ø{full.Bottom.AlongY.Diameter:0.#} {LayoutInput(full.Bottom.AlongY.Spacing, full.Bottom.AlongY.Mode)}");
+            if (ChkEnableTop.IsChecked == true) summary.Add($"Trên: Ø{full.Top.AlongX.Diameter:0.###} {LayoutInput(full.Top.AlongX.Spacing, full.Top.AlongX.Mode)}");
+            if (ChkEnableSideTies.IsChecked == true) summary.Add($"Đai hông: Ø{full.SideTies.Diameter:0.###} {LayoutInput(full.SideTies.Spacing, full.SideTies.Mode)}");
             TxtConfigurationSummary.Text = string.Join("   ·   ", summary);
 
             try
@@ -311,7 +344,7 @@ namespace SDK_HD.KStruct.FootingRebar
                     PreviewCanvas.Children.Add(polyline);
 
                     // Tag Thép đáy X
-                    string tagX = $"Đáy X: Ø{setX.Diameter:0.#} a{full.Bottom.AlongX.Spacing:0.#}";
+                    string tagX = $"Đáy X: Ø{setX.Diameter:0.#} {LayoutInput(full.Bottom.AlongX.Spacing, full.Bottom.AlongX.Mode)}";
                     DrawLeaderTag(ToCanvasX(_model.LengthX * 0.3), ToCanvasZ(cover.Bottom), -35, -45, tagX, Brushes.RoyalBlue);
                 }
 
@@ -323,9 +356,9 @@ namespace SDK_HD.KStruct.FootingRebar
                     double zCenter = setY.FirstBarPoints[zIdx].Z;
                     double radiusPx = Math.Max(3, (setY.Diameter / 2.0) * scale);
 
-                    double xFirst = cover.Side + setY.Diameter / 2.0;
-                    double span = _model.LengthX - 2 * xFirst;
-                    SpacingCalculator.Compute(span, full.Bottom.AlongY.Spacing, full.Bottom.AlongY.Mode, out int count, out double step);
+                    double xFirst = setY.FirstStart.X;
+                    int count = setY.Count;
+                    double step = setY.Step.X;
 
                     double tagDotX = 0;
                     double tagDotZ = 0;
@@ -354,7 +387,7 @@ namespace SDK_HD.KStruct.FootingRebar
                     // Tag Thép đáy Y
                     if (count > 0)
                     {
-                        string tagY = $"Đáy Y: Ø{setY.Diameter:0.#} a{full.Bottom.AlongY.Spacing:0.#}";
+                        string tagY = $"Đáy Y: Ø{setY.Diameter:0.#} {LayoutInput(full.Bottom.AlongY.Spacing, full.Bottom.AlongY.Mode)}";
                         DrawLeaderTag(tagDotX, tagDotZ, 35, -35, tagY, Brushes.Crimson);
                     }
                 }
@@ -376,7 +409,7 @@ namespace SDK_HD.KStruct.FootingRebar
                     PreviewCanvas.Children.Add(polyline);
 
                     // Tag Thép trên
-                    string tagTop = $"Thép trên: Ø{setTopX.Diameter:0.#} a{full.Top.AlongX.Spacing:0.#}";
+                    string tagTop = $"Thép trên: Ø{setTopX.Diameter:0.#} {LayoutInput(full.Top.AlongX.Spacing, full.Top.AlongX.Mode)}";
                     DrawLeaderTag(ToCanvasX(_model.LengthX * 0.65), ToCanvasZ(_model.Height - cover.Top), 40, -35, tagTop, Brushes.DarkOrange);
                 }
 
@@ -386,9 +419,9 @@ namespace SDK_HD.KStruct.FootingRebar
                     int zIdx = setTopY.FirstBarPoints.Count > 2 ? 1 : 0;
                     double zCenter = setTopY.FirstBarPoints[zIdx].Z;
                     double radiusPx = Math.Max(2.5, (setTopY.Diameter / 2.0) * scale);
-                    double xFirst = cover.Side + setTopY.Diameter / 2.0;
-                    double span = _model.LengthX - 2 * xFirst;
-                    SpacingCalculator.Compute(span, full.Top.AlongY.Spacing, full.Top.AlongY.Mode, out int count, out double step);
+                    double xFirst = setTopY.FirstStart.X;
+                    int count = setTopY.Count;
+                    double step = setTopY.Step.X;
 
                     for (int i = 0; i < count; i++)
                     {
@@ -511,16 +544,19 @@ namespace SDK_HD.KStruct.FootingRebar
                                      : HookTypeOption.None;
             double hookLenY = double.TryParse(TxtHookLengthY.Text, out double hy) ? hy : 0;
 
+            SpacingMode layout = SelectedLayout;
+            if (layout == SpacingMode.FixedNumber && (!SpacingCalculator.IsFixedCount(sx) || !SpacingCalculator.IsFixedCount(sy))) return false;
             var cover = new CoverSettings(cb, ct, cs, hasLean);
             var bottom = new BottomLayerSettings(
-                new BarLayerSettings(enableX, dx, sx, SpacingMode.EvenWithinMaxSpacing, hookTypeX != HookTypeOption.None, hookLenX, hookTypeX),
-                new BarLayerSettings(enableY, dy, sy, SpacingMode.EvenWithinMaxSpacing, hookTypeY != HookTypeOption.None, hookLenY, hookTypeY)
+                new BarLayerSettings(enableX, dx, sx, layout, hookTypeX != HookTypeOption.None, hookLenX, hookTypeX),
+                new BarLayerSettings(enableY, dy, sy, layout, hookTypeY != HookTypeOption.None, hookLenY, hookTypeY)
             );
 
             // Thép trên (Top)
             bool enableTop = ChkEnableTop.IsChecked == true;
             double dTop = CboDiameterTop.SelectedItem != null ? (double)CboDiameterTop.SelectedItem : 12;
-            double sTop = double.TryParse(TxtSpacingTop.Text, out double st) ? st : 200;
+            double sTop = double.TryParse(TxtSpacingTop.Text, out double st) ? st : (layout == SpacingMode.FixedNumber ? 6 : 200);
+            if (layout == SpacingMode.FixedNumber && !SpacingCalculator.IsFixedCount(sTop)) return false;
 
             HookTypeOption topHookType = CboTopHook.SelectedIndex == 0 ? HookTypeOption.HookDown
                                        : CboTopHook.SelectedIndex == 1 ? HookTypeOption.HookUp
@@ -529,14 +565,15 @@ namespace SDK_HD.KStruct.FootingRebar
 
             var top = new TopLayerSettings(
                 enableTop,
-                new BarLayerSettings(enableTop, dTop, sTop, SpacingMode.EvenWithinMaxSpacing, topHookType != HookTypeOption.None, topHookLen, topHookType),
-                new BarLayerSettings(enableTop, dTop, sTop, SpacingMode.EvenWithinMaxSpacing, topHookType != HookTypeOption.None, topHookLen, topHookType)
+                new BarLayerSettings(enableTop, dTop, sTop, layout, topHookType != HookTypeOption.None, topHookLen, topHookType),
+                new BarLayerSettings(enableTop, dTop, sTop, layout, topHookType != HookTypeOption.None, topHookLen, topHookType)
             );
 
             // Thép đai hông (Side Ties)
             bool enableTies = ChkEnableSideTies.IsChecked == true;
             double dTie = CboDiameterTie.SelectedItem != null ? (double)CboDiameterTie.SelectedItem : 10;
-            double sTie = double.TryParse(TxtSpacingTie.Text, out double stie) ? stie : 200;
+            double sTie = double.TryParse(TxtSpacingTie.Text, out double stie) ? stie : (layout == SpacingMode.FixedNumber ? 3 : 200);
+            if (layout == SpacingMode.FixedNumber && !SpacingCalculator.IsFixedCount(sTie)) return false;
 
             if (!IsFinite(hookLenX) || !IsFinite(hookLenY) || !IsFinite(topHookLen) || hookLenX < 0 || hookLenY < 0 || topHookLen < 0 ||
                 !IsFinite(sx) || !IsFinite(sy) || !IsFinite(sTop) || !IsFinite(sTie) || sx <= 0 || sy <= 0 || sTop <= 0 || sTie <= 0) return false;
@@ -544,7 +581,7 @@ namespace SDK_HD.KStruct.FootingRebar
             if (hookTypeX != HookTypeOption.None && !double.TryParse(TxtHookLengthX.Text, out _) ||
                 hookTypeY != HookTypeOption.None && !double.TryParse(TxtHookLengthY.Text, out _) ||
                 enableTop && topHookType != HookTypeOption.None && !double.TryParse(TxtTopHookLength.Text, out _)) return false;
-            var sideTies = new SideTiesSettings(enableTies, dTie, sTie, true);
+            var sideTies = new SideTiesSettings(enableTies, dTie, sTie, true, layout);
 
             full = new FootingRebarFullSettings(_model.FootingType, cover, bottom, top, sideTies);
             return true;

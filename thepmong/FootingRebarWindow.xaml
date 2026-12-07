@@ -92,6 +92,10 @@
                     </StackPanel>
                 <TabControl x:Name="InputTabs" Grid.Row="1" SelectedIndex="0">
                     <TabItem Header="1 · Cốt thép"><ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,7,0"><StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <RadioButton x:Name="OptMaximumSpacing" Content="Maximum Spacing" GroupName="FootingLayout" IsChecked="True" Checked="OnLayoutChanged" Margin="0,0,16,0"/>
+                            <RadioButton x:Name="OptFixedNumber" Content="Fixed Number" GroupName="FootingLayout" Checked="OnLayoutChanged"/>
+                        </StackPanel>
                         <Border Background="#EFF6FF" CornerRadius="6" Padding="10,8" Margin="0,0,0,6"><TextBlock Text="THÉP ĐÁY · PHƯƠNG X" FontWeight="SemiBold" Foreground="#1D4ED8"/></Border><CheckBox x:Name="ChkEnableX" Content="Bố trí thép đáy X" IsChecked="True" Checked="OnParameterChanged" Unchecked="OnParameterChanged" />
                     <Grid Margin="0,4,0,2">
                         <Grid.ColumnDefinitions>
@@ -103,8 +107,8 @@
                             <ComboBox x:Name="CboDiameterX" ItemStringFormat="{}{0:0.###}" SelectionChanged="OnParameterChanged" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="2">
-                            <TextBlock Text="Khoảng cách a (mm)" FontSize="12" />
-                            <TextBox x:Name="TxtSpacingX" ToolTip="Khoảng cách tối đa giữa các thanh đáy phương X, đơn vị mm." Text="150" TextChanged="OnParameterChanged" />
+                            <TextBlock x:Name="LblSpacingX" Text="Khoảng cách a (mm)" FontSize="12" />
+                            <TextBox x:Name="TxtSpacingX" Text="150" TextChanged="OnParameterChanged" />
                         </StackPanel>
                     </Grid>
                     <Grid Margin="0,2,0,4">
@@ -139,8 +143,8 @@
                             <ComboBox x:Name="CboDiameterY" ItemStringFormat="{}{0:0.###}" SelectionChanged="OnParameterChanged" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="2">
-                            <TextBlock Text="Khoảng cách a (mm)" FontSize="12" />
-                            <TextBox x:Name="TxtSpacingY" ToolTip="Khoảng cách tối đa giữa các thanh đáy phương Y, đơn vị mm." Text="150" TextChanged="OnParameterChanged" />
+                            <TextBlock x:Name="LblSpacingY" Text="Khoảng cách a (mm)" FontSize="12" />
+                            <TextBox x:Name="TxtSpacingY" Text="150" TextChanged="OnParameterChanged" />
                         </StackPanel>
                     </Grid>
                     <Grid Margin="0,2,0,4">
@@ -176,7 +180,7 @@
                                     <ComboBox x:Name="CboDiameterTop" ItemStringFormat="{}{0:0.###}" SelectionChanged="OnParameterChanged" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="2">
-                                    <TextBlock Text="Khoảng cách a (mm)" FontSize="12" />
+                                    <TextBlock x:Name="LblSpacingTop" Text="Khoảng cách a (mm)" FontSize="12" />
                                     <TextBox x:Name="TxtSpacingTop" Text="200" TextChanged="OnParameterChanged" />
                                 </StackPanel>
                             </Grid>
@@ -214,7 +218,7 @@
                                     <ComboBox x:Name="CboDiameterTie" ItemStringFormat="{}{0:0.###}" SelectionChanged="OnParameterChanged" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="2">
-                                    <TextBlock Text="Khoảng cách đai (mm)" FontSize="12" />
+                                    <TextBlock x:Name="LblSpacingTie" Text="Khoảng cách đai (mm)" FontSize="12" />
                                     <TextBox x:Name="TxtSpacingTie" Text="200" TextChanged="OnParameterChanged" />
                                 </StackPanel>
                             </Grid>
