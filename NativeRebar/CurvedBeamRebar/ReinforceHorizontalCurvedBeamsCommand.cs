@@ -320,7 +320,7 @@ namespace SDK_HD.KStruct.NativeRebar
             ok.Click += (s, e) =>
             {
                 int topN, bottomN, top2N, bottom2N;
-                double coverMm, tieMm, layerMm, hookXTopMm, hookYTopMm, hookXBottomMm, hookYBottomMm;
+                double coverMm = 0, tieMm = 0, layerMm = 0, hookXTopMm = 0, hookYTopMm = 0, hookXBottomMm = 0, hookYBottomMm = 0;
                 bool validCounts = int.TryParse(topCount.Text, out topN) && topN >= 1 && topN <= 20 &&
                     int.TryParse(bottomCount.Text, out bottomN) && bottomN >= 1 && bottomN <= 20 &&
                     int.TryParse(topLayer2Count.Text, out top2N) && top2N >= 0 && top2N <= 20 &&
