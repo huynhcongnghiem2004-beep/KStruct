@@ -35,6 +35,18 @@ internal static class Program
             window.Show(); Pump(window);
             var tabs = (TabControl)window.FindName("MainTabs");
             Require(tabs.Items.Count == 4, "Missing column tabs.");
+            var quickOverwrite = (CheckBox)window.FindName("QuickOverwriteCheck");
+            var detailOverwrite = (CheckBox)window.FindName("OverwriteCheck");
+            Require(quickOverwrite != null && quickOverwrite.Visibility == Visibility.Visible,
+                "QuickOverwriteCheck must be visible on the V4 command bar.");
+            Require(window.ReplaceOld && quickOverwrite.IsChecked == true && detailOverwrite.IsChecked == true,
+                "Column V4 must enable replacing owned KStruct rebar by default.");
+            quickOverwrite.IsChecked = false; Pump(window);
+            Require(!window.ReplaceOld && detailOverwrite.IsChecked == false,
+                "Unchecking QuickOverwriteCheck must propagate to OverwriteCheck and ReplaceOld.");
+            quickOverwrite.IsChecked = true; Pump(window);
+            Require(window.ReplaceOld && detailOverwrite.IsChecked == true,
+                "Re-checking QuickOverwriteCheck must restore OverwriteCheck and ReplaceOld.");
             var quick = (ComboBox)window.FindName("QuickCxBox");
             var detail = (ComboBox)window.FindName("CxBox");
             quick.SelectedItem = 4; Pump(window);

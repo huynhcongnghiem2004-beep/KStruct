@@ -32,6 +32,8 @@ def main():
     names = [e.attrib[xns] for e in root.iter() if xns in e.attrib]
     assert len(names) == len(set(names)), "Duplicate WPF x:Name"
     assert "DeploymentHost" in names, "Existing drawing deployment host lost"
+    assert "QuickOverwriteCheck" in names, "Visible overwrite toggle missing from V4 command bar"
+    assert 'x:Name="QuickOverwriteCheck" Content="Ghi đè thép cũ" IsChecked="True"' in text
     assert "ColumnModeTabs" in names, "Nested quick/detail tabs missing"
     assert "Tạo thép nhanh" in text and "Thiết lập chi tiết" in text
     assert "ColumnModeTabs.SelectedIndex = 0;" in code

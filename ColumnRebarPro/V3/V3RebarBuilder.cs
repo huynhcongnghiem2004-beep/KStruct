@@ -110,7 +110,7 @@ namespace ColumnRebarPro.V3
                             work.Column.Id);
                         var existing = ExistingRebar(doc, work.Column.Id);
                         if (existing.Count > 0 && !replaceOld)
-                            throw new InvalidOperationException("Cột đã có thép V3. Bật ghi đè để thay thế, tránh tạo trùng.");
+                            throw new InvalidOperationException("Cột đã có thép KStruct (V3/V4). Bật 'Ghi đè thép cũ' để thay thế, tránh tạo trùng.");
                         if (replaceOld && existing.Count > 0)
                         {
                             // Revit Document.Delete can cascade to hosted tags and dimensions.
@@ -184,6 +184,19 @@ namespace ColumnRebarPro.V3
                         // Multiplanar paths are created as FreeForm by the shaped-set builder.
                     }
             }
+        }
+
+        internal static int CountExistingRebar(Document doc, IEnumerable<ElementId> columnIds)
+        {
+            if (doc == null || columnIds == null) return 0;
+            var ids = new HashSet<long>(columnIds.Where(id => id != null).Select(id => id.Value));
+            if (ids.Count == 0) return 0;
+            return new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                .Count(r =>
+                {
+                    string partition = r.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString();
+                    return !string.IsNullOrEmpty(partition) && ids.Any(id => V3RebarOwnership.Matches(id, partition));
+                });
         }
 
         private static List<ElementId> ExistingRebar(Document doc, ElementId columnId)

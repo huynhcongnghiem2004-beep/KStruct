@@ -16,6 +16,7 @@ namespace ColumnRebarPro.V3
         {
             public List<ColumnSegment> Stack;
             public List<V3SegmentWork> Works;
+            public DeploymentSettingsFile DeploymentSettings;
             public V3DrawingBuilder Drawings;
             public bool ReplaceOld;
             public bool OpenAnchorModel;
@@ -139,6 +140,36 @@ namespace ColumnRebarPro.V3
                 }
 
                 jobs = valid;
+
+                var blockedWithoutOverwrite = jobs
+                    .Where(job => !job.ReplaceOld &&
+                        V3RebarBuilder.CountExistingRebar(doc, job.Works.Select(w => w.Column.Id)) > 0)
+                    .ToList();
+                if (blockedWithoutOverwrite.Count > 0)
+                {
+                    string existingLabels = string.Join(", ", blockedWithoutOverwrite.Select(j => j.Label));
+                    var overwriteChoice = TaskDialog.Show("KStruct V4 - Phát hiện thép cột cũ",
+                        "Các tuyến sau đã có thép KStruct cũ nhưng đang tắt ghi đè:\n" + existingLabels +
+                        "\n\nBấm Yes để bật ghi đè thay thế thép cũ cho các tuyến này, hoặc No để bỏ qua chúng.",
+                        TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No | TaskDialogCommonButtons.Cancel);
+                    if (overwriteChoice == TaskDialogResult.Cancel) return Result.Cancelled;
+                    if (overwriteChoice == TaskDialogResult.Yes)
+                    {
+                        foreach (var job in blockedWithoutOverwrite)
+                        {
+                            job.ReplaceOld = true;
+                            job.Drawings = new V3DrawingBuilder(job.DeploymentSettings, replaceSheet: true);
+                        }
+                    }
+                    else
+                    {
+                        foreach (var job in blockedWithoutOverwrite)
+                        {
+                            failures.Add(job.Label + ": bỏ qua vì cột đã có thép KStruct cũ và đang tắt ghi đè.");
+                            jobs.Remove(job);
+                        }
+                    }
+                }
 
                 for (int j = 0; j < jobs.Count; j++)
                 {
@@ -520,7 +551,8 @@ namespace ColumnRebarPro.V3
                 Works = works,
                 ReplaceOld = window.ReplaceOld,
                 OpenAnchorModel = window.OpenAnchorModel,
-                Drawings = new V3DrawingBuilder(window.DeploymentSettings),
+                DeploymentSettings = window.DeploymentSettings,
+                Drawings = new V3DrawingBuilder(window.DeploymentSettings, replaceSheet: window.ReplaceOld),
                 Label = mark
             };
         }
