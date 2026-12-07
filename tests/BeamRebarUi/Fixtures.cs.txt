@@ -6,7 +6,9 @@ using System.Xml.Serialization;
 using Autodesk.Revit.DB.Structure;
 namespace Autodesk.Revit.DB {
  public sealed class ElementId { public long Value; public override string ToString() => Value.ToString(); }
- public enum BuiltInCategory { OST_RebarTags, OST_StructuralFramingTags, OST_StructuralColumnTags, OST_DetailComponents }
+ public enum BuiltInCategory { OST_RebarTags, OST_StructuralFramingTags, OST_StructuralColumnTags, OST_DetailComponents, OST_TitleBlocks }
+ public enum BuiltInParameter { SHEET_WIDTH, SHEET_HEIGHT }
+ public enum StorageType { None, Integer, Double, String, ElementId }
  public enum ViewDetailLevel { Coarse, Medium, Fine }
  public class Options { public ViewDetailLevel DetailLevel { get; set; } }
  public class XYZ { public double X, Y, Z; }
@@ -14,12 +16,16 @@ namespace Autodesk.Revit.DB {
  public class Curve : GeometryObject { public bool IsBound => false; public IList<XYZ> Tessellate() => new List<XYZ>(); }
  public class GeometryElement : List<GeometryObject> {}
  public class GeometryInstance : GeometryObject { public GeometryElement GetSymbolGeometry() => null; }
- public class Document {}
- public class ElementType { public string FamilyName; public string Name; public GeometryElement get_Geometry(Options options) => null; }
+ public class Parameter { public bool HasValue => false; public StorageType StorageType => StorageType.Double; public double AsDouble() => 0; }
+ public class ProjectInfo { public string Name; public string OrganizationName; public string Number; public string ClientName; }
+ public class Element { public ElementId Id; public string Name; public ElementId GetTypeId() => null; public Parameter get_Parameter(BuiltInParameter p) => null; public GeometryElement get_Geometry(Options options) => null; }
+ public class Document { public ProjectInfo ProjectInformation { get; set; } }
+ public class ElementType : Element { public string FamilyName; }
  public class FilteredElementCollector : List<ElementType> {
   public FilteredElementCollector(Document doc) {}
   public FilteredElementCollector OfCategory(BuiltInCategory cat) => this;
   public FilteredElementCollector WhereElementIsElementType() => this;
+  public FilteredElementCollector WhereElementIsNotElementType() => this;
  }
  public static class UnitTypeId { public static readonly object Millimeters = new object(); }
  public static class UnitUtils { public static double ConvertFromInternalUnits(double value, object unit) => value * 304.8; }
@@ -128,6 +134,8 @@ internal sealed class Options
             [XmlIgnore] public List<long> SelectedSecondaryBeamIds = new List<long>();
             [XmlIgnore] public SDK_HD.KStruct.RevitPreview.ProjectBreakLineSnapshot ProjectBreakLines;
             [XmlIgnore] public string SelectedBreakLineLabel;
+            [XmlIgnore] public SDK_HD.KStruct.RevitPreview.ProjectTitleBlockSnapshot ProjectTitleBlocks;
+            [XmlIgnore] public string SelectedTitleBlockLabel;
         }
  internal static List<Tuple<double, double>> BuildSupportReinforcementRanges(IList<Tuple<double, double>> spans)
         {

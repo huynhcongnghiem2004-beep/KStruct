@@ -52,6 +52,7 @@ namespace SDK_HD.KStruct.RevitPreview
         public bool ShowColumnBreakLines { get; set; } = true;
         public string BreakLineFamilyLabel { get; set; }
         public List<double[]> BreakLineSegments { get; set; }
+        public ProjectTitleBlockItem TitleBlock { get; set; }
         public List<BeamRebarSimSupport> Supports { get; set; } = new List<BeamRebarSimSupport>();
         public List<BeamRebarSimBar> Bars { get; set; } = new List<BeamRebarSimBar>();
     }
@@ -77,12 +78,11 @@ namespace SDK_HD.KStruct.RevitPreview
             double beamWidthMm = Math.Max(150, input.BeamWidthMm);
             double beamHeightMm = Math.Max(250, input.BeamHeightMm);
 
-            RevitDraftingPrimitives.DrawSheetFrame(canvas, pad, pad, sheetW, sheetH,
-                input.SheetNumber, input.SheetName, "1:25 / 1:15", "REVIT 2024 SIM");
+            Rect usable = RevitDraftingPrimitives.DrawProjectSheetFrame(canvas, pad, pad, sheetW, sheetH,
+                input.TitleBlock, input.SheetNumber, input.SheetName, "1:25 / 1:15");
 
-            double tbW = Math.Min(94, sheetW * 0.16);
-            double usableW = sheetW - tbW - 26;
-            double left = pad + 16;
+            double usableW = Math.Max(320, usable.Width - 6);
+            double left = usable.X + 3;
 
             Brush concrete = RevitDraftingPrimitives.Brush("#F8FAFC");
             Brush supportFill = RevitDraftingPrimitives.Brush("#E2E8F0");
@@ -110,8 +110,8 @@ namespace SDK_HD.KStruct.RevitPreview
             double cut2Mm = PickMidspanCutStation(beamLengthMm, primarySupports);
 
             // --- VIEWPORT 1: LONGITUDINAL ELEVATION ---
-            double vp1Top = pad + 16;
-            double vp1H = Math.Max(215, sheetH * 0.48);
+            double vp1Top = usable.Y + 4;
+            double vp1H = Math.Max(205, usable.Height * 0.48);
             RevitDraftingPrimitives.DrawCropBox(canvas, left, vp1Top, usableW, vp1H);
 
             double beamLeft = left + 52;
@@ -267,8 +267,8 @@ namespace SDK_HD.KStruct.RevitPreview
                 "MẶT CẮT DỌC DẦM", "25", Math.Min(230, usableW - 24));
 
             // --- VIEWPORT 2 & 3: CROSS SECTIONS 1-1 (SUPPORT) & 2-2 (MIDSPAN) ---
-            double secTop = vp1Top + vp1H + 30;
-            double secH = Math.Max(140, pad + sheetH - secTop - 48);
+            double secTop = vp1Top + vp1H + 28;
+            double secH = Math.Max(136, usable.Bottom - secTop - 36);
             double secGap = 18;
             double secW = Math.Max(180, (usableW - secGap) * 0.5);
 
@@ -286,13 +286,14 @@ namespace SDK_HD.KStruct.RevitPreview
             string breakNote = !input.ShowColumnBreakLines
                 ? "Breakline: Tắt"
                 : (!string.IsNullOrWhiteSpace(input.BreakLineFamilyLabel)
-                    ? "Breakline (project): " + input.BreakLineFamilyLabel
+                    ? "Breakline: " + input.BreakLineFamilyLabel
                     : "Breakline: Mặc định");
-            RevitDraftingPrimitives.DrawText(canvas, left, pad + sheetH - 16,
-                "Giả lập Revit 2024 · " + beamWidthMm.ToString("0", CultureInfo.InvariantCulture) + "×" +
-                beamHeightMm.ToString("0", CultureInfo.InvariantCulture) + " mm · L = " +
-                beamLengthMm.ToString("0", CultureInfo.InvariantCulture) + " mm · " + breakNote,
-                8, RevitDraftingPrimitives.Brush("#0369A1"), true);
+            string tbNote = !string.IsNullOrWhiteSpace(input.TitleBlock?.Label)
+                ? "Khung tên: " + input.TitleBlock.Label
+                : "Khung tên: Mặc định A1";
+            RevitDraftingPrimitives.DrawText(canvas, left, usable.Bottom - 11,
+                tbNote + " · " + breakNote,
+                7.8, RevitDraftingPrimitives.Brush("#0369A1"), true);
         }
 
         private static void DrawCrossSectionViewport(Canvas canvas, double x, double y, double w, double h,

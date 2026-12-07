@@ -207,6 +207,221 @@ namespace SDK_HD.KStruct.RevitPreview
         }
     }
 
+    public sealed class ProjectTitleBlockItem
+    {
+        public string Label { get; set; }
+        public double SheetWidthMm { get; set; } = 841;
+        public double SheetHeightMm { get; set; } = 594;
+        public string PaperSizeLabel { get; set; } = "A1";
+        public string ProjectName { get; set; }
+        public string OrganizationName { get; set; }
+        public string ProjectNumber { get; set; }
+        public bool TitleStripAtBottom { get; set; }
+        public List<double[]> NormalizedLines { get; set; } = new List<double[]>();
+    }
+
+    public sealed class ProjectTitleBlockSnapshot
+    {
+        public List<ProjectTitleBlockItem> Items { get; set; } = new List<ProjectTitleBlockItem>();
+        public string DefaultLabel { get; set; }
+    }
+
+    // Read-only inspector for Title Block families and ProjectInformation already loaded in the Revit project.
+    public static class RevitProjectTitleBlockCatalog
+    {
+        public static ProjectTitleBlockSnapshot Read(Document doc)
+        {
+            var result = new ProjectTitleBlockSnapshot();
+            if (doc == null) return result;
+            try
+            {
+                string projName = "";
+                string orgName = "";
+                string projNumber = "";
+                try
+                {
+                    ProjectInfo info = doc.ProjectInformation;
+                    if (info != null)
+                    {
+                        projName = info.Name ?? "";
+                        orgName = !string.IsNullOrWhiteSpace(info.OrganizationName) ? info.OrganizationName : (info.ClientName ?? "");
+                        projNumber = info.Number ?? "";
+                    }
+                }
+                catch { }
+
+                var placedByTypeId = new Dictionary<long, Element>();
+                try
+                {
+                    foreach (Element inst in new FilteredElementCollector(doc)
+                        .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                        .WhereElementIsNotElementType())
+                    {
+                        ElementId tid = inst.GetTypeId();
+                        if (tid != null && !placedByTypeId.ContainsKey(tid.Value))
+                            placedByTypeId[tid.Value] = inst;
+                    }
+                }
+                catch { }
+
+                var types = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_TitleBlocks)
+                    .WhereElementIsElementType()
+                    .Cast<ElementType>()
+                    .Where(t => t != null)
+                    .OrderBy(t => t.FamilyName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (ElementType sym in types)
+                {
+                    string label = string.IsNullOrWhiteSpace(sym.FamilyName)
+                        ? sym.Name
+                        : sym.FamilyName + " : " + sym.Name;
+                    if (result.Items.Any(i => string.Equals(i.Label, label, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    Element placed = null;
+                    if (sym.Id != null) placedByTypeId.TryGetValue(sym.Id.Value, out placed);
+
+                    DetectSheetSizeMm(placed, sym, label, out double widthMm, out double heightMm, out string paperLabel);
+                    List<double[]> lines = ExtractNormalizedTitleBlockLines(placed, sym, out bool stripBottom);
+
+                    result.Items.Add(new ProjectTitleBlockItem
+                    {
+                        Label = label,
+                        SheetWidthMm = widthMm,
+                        SheetHeightMm = heightMm,
+                        PaperSizeLabel = paperLabel,
+                        ProjectName = projName,
+                        OrganizationName = orgName,
+                        ProjectNumber = projNumber,
+                        TitleStripAtBottom = stripBottom,
+                        NormalizedLines = lines
+                    });
+                }
+
+                if (result.Items.Count > 0)
+                    result.DefaultLabel = result.Items[0].Label;
+            }
+            catch
+            {
+                // Strictly read-only preview helper; never block or modify document.
+            }
+            return result;
+        }
+
+        public static void DetectPaperSizeFromName(string text, out double widthMm, out double heightMm, out string paperLabel)
+        {
+            string s = (text ?? "").ToUpperInvariant();
+            if (s.Contains("A0")) { widthMm = 1189; heightMm = 841; paperLabel = "A0"; return; }
+            if (s.Contains("A2")) { widthMm = 594; heightMm = 420; paperLabel = "A2"; return; }
+            if (s.Contains("A3")) { widthMm = 420; heightMm = 297; paperLabel = "A3"; return; }
+            if (s.Contains("A4")) { widthMm = 297; heightMm = 210; paperLabel = "A4"; return; }
+            widthMm = 841; heightMm = 594; paperLabel = "A1";
+        }
+
+        private static void DetectSheetSizeMm(Element placed, ElementType sym, string label,
+            out double widthMm, out double heightMm, out string paperLabel)
+        {
+            DetectPaperSizeFromName(label, out widthMm, out heightMm, out paperLabel);
+            double wFt = ReadPositiveLengthFt(placed, BuiltInParameter.SHEET_WIDTH)
+                ?? ReadPositiveLengthFt(sym, BuiltInParameter.SHEET_WIDTH) ?? 0;
+            double hFt = ReadPositiveLengthFt(placed, BuiltInParameter.SHEET_HEIGHT)
+                ?? ReadPositiveLengthFt(sym, BuiltInParameter.SHEET_HEIGHT) ?? 0;
+            if (wFt > 0.1 && hFt > 0.1)
+            {
+                widthMm = Math.Round(UnitUtils.ConvertFromInternalUnits(wFt, UnitTypeId.Millimeters));
+                heightMm = Math.Round(UnitUtils.ConvertFromInternalUnits(hFt, UnitTypeId.Millimeters));
+                paperLabel = InferIsoPaperLabel(widthMm, heightMm);
+            }
+        }
+
+        private static double? ReadPositiveLengthFt(Element el, BuiltInParameter bip)
+        {
+            if (el == null) return null;
+            try
+            {
+                Parameter p = el.get_Parameter(bip);
+                if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0)
+                    return p.AsDouble();
+            }
+            catch { }
+            return null;
+        }
+
+        private static string InferIsoPaperLabel(double wMm, double hMm)
+        {
+            double major = Math.Max(wMm, hMm);
+            if (major >= 1050) return "A0";
+            if (major >= 720) return "A1";
+            if (major >= 510) return "A2";
+            if (major >= 360) return "A3";
+            return "A4";
+        }
+
+        private static List<double[]> ExtractNormalizedTitleBlockLines(Element placed, ElementType sym, out bool stripBottom)
+        {
+            stripBottom = false;
+            var lines = new List<double[]>();
+            try
+            {
+                var raw = new List<double[]>();
+                Element source = placed ?? (Element)sym;
+                if (source == null) return lines;
+                GeometryElement geom = source.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine });
+                if (geom != null) CollectSheetLines(geom, raw);
+                if (raw.Count < 4) return lines;
+
+                double minX = raw.Min(s => Math.Min(s[0], s[2]));
+                double maxX = raw.Max(s => Math.Max(s[0], s[2]));
+                double minY = raw.Min(s => Math.Min(s[1], s[3]));
+                double maxY = raw.Max(s => Math.Max(s[1], s[3]));
+                double spanX = maxX - minX;
+                double spanY = maxY - minY;
+                if (spanX < 1e-4 || spanY < 1e-4) return lines;
+
+                int rightHits = 0, bottomHits = 0;
+                foreach (double[] s in raw)
+                {
+                    double x1 = (s[0] - minX) / spanX;
+                    double y1 = 1.0 - (s[1] - minY) / spanY;
+                    double x2 = (s[2] - minX) / spanX;
+                    double y2 = 1.0 - (s[3] - minY) / spanY;
+                    lines.Add(new[] { x1, y1, x2, y2 });
+                    double mx = (x1 + x2) * 0.5;
+                    double my = (y1 + y2) * 0.5;
+                    if (mx > 0.78 && my > 0.1 && my < 0.9) rightHits++;
+                    if (my > 0.78 && mx > 0.1 && mx < 0.9) bottomHits++;
+                }
+                stripBottom = bottomHits > rightHits * 1.4;
+            }
+            catch { }
+            return lines;
+        }
+
+        private static void CollectSheetLines(GeometryElement geom, List<double[]> target)
+        {
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is Curve curve && curve.IsBound)
+                {
+                    IList<XYZ> pts = curve.Tessellate();
+                    for (int i = 1; i < pts.Count; i++)
+                    {
+                        target.Add(new[] { pts[i - 1].X, pts[i - 1].Y, pts[i].X, pts[i].Y });
+                        if (target.Count >= 160) return;
+                    }
+                }
+                else if (obj is GeometryInstance inst)
+                {
+                    GeometryElement symGeom = inst.GetSymbolGeometry();
+                    if (symGeom != null) CollectSheetLines(symGeom, target);
+                }
+            }
+        }
+    }
+
     // Shared Revit-style WPF drafting primitives for Sheet, Plan, Elevation, and Section simulation.
     public static class RevitDraftingPrimitives
     {
@@ -281,6 +496,120 @@ namespace SDK_HD.KStruct.RevitPreview
             Canvas.SetTop(c, cy - r);
             canvas.Children.Add(c);
             return c;
+        }
+
+        public static Rect DrawProjectSheetFrame(Canvas canvas, double containerX, double containerY,
+            double containerW, double containerH, ProjectTitleBlockItem titleBlock,
+            string sheetNumber, string sheetName, string scaleText)
+        {
+            double paperW = titleBlock != null && titleBlock.SheetWidthMm > 0 ? titleBlock.SheetWidthMm : 841;
+            double paperH = titleBlock != null && titleBlock.SheetHeightMm > 0 ? titleBlock.SheetHeightMm : 594;
+            double aspect = Math.Max(1.0, Math.Min(2.2, paperW / paperH));
+
+            double sheetW = containerW;
+            double sheetH = containerH;
+            if (sheetW / sheetH > aspect * 1.15)
+                sheetW = Math.Min(containerW, sheetH * aspect * 1.15);
+            double x = containerX + (containerW - sheetW) * 0.5;
+            double y = containerY;
+
+            // Paper shadow + white sheet surface
+            DrawRect(canvas, x + 3, y + 3, sheetW, sheetH, Brush("#CBD5E1"), null, 0);
+            DrawRect(canvas, x, y, sheetW, sheetH, Brushes.White, Brush("#0F172A"), 1.5);
+
+            bool hasRealVector = titleBlock != null && titleBlock.NormalizedLines != null && titleBlock.NormalizedLines.Count >= 4;
+            if (hasRealVector)
+            {
+                Brush tbInk = Brush("#334155");
+                foreach (double[] seg in titleBlock.NormalizedLines)
+                {
+                    if (seg == null || seg.Length < 4) continue;
+                    DrawLine(canvas,
+                        x + seg[0] * sheetW, y + seg[1] * sheetH,
+                        x + seg[2] * sheetW, y + seg[3] * sheetH,
+                        tbInk, 0.75);
+                }
+            }
+            else
+            {
+                DrawRect(canvas, x + 6, y + 6, sheetW - 12, sheetH - 12, Brushes.Transparent, Brush("#334155"), 0.7);
+            }
+
+            string orgText = !string.IsNullOrWhiteSpace(titleBlock?.OrganizationName) ? titleBlock.OrganizationName.Trim() : "KSTRUCT";
+            string projText = !string.IsNullOrWhiteSpace(titleBlock?.ProjectName) ? titleBlock.ProjectName.Trim() : "DU AN REVIT";
+            string projNum = !string.IsNullOrWhiteSpace(titleBlock?.ProjectNumber) ? titleBlock.ProjectNumber.Trim() : "";
+            string paperMeta = (titleBlock?.PaperSizeLabel ?? "A1") + " (" +
+                paperW.ToString("0") + "×" + paperH.ToString("0") + ")";
+            string safeName = string.IsNullOrWhiteSpace(sheetName) ? "THEP DAM" : sheetName.Trim();
+            string safeNum = string.IsNullOrWhiteSpace(sheetNumber) ? "KC-D01" : sheetNumber.Trim();
+            string safeScale = string.IsNullOrWhiteSpace(scaleText) ? "1:25 / 1:15" : scaleText.Trim();
+
+            if (titleBlock != null && titleBlock.TitleStripAtBottom)
+            {
+                double tbH = Math.Min(54, sheetH * 0.12);
+                double tbY = y + sheetH - 6 - tbH;
+                if (!hasRealVector)
+                {
+                    DrawRect(canvas, x + 6, tbY, sheetW - 12, tbH, Brush("#F8FAFC"), Brush("#0F172A"), 1.0);
+                    DrawLine(canvas, x + sheetW * 0.34, tbY, x + sheetW * 0.34, tbY + tbH, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, x + sheetW * 0.68, tbY, x + sheetW * 0.68, tbY + tbH, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, x + sheetW * 0.86, tbY, x + sheetW * 0.86, tbY + tbH, Brush("#0F172A"), 0.8);
+                }
+                DrawText(canvas, x + 12, tbY + 6, Truncate(orgText, 24), 9.5, Brush("#0369A1"), true);
+                DrawText(canvas, x + 12, tbY + 21, Truncate(projText, 28), 8, Brush("#334155"));
+                DrawText(canvas, x + 12, tbY + 35, paperMeta + (projNum.Length > 0 ? " · " + projNum : ""), 7.5, Brush("#64748B"));
+
+                DrawText(canvas, x + sheetW * 0.35, tbY + 6, "TÊN BẢN VẼ", 7.2, Brush("#64748B"));
+                DrawText(canvas, x + sheetW * 0.35, tbY + 20, Truncate(safeName, 26), 9, Brush("#0F172A"), true);
+
+                DrawText(canvas, x + sheetW * 0.69, tbY + 6, "TỶ LỆ", 7.2, Brush("#64748B"));
+                DrawText(canvas, x + sheetW * 0.69, tbY + 20, safeScale, 8.5, Brush("#0F172A"), true);
+
+                DrawText(canvas, x + sheetW * 0.87, tbY + 6, "KÝ HIỆU", 7.2, Brush("#64748B"));
+                DrawText(canvas, x + sheetW * 0.87, tbY + 19, safeNum, 10, Brush("#0F172A"), true);
+
+                return new Rect(x + 14, y + 14, sheetW - 28, Math.Max(180, sheetH - tbH - 30));
+            }
+            else
+            {
+                double tbW = Math.Min(116, Math.Max(92, sheetW * 0.165));
+                double tbX = x + sheetW - 6 - tbW;
+                double tbH = sheetH - 12;
+                if (!hasRealVector)
+                {
+                    DrawRect(canvas, tbX, y + 6, tbW, tbH, Brush("#F8FAFC"), Brush("#0F172A"), 1.0);
+                    DrawLine(canvas, tbX, y + 72, tbX + tbW, y + 72, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, tbX, y + sheetH - 145, tbX + tbW, y + sheetH - 145, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, tbX, y + sheetH - 96, tbX + tbW, y + sheetH - 96, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, tbX, y + sheetH - 56, tbX + tbW, y + sheetH - 56, Brush("#0F172A"), 0.8);
+                    DrawLine(canvas, tbX, y + sheetH - 30, tbX + tbW, y + sheetH - 30, Brush("#0F172A"), 0.8);
+                }
+                DrawText(canvas, tbX + 8, y + 14, Truncate(orgText, 14), 9.5, Brush("#0369A1"), true);
+                DrawText(canvas, tbX + 8, y + 29, paperMeta, 7.5, Brush("#64748B"));
+                if (projNum.Length > 0)
+                    DrawText(canvas, tbX + 8, y + 42, "Mã: " + Truncate(projNum, 12), 7.5, Brush("#475569"));
+                if (!string.IsNullOrWhiteSpace(titleBlock?.Label))
+                    DrawText(canvas, tbX + 8, y + 55, Truncate(titleBlock.Label, 16), 7, Brush("#0369A1"));
+
+                DrawText(canvas, tbX + 8, y + sheetH - 140, "DỰ ÁN", 7, Brush("#64748B"));
+                DrawText(canvas, tbX + 8, y + sheetH - 127, Truncate(projText, 15), 8, Brush("#0F172A"), true);
+
+                DrawText(canvas, tbX + 8, y + sheetH - 92, "TÊN BẢN VẼ", 7, Brush("#64748B"));
+                DrawText(canvas, tbX + 8, y + sheetH - 79, Truncate(safeName, 15), 8.5, Brush("#0F172A"), true);
+
+                DrawText(canvas, tbX + 8, y + sheetH - 52, "TỶ LỆ", 7, Brush("#64748B"));
+                DrawText(canvas, tbX + 8, y + sheetH - 41, safeScale, 8, Brush("#0F172A"), true);
+
+                DrawText(canvas, tbX + 8, y + sheetH - 25, safeNum, 9.5, Brush("#0F172A"), true);
+
+                return new Rect(x + 14, y + 14, Math.Max(320, sheetW - tbW - 28), Math.Max(200, sheetH - 28));
+            }
+        }
+
+        private static string Truncate(string text, int maxChars)
+        {
+            if (string.IsNullOrEmpty(text) || text.Length <= maxChars) return text ?? "";
+            return text.Substring(0, Math.Max(1, maxChars - 1)) + "…";
         }
 
         public static void DrawSheetFrame(Canvas canvas, double x, double y, double width, double height,

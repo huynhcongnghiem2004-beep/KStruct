@@ -101,7 +101,36 @@ internal static class Render
                     new SDK_HD.KStruct.RevitPreview.ProjectBreakLineItem { Label = "M_Break Line : M_Break Line" }
                 }
             },
-            SelectedBreakLineLabel = "M_Break Line : M_Break Line"
+            SelectedBreakLineLabel = "M_Break Line : M_Break Line",
+            ProjectTitleBlocks = new SDK_HD.KStruct.RevitPreview.ProjectTitleBlockSnapshot
+            {
+                DefaultLabel = "A1_KStruct_TitleBlock : A1 Metric",
+                Items = new List<SDK_HD.KStruct.RevitPreview.ProjectTitleBlockItem>
+                {
+                    new SDK_HD.KStruct.RevitPreview.ProjectTitleBlockItem
+                    {
+                        Label = "A1_KStruct_TitleBlock : A1 Metric",
+                        SheetWidthMm = 841,
+                        SheetHeightMm = 594,
+                        PaperSizeLabel = "A1",
+                        ProjectName = "TOA NHA KSTRUCT",
+                        OrganizationName = "ALA STRUCT",
+                        ProjectNumber = "KS-2026"
+                    },
+                    new SDK_HD.KStruct.RevitPreview.ProjectTitleBlockItem
+                    {
+                        Label = "A3_KStruct_TitleBlock : A3",
+                        SheetWidthMm = 420,
+                        SheetHeightMm = 297,
+                        PaperSizeLabel = "A3",
+                        ProjectName = "TOA NHA KSTRUCT",
+                        OrganizationName = "ALA STRUCT",
+                        ProjectNumber = "KS-2026",
+                        TitleStripAtBottom = true
+                    }
+                }
+            },
+            SelectedTitleBlockLabel = "A1_KStruct_TitleBlock : A1 Metric"
         };
         Exception failure = null;
         ReinforceStraightBeamsCommand.Options saved = null;
@@ -194,8 +223,12 @@ internal static class Render
                         "Revit simulation tab must render longitudinal elevation viewport.");
                     Assert(Descendants<TextBlock>(window).Any(text => text.Text.StartsWith("MẶT CẮT 1-1")),
                         "Revit simulation tab must render support cross-section viewport.");
-                    Assert(Descendants<TextBlock>(window).Any(text => text.Text.Contains("Breakline (project): M_Break Line : M_Break Line")),
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text.Contains("Breakline: M_Break Line : M_Break Line")),
                         "Revit simulation tab must display the loaded project Break Line family.");
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text.Contains("Khung tên: A1_KStruct_TitleBlock : A1 Metric")),
+                        "Revit simulation tab must display the loaded project Title Block family.");
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text == "ALA STRUCT"),
+                        "Revit simulation tab must display project organization in the Title Block.");
                     Save(window, Path.Combine(output, name + "-revit-sim.png"));
                     previewTabs.SelectedIndex = 0;
                     window.UpdateLayout();
