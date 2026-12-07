@@ -11,7 +11,12 @@ namespace Autodesk.Revit.DB
 {
     public class ElementId { public long Value; public ElementId(long v){Value=v;} }
     public class Element { public ElementId Id; public string Name; }
-    public class Document { public List<Element> Shapes=new List<Element>(); }
+    public class Document
+    {
+        public List<Element> Shapes=new List<Element>();
+        public List<ElementId> DeletedIds=new List<ElementId>();
+        public ICollection<ElementId> Delete(ElementId id){DeletedIds.Add(id);return new List<ElementId>{id};}
+    }
     public class XYZ {}
     public class Curve {}
     public class CurveLoop : List<Curve> { public void Append(Curve curve) => Add(curve); }
@@ -28,7 +33,7 @@ namespace Autodesk.Revit.DB.Structure
 {
     public enum RebarStyle { Standard,StirrupTie }
     public enum RebarHookOrientation { Left,Right }
-    public enum RebarFreeFormValidationResult { Valid, Invalid }
+    public enum RebarFreeFormValidationResult { Success, Valid, Invalid }
     public class RebarShape : Element {}
     public class RebarBarType : Element {}
     public class RebarHookType : Element {}
@@ -43,9 +48,10 @@ namespace Autodesk.Revit.DB.Structure
         public static Rebar CreateFromCurves(Document d,RebarStyle s,RebarBarType t,RebarHookType a,RebarHookType b,
             Element h,XYZ n,IList<Curve> c,RebarHookOrientation so,RebarHookOrientation eo,bool existing,bool create)
         {Calls++;Existing=existing;NewShape=create;Start=a;End=b;if(Throw)throw new InvalidOperationException("native shape mismatch");return Result;}
+        public static RebarFreeFormValidationResult FreeFormResult=RebarFreeFormValidationResult.Success;
         public static Rebar CreateFreeForm(Document d,RebarBarType t,Element host,IList<CurveLoop> loops,
             out RebarFreeFormValidationResult result)
-        {result=RebarFreeFormValidationResult.Valid;return Result;}
+        {result=FreeFormResult;return Result;}
     }
 }
 static class Program
@@ -69,6 +75,12 @@ static class Program
         Rebar.Result=null;Reject(()=>Create(d),"không tự sinh shape");
         Check(Rebar.Calls==2,"One attempt only; no fallback creation");
         Rebar.Result=new Rebar{Id=new ElementId(999)};Reject(()=>Create(d),"không tự sinh shape");
+        Check(d.DeletedIds.Count==1 && d.DeletedIds[0].Value==999,"Mismatched rebar must be deleted before throwing");
+        Rebar.FreeFormResult=RebarFreeFormValidationResult.Invalid;
+        Rebar.Result=new Rebar{Id=new ElementId(1001)};
+        Reject(()=>ExistingProjectRebar.CreateFreeForm(d,new RebarBarType(),new Element(),new List<Curve>{new Curve()},"freeform"),"FreeForm");
+        Check(d.DeletedIds.Count==2 && d.DeletedIds[1].Value==1001,"Invalid FreeForm rebar must be deleted before throwing");
+        Rebar.FreeFormResult=RebarFreeFormValidationResult.Success;
         Rebar.Throw=true;Reject(()=>Create(d,hook,hook),"native shape mismatch");
         Check(d.Shapes.Count==1,"Project shape inventory stays unchanged in strict factory test");
         var root=new DirectoryInfo(Directory.GetCurrentDirectory());

@@ -226,9 +226,13 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static double ParseDouble(string value, string key)
         {
+            string normalized = (value ?? string.Empty).Trim();
+            if (normalized.Contains(',') && !normalized.Contains('.'))
+                normalized = normalized.Replace(',', '.');
             double result;
-            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) &&
-                !double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out result))
+            if ((!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out result) &&
+                 !double.TryParse(value, NumberStyles.Float, CultureInfo.CurrentCulture, out result)) ||
+                double.IsNaN(result) || double.IsInfinity(result))
                 throw new InvalidOperationException(key + " phải là số hợp lệ.");
             return result;
         }
@@ -314,8 +318,10 @@ namespace SDK_HD.KStruct.NativeRebar
                     .FirstOrDefault(item => (string)item.Attribute("Id") == relationshipId);
                 if (relationship == null) throw new InvalidOperationException("Không tìm thấy sheet đầu tiên trong workbook.");
                 string target = ((string)relationship.Attribute("Target") ?? "").Replace('\\', '/');
-                string sheetPath = target.StartsWith("/", StringComparison.Ordinal)
-                    ? target.TrimStart('/') : "xl/" + target.TrimStart('.','/');
+                string trimmedTarget = target.TrimStart('.', '/');
+                string sheetPath = target.StartsWith("/", StringComparison.Ordinal) ||
+                    trimmedTarget.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)
+                    ? trimmedTarget : "xl/" + trimmedTarget;
                 XDocument sheet = LoadXml(archive, sheetPath);
                 List<string> shared = ReadSharedStrings(archive, main);
                 var rows = new List<Dictionary<int, string>>();
@@ -344,7 +350,9 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static XDocument LoadXml(ZipArchive archive, string path)
         {
-            ZipArchiveEntry entry = archive.GetEntry(path);
+            string normalized = (path ?? string.Empty).Replace('\\', '/').TrimStart('/');
+            ZipArchiveEntry entry = archive.GetEntry(normalized)
+                ?? archive.Entries.FirstOrDefault(e => string.Equals(e.FullName.Replace('\\', '/').TrimStart('/'), normalized, StringComparison.OrdinalIgnoreCase));
             if (entry == null) throw new InvalidOperationException("Excel thiếu thành phần " + path + ".");
             using (Stream stream = entry.Open()) return XDocument.Load(stream);
         }

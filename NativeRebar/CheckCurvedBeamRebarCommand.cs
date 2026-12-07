@@ -51,13 +51,16 @@ namespace SDK_HD.KStruct.NativeRebar
                     beams = picked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFraming).Distinct().ToList();
                 }
 
-                List<Rebar> rebars = selectedBars;
+                var rebarMap = new Dictionary<ElementId, Rebar>();
+                foreach (Rebar bar in selectedBars) rebarMap[bar.Id] = bar;
                 if (beams.Count > 0)
                 {
                     HashSet<ElementId> hostIds = new HashSet<ElementId>(beams.Select(x => x.Id));
-                    rebars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType()
-                        .Cast<Rebar>().Where(x => hostIds.Contains(x.GetHostId())).ToList();
+                    foreach (Rebar bar in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType()
+                        .Cast<Rebar>().Where(x => hostIds.Contains(x.GetHostId())))
+                        rebarMap[bar.Id] = bar;
                 }
+                List<Rebar> rebars = rebarMap.Values.ToList();
                 if (rebars.Count == 0)
                 {
                     TaskDialog.Show("KStruct - Kiểm tra thép dầm cong", "Không tìm thấy Rebar trên dầm hoặc trong lựa chọn.");
@@ -102,11 +105,15 @@ namespace SDK_HD.KStruct.NativeRebar
             if (!selectedBeams.TryGetValue(hostId, out beam)) beam = doc.GetElement(hostId) as FamilyInstance;
             string beamCurve = "Không rõ";
             BoundingBoxXYZ hostBox = null;
+            Arc hostArc = null;
+            double hostHalfWidth = 0;
             if (beam != null)
             {
                 LocationCurve location = beam.Location as LocationCurve;
-                beamCurve = location == null ? "Không có LocationCurve" : location.Curve is Arc ? "Cong" : location.Curve is Line ? "Thẳng" : "Khác";
+                hostArc = location == null ? null : location.Curve as Arc;
+                beamCurve = location == null ? "Không có LocationCurve" : hostArc != null ? "Cong" : location.Curve is Line ? "Thẳng" : "Khác";
                 hostBox = beam.get_BoundingBox(null);
+                hostHalfWidth = ReadBeamWidth(beam) / 2.0;
             }
 
             Parameter mark = rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_SCHEDULE_MARK);
@@ -138,20 +145,52 @@ namespace SDK_HD.KStruct.NativeRebar
             }
             catch (Exception ex) { details.Add("Lỗi đọc hình học: " + ex.Message); }
 
+            if (lengthMm > 11700.0)
+                details.Add("Chiều dài thanh (" + lengthMm.ToString("0", CultureInfo.InvariantCulture) + " mm) vượt chiều dài cây thương phẩm 11700 mm.");
             if (hostBox == null) details.Add("Không đọc được bounding box host.");
             else if (curves != null)
             {
                 double tolerance = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
-                foreach (Curve curve in curves)
+                int positionsToCheck = Math.Max(1, rebar.NumberOfBarPositions);
+                int[] indices = positionsToCheck > 1 ? new[] { 0, positionsToCheck - 1 } : new[] { 0 };
+                foreach (int posIdx in indices)
                 {
-                    foreach (XYZ point in curve.Tessellate())
+                    IList<Curve> posCurves;
+                    try
                     {
-                        if (point.X < hostBox.Min.X - tolerance || point.X > hostBox.Max.X + tolerance ||
-                            point.Y < hostBox.Min.Y - tolerance || point.Y > hostBox.Max.Y + tolerance ||
-                            point.Z < hostBox.Min.Z - tolerance || point.Z > hostBox.Max.Z + tolerance)
+                        posCurves = posIdx == 0 ? curves :
+                            rebar.GetCenterlineCurves(false, false, false, MultiplanarOption.IncludeAllMultiplanarCurves, posIdx);
+                    }
+                    catch (Exception ex)
+                    {
+                        details.Add("Không đọc được vị trí thanh " + (posIdx + 1) + ": " + ex.Message);
+                        continue;
+                    }
+                    if (posCurves == null) continue;
+                    foreach (Curve curve in posCurves)
+                    {
+                        foreach (XYZ point in curve.Tessellate())
                         {
-                            details.Add("Centerline vượt bounding box host quá 100 mm.");
-                            goto OutsideHost;
+                            if (hostArc != null && hostHalfWidth > 0)
+                            {
+                                double dx = point.X - hostArc.Center.X;
+                                double dy = point.Y - hostArc.Center.Y;
+                                double radialDist = Math.Sqrt(dx * dx + dy * dy);
+                                if (radialDist < hostArc.Radius - hostHalfWidth - tolerance ||
+                                    radialDist > hostArc.Radius + hostHalfWidth + tolerance ||
+                                    point.Z < hostBox.Min.Z - tolerance || point.Z > hostBox.Max.Z + tolerance)
+                                {
+                                    details.Add("Centerline vượt tiết diện cung dầm cong quá 100 mm.");
+                                    goto OutsideHost;
+                                }
+                            }
+                            else if (point.X < hostBox.Min.X - tolerance || point.X > hostBox.Max.X + tolerance ||
+                                point.Y < hostBox.Min.Y - tolerance || point.Y > hostBox.Max.Y + tolerance ||
+                                point.Z < hostBox.Min.Z - tolerance || point.Z > hostBox.Max.Z + tolerance)
+                            {
+                                details.Add("Centerline vượt bounding box host quá 100 mm.");
+                                goto OutsideHost;
+                            }
                         }
                     }
                 }
@@ -200,6 +239,27 @@ namespace SDK_HD.KStruct.NativeRebar
         }
 
         private static string Csv(string value) { return "\"" + (value ?? "").Replace("\"", "\"\"") + "\""; }
+        private static double ReadBeamWidth(FamilyInstance beam)
+        {
+            if (beam == null) return 0;
+            Parameter p = beam.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
+            if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0) return p.AsDouble();
+            if (beam.Symbol != null)
+            {
+                p = beam.Symbol.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
+                if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0) return p.AsDouble();
+            }
+            foreach (string name in new[] { "b", "B", "Width", "Beam Width" })
+            {
+                Parameter named = beam.LookupParameter(name);
+                if ((named == null || !named.HasValue) && beam.Symbol != null)
+                    named = beam.Symbol.LookupParameter(name);
+                if (named != null && named.HasValue && named.StorageType == StorageType.Double && named.AsDouble() > 0)
+                    return named.AsDouble();
+            }
+            return 0;
+        }
+
         private static bool IsFraming(FamilyInstance instance) => instance.Category != null &&
             instance.Category.Id.Value == (long)BuiltInCategory.OST_StructuralFraming;
     }

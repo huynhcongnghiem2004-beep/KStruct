@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using SDK_HD.KStruct.RevitPreview;
 using Grid = System.Windows.Controls.Grid;
 using Color = System.Windows.Media.Color;
 using Rectangle = System.Windows.Shapes.Rectangle;
@@ -696,7 +697,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 SideBarSpacingMm = Number(sideSpacingBox.Text, 400),
                 SideBarAnchorageMm = Number(sideAnchorageBox.Text, 100),
                 TcvnCutoffEnabled = tcvnCutoffCheck.IsChecked == true,
-                TcvnConcreteRbtMpa = Number(tcvnRbtBox.Text, 0), TcvnSteelRsMpa = Number(tcvnRsBox.Text, 0),
+                TcvnConcreteRbtMpa = Number(tcvnRbtBox.Text, 1.05), TcvnSteelRsMpa = Number(tcvnRsBox.Text, 350.0),
                 TcvnBondEta1 = Number(tcvnEta1Box.Text, 2.5),
                 TcvnAreaRatio = Number(tcvnAreaRatioBox.Text, 1.0), TcvnAlpha = Number(tcvnAlphaBox.Text, 1.0),
                 TopStartHook = ((HookChoice)topStartHook.SelectedItem)?.Type, TopEndHook = ((HookChoice)topEndHook.SelectedItem)?.Type,
@@ -709,6 +710,11 @@ namespace SDK_HD.KStruct.NativeRebar
                 PreviewBeamLengthMm = defaults?.PreviewBeamLengthMm ?? 0, PreviewBeamWidthMm = defaults?.PreviewBeamWidthMm ?? 0,
                 PreviewBeamHeightMm = defaults?.PreviewBeamHeightMm ?? 0, PreviewSupports = defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>(),
                 PreviewBeamSections = defaults?.PreviewBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                RebarBeamSections = defaults?.RebarBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                SelectedSecondaryBeamIds = defaults?.SelectedSecondaryBeamIds,
+                DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
+                ProjectBreakLines = defaults?.ProjectBreakLines,
+                SelectedBreakLineLabel = defaults?.SelectedBreakLineLabel,
                 DetailedBars = ToDetailedSpecs(rows, ((HookChoice)topStartHook.SelectedItem)?.Type, ((HookChoice)topEndHook.SelectedItem)?.Type,
                     ((HookChoice)bottomStartHook.SelectedItem)?.Type, ((HookChoice)bottomEndHook.SelectedItem)?.Type, false),
             };
@@ -1092,11 +1098,47 @@ namespace SDK_HD.KStruct.NativeRebar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
             var beamTab = new TabItem { Header = "Toàn nhịp + Mặt cắt", Content = combinedScroll };
-            var previewTabs = new TabControl { Items = { beamTab }, Margin = new Thickness(4) };
+            var revitSimCanvas = new Canvas { Background = Brushes.White, MinWidth = 680, MinHeight = 520 };
+            var revitSimScroll = new ScrollViewer
+            {
+                Content = revitSimCanvas,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brushes.White
+            };
+            var revitSimTab = new TabItem { Header = "Giả lập Revit", Content = revitSimScroll };
+            var previewTabs = new TabControl { Items = { beamTab, revitSimTab }, Margin = new Thickness(4) };
             var spanTools = new WrapPanel { Margin = new Thickness(4) };
             spanTools.Children.Add(fitAllButton); spanTools.Children.Add(spanSelector);
             spanTools.Children.Add(zoomOutButton); spanTools.Children.Add(zoomInButton);
             spanTools.Children.Add(fitSpanButton); spanTools.Children.Add(lockDiagramEdit);
+            var breakLineChoices = new List<ProjectBreakLineItem>();
+            if (defaults?.ProjectBreakLines?.Items != null && defaults.ProjectBreakLines.Items.Count > 0)
+                breakLineChoices.AddRange(defaults.ProjectBreakLines.Items);
+            else
+                breakLineChoices.Add(new ProjectBreakLineItem { Label = "Mặc định (chưa nạp trong project)" });
+            breakLineChoices.Add(new ProjectBreakLineItem { Label = "Không dùng" });
+            var breakLineSelector = new ComboBox
+            {
+                ItemsSource = breakLineChoices,
+                DisplayMemberPath = "Label",
+                MinWidth = 175,
+                MaxWidth = 260,
+                Height = 26,
+                Margin = new Thickness(4, 2, 4, 2),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Family Break Line có sẵn trong project Revit hiển thị tại vị trí giao nút cột."
+            };
+            int initialBreakIdx = 0;
+            if (!string.IsNullOrWhiteSpace(defaults?.SelectedBreakLineLabel))
+            {
+                int found = breakLineChoices.FindIndex(c => string.Equals(c.Label, defaults.SelectedBreakLineLabel, StringComparison.OrdinalIgnoreCase));
+                if (found >= 0) initialBreakIdx = found;
+            }
+            breakLineSelector.SelectedIndex = initialBreakIdx;
+            spanTools.Children.Add(new TextBlock { Text = "Breakline:", Foreground = Blue,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) });
+            spanTools.Children.Add(breakLineSelector);
             var layerTools = new DockPanel { Margin = new Thickness(8, 0, 8, 4) };
             layerTools.Children.Add(new TextBlock { Text = "Nhóm thép", Foreground = Blue,
                 VerticalAlignment = VerticalAlignment.Center });
@@ -1314,16 +1356,32 @@ namespace SDK_HD.KStruct.NativeRebar
                 bool zoned = zonedRadio.IsChecked == true;
                 DrawQuickTies(uniformCanvas, zonedCanvas, zoned, Number(endSpacingBox.Text, 100), Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000), Number(tieSpacingBox.Text, 150));
                 zoneFields.IsEnabled = zoned; uniformFields.IsEnabled = !zoned;
+                var selectedBreak = breakLineSelector.SelectedItem as ProjectBreakLineItem;
+                bool showBreakLines = selectedBreak == null || !string.Equals(selectedBreak.Label, "Không dùng", StringComparison.OrdinalIgnoreCase);
+                string breakLineFamilyLabel = selectedBreak != null && showBreakLines &&
+                    !selectedBreak.Label.StartsWith("Mặc định", StringComparison.Ordinal) ? selectedBreak.Label : null;
+                List<double[]> breakLineSegments = showBreakLines ? selectedBreak?.NormalizedSegments : null;
                 DrawBeam(beamCanvas, rows, types, previewSupports, true, true, activePreviewRow, 1, beamLengthMm,
                     zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100), Number(middleSpacingBox.Text, 200),
                     Number(zoneLengthBox.Text, 1000), highlightStartMm, highlightEndMm, beamWidthMm, beamHeightMm,
                     defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
                     Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
-                    defaults?.PreviewBeamSections);
+                    defaults?.PreviewBeamSections, showBreakLines, breakLineSegments);
                 // Both previews are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
                     beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections);
+                RenderRevitSimulation(revitSimCanvas, rows, previewSupports, activePreviewRow, beamLengthMm,
+                    beamWidthMm, beamHeightMm, Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
+                    zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
+                    Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000),
+                    defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
+                    showBreakLines, breakLineFamilyLabel, breakLineSegments);
                 recordHistory();
+            };
+            breakLineSelector.SelectionChanged += (s, e) =>
+            {
+                if (defaults != null) defaults.SelectedBreakLineLabel = (breakLineSelector.SelectedItem as ProjectBreakLineItem)?.Label;
+                redraw?.Invoke();
             };
             // Only redraw on meaningful width changes; labels and cuts share
             // the 68px beam margins and must respond to resizing together.
@@ -1335,6 +1393,17 @@ namespace SDK_HD.KStruct.NativeRebar
             sectionCanvas.SizeChanged += (sender, args) =>
             {
                 if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1)
+                    redraw?.Invoke();
+            };
+            revitSimCanvas.SizeChanged += (sender, args) =>
+            {
+                if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1 ||
+                    Math.Abs(args.NewSize.Height - args.PreviousSize.Height) > 1)
+                    redraw?.Invoke();
+            };
+            previewTabs.SelectionChanged += (sender, args) =>
+            {
+                if (ReferenceEquals(previewTabs.SelectedItem, revitSimTab))
                     redraw?.Invoke();
             };
             var deleteAdditionalButton = Button("Xóa nhóm gia cường đang chọn", 230);
@@ -1795,11 +1864,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 PreviewBeamLengthMm = defaults?.PreviewBeamLengthMm ?? 0, PreviewBeamWidthMm = defaults?.PreviewBeamWidthMm ?? 0,
                 PreviewBeamHeightMm = defaults?.PreviewBeamHeightMm ?? 0, PreviewSupports = defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>(),
                 PreviewBeamSections = defaults?.PreviewBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                RebarBeamSections = defaults?.RebarBeamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>(),
+                SelectedSecondaryBeamIds = defaults?.SelectedSecondaryBeamIds,
+                DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
+                ProjectBreakLines = defaults?.ProjectBreakLines,
+                SelectedBreakLineLabel = defaults?.SelectedBreakLineLabel,
                 DetailedBars = ToDetailedSpecs(rows, defaults?.TopStartHook, defaults?.TopEndHook, defaults?.BottomStartHook, defaults?.BottomEndHook, true),
                 StirrupSupportOffsetMm = defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
                     TcvnCutoffEnabled = defaults?.TcvnCutoffEnabled ?? true,
-                    TcvnConcreteRbtMpa = defaults?.TcvnConcreteRbtMpa ?? 0,
-                    TcvnSteelRsMpa = defaults?.TcvnSteelRsMpa ?? 0,
+                    TcvnConcreteRbtMpa = defaults?.TcvnConcreteRbtMpa > 0 ? defaults.TcvnConcreteRbtMpa : 1.05,
+                    TcvnSteelRsMpa = defaults?.TcvnSteelRsMpa > 0 ? defaults.TcvnSteelRsMpa : 350.0,
                     TcvnBondEta1 = defaults?.TcvnBondEta1 > 0 ? defaults.TcvnBondEta1 : 2.5,
                     TcvnAreaRatio = defaults?.TcvnAreaRatio > 0 ? defaults.TcvnAreaRatio : 1.0,
                     TcvnAlpha = defaults?.TcvnAlpha > 0 ? defaults.TcvnAlpha : 1.0,
@@ -2081,6 +2155,100 @@ namespace SDK_HD.KStruct.NativeRebar
                 Canvas.SetTop(card, (index / columns) * 390);
                 canvas.Children.Add(card);
             }
+        }
+
+        private static void RenderRevitSimulation(Canvas canvas, IList<BarRow> rows,
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> supports, BarRow activeRow,
+            double beamLengthMm, double beamWidthMm, double beamHeightMm, double coverMm,
+            bool useZonedTies, double tieSpacingMm, double tieEndSpacingMm, double tieMiddleSpacingMm,
+            double tieEndZoneLengthMm, double stirrupSupportOffsetMm,
+            bool showBreakLines = true, string breakLineFamilyLabel = null, List<double[]> breakLineSegments = null)
+        {
+            if (canvas == null || rows == null) return;
+            var tieRow = rows.FirstOrDefault(r => r.Key == "tie");
+            var simInput = new BeamRebarSimulationInput
+            {
+                SheetNumber = "KC-D01",
+                SheetName = "THEP DAM",
+                BeamLengthMm = beamLengthMm,
+                BeamWidthMm = beamWidthMm,
+                BeamHeightMm = beamHeightMm,
+                CoverMm = coverMm,
+                UseZonedTies = useZonedTies,
+                TieSpacingMm = tieSpacingMm,
+                TieEndSpacingMm = tieEndSpacingMm,
+                TieMiddleSpacingMm = tieMiddleSpacingMm,
+                TieEndZoneLengthMm = tieEndZoneLengthMm,
+                StirrupSupportOffsetMm = stirrupSupportOffsetMm,
+                TieLabel = tieRow != null ? ShortType(tieRow.Type) : "Ø8",
+                ActiveGroupKey = activeRow?.Key,
+                ShowColumnBreakLines = showBreakLines,
+                BreakLineFamilyLabel = breakLineFamilyLabel,
+                BreakLineSegments = breakLineSegments,
+                Supports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
+                    .Where(s => s != null)
+                    .Select(s => new BeamRebarSimSupport
+                    {
+                        StartMm = s.StartMm,
+                        EndMm = s.EndMm,
+                        WidthMm = s.WidthMm,
+                        HeightMm = s.HeightMm,
+                        Kind = s.Kind,
+                        Label = s.Label,
+                        AxisLabel = s.AxisLabel
+                    }).ToList(),
+                Bars = new List<BeamRebarSimBar>()
+            };
+
+            foreach (BarRow row in rows)
+            {
+                if (row == null || row.Count <= 0 || row.Key == "tie") continue;
+                bool isSide = row.Key == "side";
+                bool isTop = row.Key.StartsWith("top", StringComparison.Ordinal);
+                int layerIndex = row.Key == "top" || row.Key == "bottom" ? 0
+                    : row.Key == "top1" || row.Key == "bottom1" ? 1
+                    : row.Key == "top2" || row.Key == "bottom2" ? 2 : 0;
+
+                if (row.HasMultipleIntervals && row.Bars != null && row.Bars.Count > 0)
+                {
+                    foreach (BarGeometry seg in row.Bars)
+                    {
+                        if (seg == null || seg.EndMm <= seg.StartMm) continue;
+                        simInput.Bars.Add(new BeamRebarSimBar
+                        {
+                            Key = row.Key,
+                            Caption = row.Caption,
+                            BarLabel = ShortType(seg.Type ?? row.Type),
+                            Count = row.Count,
+                            IsTop = isTop,
+                            IsSide = isSide,
+                            LayerIndex = layerIndex,
+                            StartMm = seg.StartMm,
+                            EndMm = seg.EndMm,
+                            HookDownMm = seg.HookDownMm
+                        });
+                    }
+                }
+                else
+                {
+                    BarGeometry g = CurrentGeometry(row);
+                    simInput.Bars.Add(new BeamRebarSimBar
+                    {
+                        Key = row.Key,
+                        Caption = row.Caption,
+                        BarLabel = ShortType(g?.Type ?? row.Type),
+                        Count = row.Count,
+                        IsTop = isTop,
+                        IsSide = isSide,
+                        LayerIndex = layerIndex,
+                        StartMm = g != null ? g.StartMm : row.StartMm,
+                        EndMm = g != null ? g.EndMm : row.EndMm,
+                        HookDownMm = g != null ? g.HookDownMm : row.HookDownMm
+                    });
+                }
+            }
+
+            RevitBeamRebarSimulationRenderer.Render(canvas, simInput);
         }
 
         private static void DrawQuickSection(Canvas canvas, IList<BarRow> rows, double widthMm = 200, double heightMm = 400)
@@ -2629,8 +2797,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 var next = Button("Kế tiếp", 62); var del = Button("Xóa", 54); var clear = Button("Xóa hết", 64);
                 add.Click += (s,e) => { row.Count = CountValue(countCombo); row.Type = (typeCombo.SelectedItem as BarChoice)?.Type ?? row.Type; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 next.Click += (s,e) => { int i = Math.Max(0, types.ToList().FindIndex(t => t.Id == row.Type?.Id)); typeCombo.SelectedIndex = (i + 1) % Math.Max(1, types.Count); };
-                del.Click += (s,e) => { if (row.Optional) row.Count = 0; else row.Count = 1; countCombo.SelectedIndex = Math.Max(0, row.Count - 1); summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
-                clear.Click += (s,e) => { if (row.Optional) row.Count = 0; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
+                del.Click += (s,e) => { syncingControls = true; row.Count = row.Optional ? 0 : 1; ResizeBarGeometries(row, row.Count); barSelect.ItemsSource = Enumerable.Range(1, Math.Max(1, row.Count)).Select(i => "Thanh " + i).ToList(); row.SelectedBarIndex = 0; barSelect.SelectedIndex = 0; countCombo.SelectedIndex = Math.Max(0, row.Count - 1); infoCount.SelectedIndex = Math.Max(0, Math.Min(11, row.Count - 1)); syncingControls = false; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
+                clear.Click += (s,e) => { if (row.Optional) { syncingControls = true; row.Count = 0; row.Bars.Clear(); barSelect.ItemsSource = new[] { "Thanh 1" }; row.SelectedBarIndex = 0; barSelect.SelectedIndex = 0; countCombo.SelectedIndex = 0; infoCount.SelectedIndex = 0; syncingControls = false; } summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 buttons.Children.Add(add); buttons.Children.Add(next); buttons.Children.Add(del); buttons.Children.Add(clear);
                 DockPanel.SetDock(buttons, Dock.Right); summary.Children.Add(buttons);
                 stack.Children.Add(Card(summary, new Thickness(8,6,8,6)));
@@ -3077,7 +3245,8 @@ namespace SDK_HD.KStruct.NativeRebar
             double uniformSpacing, double endSpacing, double middleSpacing, double zoneLength,
             double highlightStartMm = -1, double highlightEndMm = -1, double beamWidthMm = 200, double beamHeightMm = 400,
             double supportOffsetMm = 50, double coverMm = 30,
-            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null)
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null,
+            bool showColumnBreakLines = true, IList<double[]> breakLineSegments = null)
         {
             canvas.Children.Clear();
             if (!visible) return;
@@ -3214,14 +3383,24 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (support.Kind != "Cột giao") continue;
                 double widthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, widthMm * scale));
+                double colLeft = x - supportWidth / 2;
+                double colRight = x + supportWidth / 2;
+                double colTop = bottom - 2;
+                double colHeight = Math.Max(20, supportBottom - bottom + 12);
+                double colBottom = colTop + colHeight;
                 var column = new Rectangle
                 {
                     Width = supportWidth,
-                    Height = Math.Max(20, supportBottom - bottom + 12),
-                    Fill = new SolidColorBrush(Color.FromRgb(232, 236, 241)),
-                    Stroke = concreteEdge, StrokeThickness = 1
+                    Height = colHeight,
+                    Fill = new SolidColorBrush(Color.FromRgb(232, 236, 241))
                 };
-                Canvas.SetLeft(column, x - supportWidth / 2); Canvas.SetTop(column, bottom - 2); canvas.Children.Add(column);
+                Canvas.SetLeft(column, colLeft); Canvas.SetTop(column, colTop); canvas.Children.Add(column);
+                canvas.Children.Add(new Line { X1 = colLeft, X2 = colLeft, Y1 = colTop, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                canvas.Children.Add(new Line { X1 = colRight, X2 = colRight, Y1 = colTop, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                if (showColumnBreakLines)
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colBottom, concreteEdge, 1.0, 4.0, 3.5, 3.5, breakLineSegments);
+                else
+                    canvas.Children.Add(new Line { X1 = colLeft, X2 = colRight, Y1 = colBottom, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
 
                 var axis = new Line { X1 = x, X2 = x, Y1 = dimY + 9, Y2 = axisY - 12, Stroke = thin, StrokeThickness = 0.8, StrokeDashArray = new DoubleCollection { 3, 3 } };
                 canvas.Children.Add(axis);
@@ -3276,8 +3455,18 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (support == null || support.Kind != "Cột giao") continue;
                 double supportWidthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, supportWidthMm * scale));
-                var columnCap = new Rectangle { Width = supportWidth, Height = 10, Fill = concrete, Stroke = concreteEdge, StrokeThickness = 1 };
-                Canvas.SetLeft(columnCap, x - supportWidth / 2); Canvas.SetTop(columnCap, top - 9); canvas.Children.Add(columnCap);
+                double capLeft = x - supportWidth / 2;
+                double capRight = x + supportWidth / 2;
+                double capTop = top - 9;
+                double capBottom = capTop + 10;
+                var columnCap = new Rectangle { Width = supportWidth, Height = 10, Fill = concrete };
+                Canvas.SetLeft(columnCap, capLeft); Canvas.SetTop(columnCap, capTop); canvas.Children.Add(columnCap);
+                canvas.Children.Add(new Line { X1 = capLeft, X2 = capLeft, Y1 = capTop, Y2 = capBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                canvas.Children.Add(new Line { X1 = capRight, X2 = capRight, Y1 = capTop, Y2 = capBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                if (showColumnBreakLines)
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, capLeft, capRight, capTop, concreteEdge, 1.0, 4.0, 3.5, 3.5, breakLineSegments);
+                else
+                    canvas.Children.Add(new Line { X1 = capLeft, X2 = capRight, Y1 = capTop, Y2 = capTop, Stroke = concreteEdge, StrokeThickness = 1 });
                 double columnDimY = bottom + (tiesVisible ? 48 : 24);
                 canvas.Children.Add(new Line { X1 = x - supportWidth / 2, X2 = x - supportWidth / 2, Y1 = bottom + 3, Y2 = columnDimY, Stroke = thin, StrokeThickness = 0.7 });
                 canvas.Children.Add(new Line { X1 = x + supportWidth / 2, X2 = x + supportWidth / 2, Y1 = bottom + 3, Y2 = columnDimY, Stroke = thin, StrokeThickness = 0.7 });

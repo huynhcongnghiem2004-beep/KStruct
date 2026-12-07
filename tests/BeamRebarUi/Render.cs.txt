@@ -92,7 +92,16 @@ internal static class Render
                 new ReinforceStraightBeamsCommand.BeamPreviewSupport { StartMm = 11350, EndMm = 11650, WidthMm = 300, Kind = "Cột giao", Label = "C3", AxisLabel = "C" },
                 new ReinforceStraightBeamsCommand.BeamPreviewSupport { StartMm = 8500, EndMm = 9000, WidthMm = 500, HeightMm = 500, Kind = "Dầm phụ giao", Label = "Dầm phụ DP-01" },
                 new ReinforceStraightBeamsCommand.BeamPreviewSupport { StartMm = 17200, EndMm = 17500, WidthMm = 300, Kind = "Cột giao", Label = "C4", AxisLabel = "D" }
-            }
+            },
+            ProjectBreakLines = new SDK_HD.KStruct.RevitPreview.ProjectBreakLineSnapshot
+            {
+                DefaultLabel = "M_Break Line : M_Break Line",
+                Items = new List<SDK_HD.KStruct.RevitPreview.ProjectBreakLineItem>
+                {
+                    new SDK_HD.KStruct.RevitPreview.ProjectBreakLineItem { Label = "M_Break Line : M_Break Line" }
+                }
+            },
+            SelectedBreakLineLabel = "M_Break Line : M_Break Line"
         };
         Exception failure = null;
         ReinforceStraightBeamsCommand.Options saved = null;
@@ -176,6 +185,20 @@ internal static class Render
                     }
                     cover.Text = originalCover;
                     Click(Button(window, "Kiểm tra")); window.UpdateLayout();
+                    var previewTabs = Descendants<TabControl>(window).FirstOrDefault();
+                    Assert(previewTabs != null && previewTabs.Items.Count >= 2,
+                        "Review frame must include both standard preview and Revit simulation tabs.");
+                    previewTabs.SelectedIndex = 1;
+                    window.UpdateLayout();
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text == "MẶT CẮT DỌC DẦM"),
+                        "Revit simulation tab must render longitudinal elevation viewport.");
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text.StartsWith("MẶT CẮT 1-1")),
+                        "Revit simulation tab must render support cross-section viewport.");
+                    Assert(Descendants<TextBlock>(window).Any(text => text.Text.Contains("Breakline (project): M_Break Line : M_Break Line")),
+                        "Revit simulation tab must display the loaded project Break Line family.");
+                    Save(window, Path.Combine(output, name + "-revit-sim.png"));
+                    previewTabs.SelectedIndex = 0;
+                    window.UpdateLayout();
                 }
                 Save(window, Path.Combine(output, name + ".png"));
                 foreach (var step in steps.Take(3))

@@ -148,6 +148,9 @@ namespace SDK_HD.KStruct.NativeRebar
                     (bottomLayer == null ? "; " + imported.BottomLayer2TypeName : "") +
                     (topLayer3 == null ? "; " + imported.TopLayer3TypeName : "") +
                     (bottomLayer3 == null ? "; " + imported.BottomLayer3TypeName : ""));
+            RebarBarType sideBar = string.IsNullOrWhiteSpace(imported.SideBarTypeName) ? top : ResolveType(types, imported.SideBarTypeName);
+            if (imported.SideBarCount > 0 && sideBar == null)
+                throw new InvalidOperationException("Không tìm thấy loại thép chống phình trong project: " + imported.SideBarTypeName);
             return new ReinforceStraightBeamsCommand.Options
             {
                 MainType = top,
@@ -165,7 +168,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 TopLayer3Type = topLayer3,
                 BottomLayer3Type = bottomLayer3,
                 SideBarCount = imported.SideBarCount,
-                SideBarType = string.IsNullOrWhiteSpace(imported.SideBarTypeName) ? top : ResolveType(types, imported.SideBarTypeName),
+                SideBarType = sideBar ?? top,
                 TopStartHook = topStartHook,
                 TopEndHook = topEndHook,
                 BottomStartHook = bottomStartHook,
@@ -257,8 +260,8 @@ namespace SDK_HD.KStruct.NativeRebar
         public double SideBarSpacingMm { get; set; }
         public double SideBarAnchorageMm { get; set; }
         public bool TcvnCutoffEnabled { get; set; } = true;
-        public double TcvnConcreteRbtMpa { get; set; }
-        public double TcvnSteelRsMpa { get; set; }
+        public double TcvnConcreteRbtMpa { get; set; } = 1.05;
+        public double TcvnSteelRsMpa { get; set; } = 350.0;
         public double TcvnBondEta1 { get; set; } = 2.5;
         public double TcvnAreaRatio { get; set; } = 1.0;
         public double TcvnAlpha { get; set; } = 1.0;

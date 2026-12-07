@@ -40,7 +40,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (sources.Count == 0) return Result.Cancelled;
 
                 Level activeLevel = (doc.ActiveView as ViewPlan)?.GenLevel;
-                ElementId targetLevelId = sources.OfType<FamilyInstance>().Select(beam => beam.LevelId)
+                ElementId targetLevelId = sources.OfType<FamilyInstance>().Select(GetBeamReferenceLevelId)
                     .FirstOrDefault(id => id != ElementId.InvalidElementId);
                 if (targetLevelId == ElementId.InvalidElementId && activeLevel != null) targetLevelId = activeLevel.Id;
                 if (targetLevelId == ElementId.InvalidElementId && sources.Any(source => source is Grid))
@@ -55,7 +55,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 List<FamilyInstance> candidates = new FilteredElementCollector(doc)
                     .OfCategory(BuiltInCategory.OST_StructuralFraming).OfClass(typeof(FamilyInstance))
                     .Cast<FamilyInstance>().Where(IsBeam)
-                    .Where(beam => targetLevelId == ElementId.InvalidElementId || beam.LevelId == targetLevelId)
+                    .Where(beam => targetLevelId == ElementId.InvalidElementId || GetBeamReferenceLevelId(beam) == targetLevelId)
                     .Where(beam =>
                     {
                         Curve axis = (beam.Location as LocationCurve)?.Curve;
@@ -85,6 +85,18 @@ namespace SDK_HD.KStruct.NativeRebar
                 TaskDialog.Show("KStruct - Cốt thép dầm theo trục", ex.Message);
                 return Result.Failed;
             }
+        }
+
+        private static ElementId GetBeamReferenceLevelId(FamilyInstance beam)
+        {
+            if (beam == null) return ElementId.InvalidElementId;
+            Parameter refLevel = beam.get_Parameter(BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM);
+            if (refLevel != null && refLevel.StorageType == StorageType.ElementId)
+            {
+                ElementId id = refLevel.AsElementId();
+                if (id != null && id != ElementId.InvalidElementId) return id;
+            }
+            return beam.LevelId ?? ElementId.InvalidElementId;
         }
 
         private static bool IsBeam(Element element) => element is FamilyInstance beam && beam.Category != null &&
