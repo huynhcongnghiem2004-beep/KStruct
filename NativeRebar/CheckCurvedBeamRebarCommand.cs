@@ -113,10 +113,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 hostArc = location == null ? null : location.Curve as Arc;
                 beamCurve = location == null ? "Không có LocationCurve" : hostArc != null ? "Cong" : location.Curve is Line ? "Thẳng" : "Khác";
                 hostBox = beam.get_BoundingBox(null);
-                Parameter wParam = beam.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH)
-                    ?? beam.Symbol?.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
-                if (wParam != null && wParam.HasValue && wParam.StorageType == StorageType.Double)
-                    hostHalfWidth = wParam.AsDouble() / 2.0;
+                hostHalfWidth = ReadBeamWidth(beam) / 2.0;
             }
 
             Parameter mark = rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_SCHEDULE_MARK);
@@ -158,8 +155,17 @@ namespace SDK_HD.KStruct.NativeRebar
                 int[] indices = positionsToCheck > 1 ? new[] { 0, positionsToCheck - 1 } : new[] { 0 };
                 foreach (int posIdx in indices)
                 {
-                    IList<Curve> posCurves = posIdx == 0 ? curves :
-                        rebar.GetCenterlineCurves(false, false, false, MultiplanarOption.IncludeAllMultiplanarCurves, posIdx);
+                    IList<Curve> posCurves;
+                    try
+                    {
+                        posCurves = posIdx == 0 ? curves :
+                            rebar.GetCenterlineCurves(false, false, false, MultiplanarOption.IncludeAllMultiplanarCurves, posIdx);
+                    }
+                    catch (Exception ex)
+                    {
+                        details.Add("Không đọc được vị trí thanh " + (posIdx + 1) + ": " + ex.Message);
+                        continue;
+                    }
                     if (posCurves == null) continue;
                     foreach (Curve curve in posCurves)
                     {
@@ -233,6 +239,27 @@ namespace SDK_HD.KStruct.NativeRebar
         }
 
         private static string Csv(string value) { return "\"" + (value ?? "").Replace("\"", "\"\"") + "\""; }
+        private static double ReadBeamWidth(FamilyInstance beam)
+        {
+            if (beam == null) return 0;
+            Parameter p = beam.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
+            if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0) return p.AsDouble();
+            if (beam.Symbol != null)
+            {
+                p = beam.Symbol.get_Parameter(BuiltInParameter.STRUCTURAL_SECTION_COMMON_WIDTH);
+                if (p != null && p.HasValue && p.StorageType == StorageType.Double && p.AsDouble() > 0) return p.AsDouble();
+            }
+            foreach (string name in new[] { "b", "B", "Width", "Beam Width" })
+            {
+                Parameter named = beam.LookupParameter(name);
+                if ((named == null || !named.HasValue) && beam.Symbol != null)
+                    named = beam.Symbol.LookupParameter(name);
+                if (named != null && named.HasValue && named.StorageType == StorageType.Double && named.AsDouble() > 0)
+                    return named.AsDouble();
+            }
+            return 0;
+        }
+
         private static bool IsFraming(FamilyInstance instance) => instance.Category != null &&
             instance.Category.Id.Value == (long)BuiltInCategory.OST_StructuralFraming;
     }

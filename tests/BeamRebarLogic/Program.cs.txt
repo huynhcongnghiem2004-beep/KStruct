@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+using SDK_HD.KStruct.NativeRebar;
+
+namespace SDK_HD.KStruct.NativeRebar
+{
+    internal sealed class BeamRebarSettingsFile
+    {
+        public string MainTypeName { get; set; }
+        public string TopTypeName { get; set; }
+        public string BottomTypeName { get; set; }
+        public string TieTypeName { get; set; }
+        public string TopLayer2TypeName { get; set; }
+        public string BottomLayer2TypeName { get; set; }
+        public string TopLayer3TypeName { get; set; }
+        public string BottomLayer3TypeName { get; set; }
+        public string SideBarTypeName { get; set; }
+        public string TopStartHookTypeName { get; set; }
+        public string TopEndHookTypeName { get; set; }
+        public string BottomStartHookTypeName { get; set; }
+        public string BottomEndHookTypeName { get; set; }
+        public int TopCount { get; set; }
+        public int BottomCount { get; set; }
+        public int TopLayer2Count { get; set; }
+        public int BottomLayer2Count { get; set; }
+        public int TopLayer3Count { get; set; }
+        public int BottomLayer3Count { get; set; }
+        public int SideBarCount { get; set; }
+        public double CoverMm { get; set; }
+        public double LongitudinalLayerSpacingMm { get; set; }
+        public double TieSpacingMm { get; set; }
+        public bool UseZonedTies { get; set; }
+        public double TieEndZoneLengthMm { get; set; }
+        public double TieEndSpacingMm { get; set; }
+        public double TieMiddleSpacingMm { get; set; }
+    }
+}
+
+internal static class Program
+{
+    private static void Check(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException("FAIL: " + message);
+    }
+
+    private static void Reject(Action action, string message)
+    {
+        try { action(); }
+        catch (InvalidOperationException) { return; }
+        throw new InvalidOperationException("Expected InvalidOperationException: " + message);
+    }
+
+    private static void Main()
+    {
+        TestTryParseMm();
+        TestTcvnAnchorage();
+        TestDeduplicateStations();
+        TestSideBarElevations();
+        TestCurvedHookMaxVerticalLeg();
+        TestSpliceJointStations();
+        TestSettingsImportCsvAndXlsx();
+        Console.WriteLine("BeamRebarLogic OK");
+    }
+
+    private static void TestTryParseMm()
+    {
+        Check(BeamRebarMath.TryParseMm("11700", out double v) && Math.Abs(v - 11700) < 1e-9, "Integer mm");
+        Check(BeamRebarMath.TryParseMm(" 1,05 ", out v) && Math.Abs(v - 1.05) < 1e-9, "Comma decimal mm");
+        Check(BeamRebarMath.TryParseMm("350.5", out v) && Math.Abs(v - 350.5) < 1e-9, "Dot decimal mm");
+        Check(!BeamRebarMath.TryParseMm("NaN", out _), "Reject NaN");
+        Check(!BeamRebarMath.TryParseMm("Infinity", out _), "Reject Infinity");
+        Check(!BeamRebarMath.TryParseMm("-Infinity", out _), "Reject -Infinity");
+        Check(!BeamRebarMath.TryParseMm("abc", out _), "Reject non-numeric");
+        Check(!BeamRebarMath.TryParseMm("", out _), "Reject empty");
+    }
+
+    private static void TestTcvnAnchorage()
+    {
+        // B25 (Rbt=1.05 MPa), CB400-V (Rs=350 MPa), ribbed eta1=2.5, d=20 mm -> eta2=1.0
+        // l0 = 350 * 20 / (4 * 2.5 * 1.0 * 1.05) = 666.6667 mm
+        double lan20 = BeamRebarMath.CalculateTcvnRequiredAnchorageMm(20.0, 1.05, 350.0, 2.5, 1.0, 1.0);
+        Check(Math.Abs(lan20 - (350.0 * 20.0 / (4.0 * 2.5 * 1.05))) < 1e-6, "TCVN B25/CB400-V d20 anchorage");
+
+        // d=36 mm -> eta2=0.9 (larger anchorage)
+        double lan36 = BeamRebarMath.CalculateTcvnRequiredAnchorageMm(36.0, 1.05, 350.0, 2.5, 1.0, 1.0);
+        double expected36 = 350.0 * 36.0 / (4.0 * 2.5 * 0.9 * 1.05);
+        Check(Math.Abs(lan36 - expected36) < 1e-6, "TCVN d>=36 uses eta2=0.9");
+
+        // Minimum floor: max(15*d, 200, 0.3*l0)
+        double lanMinSmall = BeamRebarMath.CalculateTcvnRequiredAnchorageMm(10.0, 1.05, 350.0, 2.5, 0.1, 1.0);
+        Check(Math.Abs(lanMinSmall - 200.0) < 1e-6, "TCVN minimum 200 mm for small bar");
+        double lanMin20 = BeamRebarMath.CalculateTcvnRequiredAnchorageMm(20.0, 1.05, 350.0, 2.5, 0.1, 1.0);
+        Check(Math.Abs(lanMin20 - 300.0) < 1e-6, "TCVN minimum 15*d=300 mm for d20");
+
+        Reject(() => BeamRebarMath.CalculateTcvnRequiredAnchorageMm(20, 0, 350, 2.5, 1, 1), "Rbt=0 rejected");
+        Reject(() => BeamRebarMath.CalculateTcvnRequiredAnchorageMm(20, 1.05, double.NaN, 2.5, 1, 1), "NaN Rs rejected");
+    }
+
+    private static void TestDeduplicateStations()
+    {
+        double tol = 10.0 / 304.8; // 10 mm in feet
+        var raw = new[] { 1.0, 0.5, 0.5 + 0.0001, 0.5 + 0.01, 1.0 + 0.005, 1.5, double.NaN };
+        List<double> merged = BeamRebarMath.DeduplicateStations(raw, tol);
+        Check(merged.Count == 3, "Near-duplicate stirrup stations merged");
+        Check(Math.Abs(merged[0] - 0.5) < 1e-9 && Math.Abs(merged[1] - 1.0) < 1e-9 && Math.Abs(merged[2] - 1.5) < 1e-9,
+            "Merged stations sorted and preserved");
+    }
+
+    private static void TestSideBarElevations()
+    {
+        // Beam height 700 mm: hBottom=50mm, hTop=650mm, sideDia=12mm -> low=62mm, high=638mm (span=576mm)
+        double bottom = 50.0 / 304.8, top = 650.0 / 304.8, sideDia = 12.0 / 304.8;
+        List<double> heights = BeamRebarMath.CalculateSideBarElevations(bottom, top, sideDia, 400.0, 1);
+        Check(heights.Count == 1, "Single row sufficient for 576mm span at 400mm max spacing");
+        Check(heights[0] > bottom + sideDia && heights[0] < top - sideDia, "Side bar strictly between top/bottom main bars");
+
+        // Spacing 200 mm on 576 mm span -> Ceiling(576/200)-1 = 2 rows
+        List<double> dense = BeamRebarMath.CalculateSideBarElevations(bottom, top, sideDia, 200.0, 1);
+        Check(dense.Count == 2, "Spacing drives row count to 2");
+        Check(dense[0] < dense[1] && dense[0] > bottom + sideDia && dense[1] < top - sideDia, "Two rows evenly ordered inside core");
+
+        // Too shallow beam -> empty
+        List<double> shallow = BeamRebarMath.CalculateSideBarElevations(0.1, 0.1 + sideDia, sideDia, 400.0, 1);
+        Check(shallow.Count == 0, "Shallow beam yields no valid side bar heights");
+    }
+
+    private static void TestCurvedHookMaxVerticalLeg()
+    {
+        // Beam height = 600mm, centerOffsetZ = -300mm (Top-justified), inset = 50mm
+        // Core Z range: [-550mm, -50mm]
+        double h = 600.0 / 304.8, cz = -300.0 / 304.8, inset = 50.0 / 304.8, layerSpacing = 50.0 / 304.8;
+        double topL1 = cz + h / 2.0 - inset;
+        double topL2 = topL1 - layerSpacing;
+        double botL1 = cz - h / 2.0 + inset;
+        double botL2 = botL1 + layerSpacing;
+
+        double maxTopL1 = BeamRebarMath.CalculateCurvedHookMaxVerticalLeg(true, topL1, cz, h, inset) * 304.8;
+        double maxTopL2 = BeamRebarMath.CalculateCurvedHookMaxVerticalLeg(true, topL2, cz, h, inset) * 304.8;
+        double maxBotL1 = BeamRebarMath.CalculateCurvedHookMaxVerticalLeg(false, botL1, cz, h, inset) * 304.8;
+        double maxBotL2 = BeamRebarMath.CalculateCurvedHookMaxVerticalLeg(false, botL2, cz, h, inset) * 304.8;
+
+        Check(Math.Abs(maxTopL1 - 500.0) < 1e-6, "Top layer 1 max vertical leg is 500mm");
+        Check(Math.Abs(maxTopL2 - 450.0) < 1e-6, "Top layer 2 max vertical leg reduced by layerSpacing to 450mm");
+        Check(Math.Abs(maxBotL1 - 500.0) < 1e-6, "Bottom layer 1 max vertical leg is 500mm");
+        Check(Math.Abs(maxBotL2 - 450.0) < 1e-6, "Bottom layer 2 max vertical leg reduced by layerSpacing to 450mm");
+    }
+
+    private static void TestSpliceJointStations()
+    {
+        double stock = 11700.0, lap = 800.0;
+        Check(BeamRebarMath.CalculateSpliceJointStations(11700.0, stock, lap, false).Count == 0, "No splice at <= 11700");
+        List<double> normal = BeamRebarMath.CalculateSpliceJointStations(18000.0, stock, lap, false);
+        List<double> staggered = BeamRebarMath.CalculateSpliceJointStations(18000.0, stock, lap, true);
+        Check(normal.Count == 1 && Math.Abs(normal[0] - 10900.0) < 1e-6, "Non-staggered splice at stock-lap");
+        Check(staggered.Count == 2 && Math.Abs(staggered[0] - 5450.0) < 1e-6, "Staggered splice starts at (stock-lap)/2");
+        Reject(() => BeamRebarMath.CalculateSpliceJointStations(15000.0, 1000.0, 1000.0, false), "lap >= stock rejected");
+    }
+
+    private static void TestSettingsImportCsvAndXlsx()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "KStruct_BeamRebarLogic_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // 1. CSV with semicolon and Vietnamese decimal comma
+            string csvPath = Path.Combine(tempDir, "beam.csv");
+            File.WriteAllText(csvPath,
+                "BeamMark;MainTypeName;TieTypeName;TopCount;BottomCount;CoverMm;TieSpacingMm;SideBarCount;SideBarTypeName\n" +
+                "D1;D20;D8;3;3;30,5;150;2;D12\n", Encoding.UTF8);
+            List<BeamRebarSettingsRow> rows = BeamRebarSettingsImport.ReadRows(csvPath);
+            Check(rows.Count == 1 && rows[0].BeamMark == "D1", "CSV row parsed");
+            Check(Math.Abs(rows[0].Settings.CoverMm - 30.5) < 1e-6, "CSV Vietnamese decimal comma parsed");
+            Check(rows[0].Settings.SideBarCount == 2 && rows[0].Settings.SideBarTypeName == "D12", "SideBar fields parsed");
+
+            // 2. CSV with NaN rejected
+            string badCsv = Path.Combine(tempDir, "bad.csv");
+            File.WriteAllText(badCsv,
+                "MainTypeName,TieTypeName,TopCount,BottomCount,CoverMm,TieSpacingMm\n" +
+                "D20,D8,3,3,NaN,150\n", Encoding.UTF8);
+            Reject(() => BeamRebarSettingsImport.Read(badCsv), "NaN CoverMm rejected");
+
+            // 3. XLSX with target="xl/worksheets/sheet1.xml" (relative with xl/ prefix)
+            string xlsxPrefixed = Path.Combine(tempDir, "prefixed.xlsx");
+            WriteMinimalXlsx(xlsxPrefixed, "xl/worksheets/sheet1.xml", "xl/worksheets/sheet1.xml");
+            BeamRebarSettingsFile s1 = BeamRebarSettingsImport.Read(xlsxPrefixed);
+            Check(s1.MainTypeName == "D20" && s1.TopCount == 4 && Math.Abs(s1.CoverMm - 30.0) < 1e-6, "XLSX with xl/ target read");
+
+            // 4. XLSX with target="/xl/worksheets/Sheet1.xml" and lowercase zip entry (case-insensitive)
+            string xlsxCase = Path.Combine(tempDir, "mixedcase.xlsx");
+            WriteMinimalXlsx(xlsxCase, "/xl/worksheets/Sheet1.xml", "xl/worksheets/sheet1.xml");
+            BeamRebarSettingsFile s2 = BeamRebarSettingsImport.Read(xlsxCase);
+            Check(s2.MainTypeName == "D20" && s2.BottomCount == 3, "XLSX with mixed-case absolute target read");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static void WriteMinimalXlsx(string path, string relTarget, string zipEntryPath)
+    {
+        using (ZipArchive archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            WriteEntry(archive, "xl/workbook.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" " +
+                "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">" +
+                "<sheets><sheet name=\"Beam\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+            WriteEntry(archive, "xl/_rels/workbook.xml.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"" + relTarget + "\"/>" +
+                "</Relationships>");
+            WriteEntry(archive, zipEntryPath,
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" +
+                "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" +
+                "<row r=\"1\">" +
+                "<c r=\"A1\" t=\"inlineStr\"><is><t>MainTypeName</t></is></c>" +
+                "<c r=\"B1\" t=\"inlineStr\"><is><t>TieTypeName</t></is></c>" +
+                "<c r=\"C1\" t=\"inlineStr\"><is><t>TopCount</t></is></c>" +
+                "<c r=\"D1\" t=\"inlineStr\"><is><t>BottomCount</t></is></c>" +
+                "<c r=\"E1\" t=\"inlineStr\"><is><t>CoverMm</t></is></c>" +
+                "<c r=\"F1\" t=\"inlineStr\"><is><t>TieSpacingMm</t></is></c>" +
+                "</row>" +
+                "<row r=\"2\">" +
+                "<c r=\"A2\" t=\"inlineStr\"><is><t>D20</t></is></c>" +
+                "<c r=\"B2\" t=\"inlineStr\"><is><t>D8</t></is></c>" +
+                "<c r=\"C2\"><v>4</v></c>" +
+                "<c r=\"D2\"><v>3</v></c>" +
+                "<c r=\"E2\"><v>30</v></c>" +
+                "<c r=\"F2\"><v>150</v></c>" +
+                "</row>" +
+                "</sheetData></worksheet>");
+        }
+    }
+
+    private static void WriteEntry(ZipArchive archive, string entryPath, string content)
+    {
+        ZipArchiveEntry entry = archive.CreateEntry(entryPath);
+        using (var writer = new StreamWriter(entry.Open(), Encoding.UTF8))
+            writer.Write(content);
+    }
+}

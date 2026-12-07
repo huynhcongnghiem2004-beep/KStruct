@@ -65,13 +65,14 @@ namespace SDK_HD.KStruct.NativeRebar
                 HashSet<ElementId> hostIds = selected.Where(element => !(element is Rebar)).Select(element => element.Id).ToHashSet();
                 if (hostIds.Count > 0)
                     bars.AddRange(new FilteredElementCollector(doc).OfClass(typeof(Rebar)).WhereElementIsNotElementType().Cast<Rebar>()
-                        .Where(bar => hostIds.Contains(bar.GetHostId()))
-                        .Where(bar =>
-                        {
-                            RebarShape barShape = doc.GetElement(bar.GetShapeId()) as RebarShape;
-                            return barShape == null || barShape.RebarStyle != RebarStyle.StirrupTie;
-                        }));
-                bars = bars.GroupBy(bar => bar.Id).Select(group => group.First()).ToList();
+                        .Where(bar => hostIds.Contains(bar.GetHostId())));
+                bars = bars.GroupBy(bar => bar.Id).Select(group => group.First())
+                    .Where(bar =>
+                    {
+                        RebarShape barShape = doc.GetElement(bar.GetShapeId()) as RebarShape;
+                        return barShape == null || barShape.RebarStyle != RebarStyle.StirrupTie;
+                    })
+                    .ToList();
                 if (bars.Count == 0)
                 {
                     TaskDialog.Show("KStruct - Preview nối thép", "Không tìm thấy Rebar trên dầm hoặc trong lựa chọn.");
@@ -155,22 +156,8 @@ namespace SDK_HD.KStruct.NativeRebar
             return result.OrderBy(row => row.SortKey, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        private static List<double> CalculateJointStations(double length, double stock, double lap, bool stagger)
-        {
-            var joints = new List<double>();
-            if (length <= stock) return joints;
-            double advance = stock - lap;
-            double station = stagger ? advance / 2.0 : advance;
-            while (station + lap < length)
-            {
-                joints.Add(station);
-                if (length - station <= stock) break;
-                station += advance;
-                if (joints.Count > 200) throw new InvalidOperationException("Một thanh cần số mối nối vượt giới hạn preview.");
-            }
-            if (joints.Count == 0) joints.Add(stagger ? Math.Min(advance / 2.0, length - lap - 1e-6) : advance);
-            return joints;
-        }
+        private static List<double> CalculateJointStations(double length, double stock, double lap, bool stagger) =>
+            BeamRebarMath.CalculateSpliceJointStations(length, stock, lap, stagger);
 
         private static PreviewOptions AskOptions(IntPtr owner)
         {
@@ -216,11 +203,7 @@ namespace SDK_HD.KStruct.NativeRebar
             };
         }
 
-        private static bool TryParseMm(string text, out double value)
-        {
-            string normalized = (text ?? "").Trim().Replace(',', '.');
-            return double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
-        }
+        private static bool TryParseMm(string text, out double value) => BeamRebarMath.TryParseMm(text, out value);
 
         private static void ShowPreview(IntPtr owner, IList<SpliceRow> rows, PreviewOptions options, int skipped)
         {

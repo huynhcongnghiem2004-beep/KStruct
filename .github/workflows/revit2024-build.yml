@@ -43,6 +43,8 @@ jobs:
         run: dotnet run --project tests/ColumnRebarLayout/ColumnRebarLayout.csproj --configuration Release
       - name: Check existing project Shape and Hook policy
         run: dotnet run --project tests/ExistingProjectRebar/ExistingProjectRebar.csproj --configuration Release
+      - name: Check beam rebar math, TCVN anchorage, and Excel import logic
+        run: dotnet run --project tests/BeamRebarLogic/BeamRebarLogic.csproj --configuration Release
       - name: Check footing view range and beam intersections
         run: dotnet run --project tests/FootingDrawingMath/FootingDrawingMath.csproj --configuration Release
       - name: Check footing Detail Item formula and rotation math

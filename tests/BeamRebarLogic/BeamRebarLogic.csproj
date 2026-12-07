@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../NativeRebar/BeamRebarMath.cs" Link="BeamRebarMath.cs" />
+    <Compile Include="../../NativeRebar/BeamRebarSettingsImport.cs" Link="BeamRebarSettingsImport.cs" />
+    <Compile Include="Program.cs.txt" />
+  </ItemGroup>
+</Project>

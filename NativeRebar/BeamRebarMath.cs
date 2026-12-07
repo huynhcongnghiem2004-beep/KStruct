@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace SDK_HD.KStruct.NativeRebar
+{
+    /// <summary>
+    /// Pure geometry, TCVN anchorage, stirrup station, and parsing helpers shared across
+    /// straight-beam, curved-beam, and splice-preview commands (unit-testable without Revit).
+    /// </summary>
+    internal static class BeamRebarMath
+    {
+        internal static bool TryParseMm(string text, out double value)
+        {
+            string normalized = (text ?? string.Empty).Trim().Replace(',', '.');
+            if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                return false;
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        internal static double CalculateTcvnRequiredAnchorageMm(double diameterMm, double concreteRbtMpa,
+            double steelRsMpa, double bondEta1, double areaRatio, double alpha)
+        {
+            if (diameterMm <= 0 || concreteRbtMpa <= 0 || steelRsMpa <= 0 || bondEta1 <= 0 || areaRatio <= 0 || alpha <= 0 ||
+                double.IsNaN(diameterMm) || double.IsInfinity(diameterMm) ||
+                double.IsNaN(concreteRbtMpa) || double.IsInfinity(concreteRbtMpa) ||
+                double.IsNaN(steelRsMpa) || double.IsInfinity(steelRsMpa) ||
+                double.IsNaN(bondEta1) || double.IsInfinity(bondEta1) ||
+                double.IsNaN(areaRatio) || double.IsInfinity(areaRatio) ||
+                double.IsNaN(alpha) || double.IsInfinity(alpha))
+            {
+                throw new InvalidOperationException("Nhập Rbt, Rs, η1, As,cal/As,ef và α dương để tính neo TCVN 5574:2018.");
+            }
+            double eta2 = diameterMm >= 36.0 ? 0.9 : 1.0;
+            // TCVN 5574:2018, 10.3.5.4–10.3.5.5.
+            double baseLength = steelRsMpa * diameterMm / (4.0 * bondEta1 * eta2 * concreteRbtMpa);
+            double calculated = alpha * baseLength * areaRatio;
+            return Math.Max(calculated, Math.Max(Math.Max(15.0 * diameterMm, 200.0), 0.3 * baseLength));
+        }
+
+        internal static List<double> DeduplicateStations(IEnumerable<double> stations, double minTolerance)
+        {
+            if (stations == null) return new List<double>();
+            double tol = Math.Max(1e-9, minTolerance);
+            var sorted = stations.Where(s => !double.IsNaN(s) && !double.IsInfinity(s)).OrderBy(s => s).ToList();
+            var merged = new List<double>(sorted.Count);
+            foreach (double station in sorted)
+            {
+                if (merged.Count == 0 || station - merged[merged.Count - 1] > tol)
+                    merged.Add(station);
+            }
+            return merged;
+        }
+
+        internal static List<double> CalculateSideBarElevations(double bottom, double top, double sideDia,
+            double spacingMm, int requestedCount, double internalToMmFactor = 304.8)
+        {
+            double low = bottom + sideDia;
+            double high = top - sideDia;
+            int count = requestedCount;
+            if (spacingMm > 0 && high > low)
+            {
+                double spanMm = (high - low) * internalToMmFactor;
+                int spacingRows = Math.Max(1, (int)Math.Ceiling(spanMm / spacingMm) - 1);
+                count = Math.Max(count, Math.Min(12, spacingRows));
+            }
+            if (high <= low || count < 1 || count > 12)
+                return new List<double>();
+            var heights = new List<double>(count);
+            for (int i = 0; i < count; i++)
+                heights.Add(low + (high - low) * (i + 1.0) / (count + 1.0));
+            return heights;
+        }
+
+        internal static double CalculateCurvedHookMaxVerticalLeg(bool isTop, double elevationOffset,
+            double centerOffsetZ, double beamHeight, double inset)
+        {
+            double bottomCore = centerOffsetZ - beamHeight / 2.0 + inset;
+            double topCore = centerOffsetZ + beamHeight / 2.0 - inset;
+            return isTop
+                ? Math.Max(0, elevationOffset - bottomCore)
+                : Math.Max(0, topCore - elevationOffset);
+        }
+
+        internal static List<double> CalculateSpliceJointStations(double length, double stock, double lap, bool stagger)
+        {
+            var joints = new List<double>();
+            if (length <= stock) return joints;
+            double advance = stock - lap;
+            if (advance <= 0)
+                throw new InvalidOperationException("Chiều dài nối phải nhỏ hơn chiều dài cây thép.");
+            double station = stagger ? advance / 2.0 : advance;
+            while (station + lap < length)
+            {
+                joints.Add(station);
+                if (length - station <= stock) break;
+                station += advance;
+                if (joints.Count > 200)
+                    throw new InvalidOperationException("Một thanh cần số mối nối vượt giới hạn preview.");
+            }
+            if (joints.Count == 0)
+                joints.Add(stagger ? Math.Min(advance / 2.0, length - lap - 1e-6) : advance);
+            return joints;
+        }
+    }
+}

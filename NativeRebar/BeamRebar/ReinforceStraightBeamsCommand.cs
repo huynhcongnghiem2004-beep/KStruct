@@ -1372,7 +1372,9 @@ namespace SDK_HD.KStruct.NativeRebar
             foreach (Tuple<double, double> span in supportSpans)
                 stations.AddRange(BuildTieStations(doc, options, span.Item1, span.Item2, requestedSpacing));
             stations.AddRange(BuildSecondaryBeamSupplementaryStations(doc, options, f, tieStart, tieEnd));
-            stations = stations.Distinct().OrderBy(station => station).ToList();
+            double stationMergeTol = Math.Max(doc.Application.ShortCurveTolerance * 4,
+                UnitUtils.ConvertToInternalUnits(10, UnitTypeId.Millimeters));
+            stations = BeamRebarMath.DeduplicateStations(stations, stationMergeTol);
             if (stations.Count > 1000) throw new InvalidOperationException("Bước đai tạo ra hơn 1000 đai cho một dầm.");
             int tieIndex = 0;
             for (int stationIndex = 0; stationIndex < stations.Count;)
@@ -1718,12 +1720,32 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (bar == null) throw new InvalidOperationException("Revit không tạo được thép dọc.");
                 if (makeDistributedSet)
                 {
+                    if (!bar.IsRebarShapeDriven())
+                    {
+                        // FreeForm fallback (e.g., bent/hooked top bar without a matching project Shape)
+                        // cannot use RebarShapeDrivenAccessor; place the remaining lanes as individual bars.
+                        SetPartition(bar, beam.Id);
+                        for (int extraLane = 1; extraLane < count; extraLane++)
+                        {
+                            double extraW = minW + (maxW - minW) * extraLane / (count - 1.0);
+                            XYZ extraOffset = f.Width * (extraW - w);
+                            Transform shift = Transform.CreateTranslation(extraOffset);
+                            var shiftedCurves = curves.Select(c => c.CreateTransformed(shift)).ToList();
+                            Rebar extraBar = CreateFromSelectedBeamShape(doc, shape, RebarStyle.Standard, type,
+                                startDown > 0 || endDown > 0 ? null : startHook,
+                                startDown > 0 || endDown > 0 ? null : endHook, beam, f.Width,
+                                shiftedCurves, startOrient, endOrient, groupName + " dầm " + beam.Id.Value,
+                                allowFreeForm);
+                            if (extraBar == null) throw new InvalidOperationException("Revit không tạo được thép dọc.");
+                            SetPartition(extraBar, beam.Id);
+                        }
+                        continue;
+                    }
                     try
                     {
-                        if (!bar.IsRebarShapeDriven())
-                            throw new InvalidOperationException("Rebar tạo ra không phải Shape Driven.");
                         using (RebarShapeDrivenAccessor accessor = bar.GetShapeDrivenAccessor())
                             accessor.SetLayoutAsFixedNumber(count, maxW - minW, true, true, true);
+                        doc.Regenerate();
                         if (bar.NumberOfBarPositions != count)
                             throw new InvalidOperationException("Số vị trí sau khi đặt layout không khớp yêu cầu.");
                     }
@@ -1739,14 +1761,10 @@ namespace SDK_HD.KStruct.NativeRebar
         internal static double CalculateTcvnRequiredAnchorageMm(RebarBarType barType, double concreteRbtMpa,
             double steelRsMpa, double bondEta1, double areaRatio, double alpha)
         {
-            if (barType == null || concreteRbtMpa <= 0 || steelRsMpa <= 0 || bondEta1 <= 0 || areaRatio <= 0 || alpha <= 0)
+            if (barType == null)
                 throw new InvalidOperationException("Nhập Rbt, Rs, η1, As,cal/As,ef và α dương để tính neo TCVN 5574:2018.");
             double d = UnitUtils.ConvertFromInternalUnits(barType.BarNominalDiameter, UnitTypeId.Millimeters);
-            double eta2 = d >= 36.0 ? 0.9 : 1.0;
-            // TCVN 5574:2018, 10.3.5.4–10.3.5.5.
-            double baseLength = steelRsMpa * d / (4.0 * bondEta1 * eta2 * concreteRbtMpa);
-            double calculated = alpha * baseLength * areaRatio;
-            return Math.Max(calculated, Math.Max(Math.Max(15.0 * d, 200.0), 0.3 * baseLength));
+            return BeamRebarMath.CalculateTcvnRequiredAnchorageMm(d, concreteRbtMpa, steelRsMpa, bondEta1, areaRatio, alpha);
         }
 
         private static void CreateSideBars(Document doc, FamilyInstance beam, Frame f, RebarBarType type, RebarShape shape, int count,
@@ -1758,21 +1776,14 @@ namespace SDK_HD.KStruct.NativeRebar
             double sideInset = cover + tieDia + type.BarNominalDiameter / 2.0;
             double left = f.WidthCenter - f.HalfWidth + sideInset;
             double right = f.WidthCenter + f.HalfWidth - sideInset;
-            double low = bottom + type.BarNominalDiameter;
-            double high = top - type.BarNominalDiameter;
-            if (spacingMm > 0 && high > low)
-            {
-                int spacingRows = Math.Max(1, (int)Math.Ceiling(UnitUtils.ConvertFromInternalUnits(high - low, UnitTypeId.Millimeters) / spacingMm) - 1);
-                count = Math.Max(count, Math.Min(12, spacingRows));
-            }
-            if (right <= left || high <= low || count < 1 || count > 12)
+            List<double> heights = BeamRebarMath.CalculateSideBarElevations(bottom, top, type.BarNominalDiameter, spacingMm, count);
+            if (right <= left || heights.Count == 0)
                 throw new InvalidOperationException("Thép chống phình không vừa chiều rộng hoặc chiều cao tiết diện.");
             double anchorage = UnitUtils.ConvertToInternalUnits(Math.Max(0, anchorageMm), UnitTypeId.Millimeters);
             start = Math.Max(-f.HalfLength + cover, start - anchorage);
             end = Math.Min(f.HalfLength - cover, end + anchorage);
-            for (int i = 0; i < count; i++)
+            foreach (double height in heights)
             {
-                double height = low + (high - low) * (i + 1.0) / (count + 1.0);
                 foreach (double width in new[] { left, right })
                 {
                     XYZ a = Point(f, width, height, start), b = Point(f, width, height, end);
