@@ -59,8 +59,14 @@ namespace KStruct.Tests
             var y = plan.Sets.Single(p => p.Direction == BarDirection.AlongY);
             Assert.Equal(7, x.Count);                 // span 1088 / 200 -> 6 khoảng
             Assert.Equal(181.333, x.Step.Y, 3);
+            Assert.True(x.UsesMaximumSpacing);
+            Assert.Equal(200, x.MaxSpacing, 6);
+            Assert.Equal(1088, x.ArrayLengthMm, 6);
             Assert.Equal(10, y.Count);                // span 1688 / 200 -> 9 khoảng
             Assert.Equal(187.556, y.Step.X, 3);
+            Assert.True(y.UsesMaximumSpacing);
+            Assert.Equal(200, y.MaxSpacing, 6);
+            Assert.Equal(1688, y.ArrayLengthMm, 6);
         }
 
         [Fact]
