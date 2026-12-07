@@ -6,9 +6,16 @@ using System.Xml.Serialization;
 using Autodesk.Revit.DB.Structure;
 namespace Autodesk.Revit.DB {
  public sealed class ElementId { public long Value; public override string ToString() => Value.ToString(); }
- public enum BuiltInCategory { OST_RebarTags, OST_StructuralFramingTags, OST_StructuralColumnTags }
+ public enum BuiltInCategory { OST_RebarTags, OST_StructuralFramingTags, OST_StructuralColumnTags, OST_DetailComponents }
+ public enum ViewDetailLevel { Coarse, Medium, Fine }
+ public class Options { public ViewDetailLevel DetailLevel { get; set; } }
+ public class XYZ { public double X, Y, Z; }
+ public class GeometryObject {}
+ public class Curve : GeometryObject { public bool IsBound => false; public IList<XYZ> Tessellate() => new List<XYZ>(); }
+ public class GeometryElement : List<GeometryObject> {}
+ public class GeometryInstance : GeometryObject { public GeometryElement GetSymbolGeometry() => null; }
  public class Document {}
- public class ElementType { public string FamilyName; public string Name; }
+ public class ElementType { public string FamilyName; public string Name; public GeometryElement get_Geometry(Options options) => null; }
  public class FilteredElementCollector : List<ElementType> {
   public FilteredElementCollector(Document doc) {}
   public FilteredElementCollector OfCategory(BuiltInCategory cat) => this;
@@ -119,6 +126,8 @@ internal sealed class Options
             [XmlIgnore] public List<BeamPreviewSection> RebarBeamSections = new List<BeamPreviewSection>();
             [XmlIgnore] public bool PickSecondaryBeamsRequested;
             [XmlIgnore] public List<long> SelectedSecondaryBeamIds = new List<long>();
+            [XmlIgnore] public SDK_HD.KStruct.RevitPreview.ProjectBreakLineSnapshot ProjectBreakLines;
+            [XmlIgnore] public string SelectedBreakLineLabel;
         }
  internal static List<Tuple<double, double>> BuildSupportReinforcementRanges(IList<Tuple<double, double>> spans)
         {

@@ -148,6 +148,8 @@ namespace SDK_HD.KStruct.NativeRebar
             [XmlIgnore] public List<BeamPreviewSection> RebarBeamSections = new List<BeamPreviewSection>();
             [XmlIgnore] public bool PickSecondaryBeamsRequested;
             [XmlIgnore] public List<long> SelectedSecondaryBeamIds = new List<long>();
+            [XmlIgnore] public SDK_HD.KStruct.RevitPreview.ProjectBreakLineSnapshot ProjectBreakLines;
+            [XmlIgnore] public string SelectedBreakLineLabel;
         }
 
         private sealed class Frame
@@ -2085,6 +2087,12 @@ namespace SDK_HD.KStruct.NativeRebar
         internal static Options ChooseOptions(IntPtr owner, IList<RebarBarType> types, IList<RebarHookType> hookTypes,
             Options defaults, bool settingsOnly, string titleOverride = null, Document doc = null)
         {
+            if (doc != null && defaults != null && defaults.ProjectBreakLines == null)
+            {
+                defaults.ProjectBreakLines = SDK_HD.KStruct.RevitPreview.RevitProjectBreakLineCatalog.Read(doc);
+                if (string.IsNullOrWhiteSpace(defaults.SelectedBreakLineLabel))
+                    defaults.SelectedBreakLineLabel = defaults.ProjectBreakLines.DefaultLabel;
+            }
             Options options = BeamRebarEditorWindow.ShowQuick(owner, types, hookTypes, defaults, settingsOnly, titleOverride);
             return options == null || doc == null ? options : BeamRebarShapeSelectionWindow.AutoAssign(doc, options);
 #pragma warning disable CS0162

@@ -68,6 +68,145 @@ namespace SDK_HD.KStruct.RevitPreview
         }
     }
 
+    public sealed class ProjectBreakLineItem
+    {
+        public string Label { get; set; }
+        public List<double[]> NormalizedSegments { get; set; } = new List<double[]>();
+    }
+
+    public sealed class ProjectBreakLineSnapshot
+    {
+        public List<ProjectBreakLineItem> Items { get; set; } = new List<ProjectBreakLineItem>();
+        public string DefaultLabel { get; set; }
+    }
+
+    // Read-only inspector for Break Line Detail Item families already loaded in the Revit project.
+    public static class RevitProjectBreakLineCatalog
+    {
+        public static ProjectBreakLineSnapshot Read(Document doc)
+        {
+            var result = new ProjectBreakLineSnapshot();
+            if (doc == null) return result;
+            try
+            {
+                var detailTypes = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .WhereElementIsElementType()
+                    .Cast<ElementType>()
+                    .Where(t => t != null)
+                    .ToList();
+
+                var candidates = detailTypes
+                    .Where(t => IsBreakLineName(t.FamilyName) || IsBreakLineName(t.Name))
+                    .OrderByDescending(t => ScoreBreakLineName(t.FamilyName, t.Name))
+                    .ThenBy(t => t.FamilyName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (ElementType sym in candidates)
+                {
+                    string label = string.IsNullOrWhiteSpace(sym.FamilyName)
+                        ? sym.Name
+                        : sym.FamilyName + " : " + sym.Name;
+                    if (result.Items.Any(i => string.Equals(i.Label, label, StringComparison.OrdinalIgnoreCase)))
+                        continue;
+                    result.Items.Add(new ProjectBreakLineItem
+                    {
+                        Label = label,
+                        NormalizedSegments = ExtractNormalized2DSegments(sym)
+                    });
+                }
+                if (result.Items.Count > 0)
+                    result.DefaultLabel = result.Items[0].Label;
+            }
+            catch
+            {
+                // Strictly read-only preview helper; never block or modify document.
+            }
+            return result;
+        }
+
+        public static bool IsBreakLineName(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string s = text.ToLowerInvariant();
+            return s.Contains("break") || s.Contains("ngat") || s.Contains("ngắt") ||
+                s.Contains("cat net") || s.Contains("net cat") || s.Contains("nét cắt");
+        }
+
+        private static int ScoreBreakLineName(string familyName, string typeName)
+        {
+            string combined = ((familyName ?? "") + " " + (typeName ?? "")).ToLowerInvariant();
+            int score = 0;
+            if (combined.Contains("break line") || combined.Contains("breakline")) score += 20;
+            if (combined.Contains("m_break")) score += 10;
+            if (combined.Contains("detail") || combined.Contains("mask")) score += 4;
+            return score;
+        }
+
+        private static List<double[]> ExtractNormalized2DSegments(ElementType symbol)
+        {
+            var segments = new List<double[]>();
+            try
+            {
+                var raw = new List<double[]>();
+                var geom = symbol.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine });
+                if (geom != null) Collect2DCurves(geom, raw);
+                if (raw.Count == 0) return segments;
+
+                double minX = raw.Min(s => Math.Min(s[0], s[2]));
+                double maxX = raw.Max(s => Math.Max(s[0], s[2]));
+                double minY = raw.Min(s => Math.Min(s[1], s[3]));
+                double maxY = raw.Max(s => Math.Max(s[1], s[3]));
+                double spanX = maxX - minX;
+                double spanY = maxY - minY;
+                if (spanX < 1e-6 && spanY < 1e-6) return segments;
+
+                // Orient longest span horizontally so the breakline fits horizontal column cuts.
+                bool transpose = spanY > spanX * 1.2;
+                double uMin = transpose ? minY : minX;
+                double uSpan = Math.Max(1e-6, transpose ? spanY : spanX);
+                double vMid = transpose ? (minX + maxX) * 0.5 : (minY + maxY) * 0.5;
+                double vSpan = Math.Max(1e-6, transpose ? spanX : spanY);
+
+                foreach (double[] s in raw.Take(48))
+                {
+                    double u1 = ((transpose ? s[1] : s[0]) - uMin) / uSpan;
+                    double v1 = ((transpose ? s[0] : s[1]) - vMid) / vSpan;
+                    double u2 = ((transpose ? s[3] : s[2]) - uMin) / uSpan;
+                    double v2 = ((transpose ? s[2] : s[3]) - vMid) / vSpan;
+                    segments.Add(new[] { u1, v1, u2, v2 });
+                }
+            }
+            catch
+            {
+                // Some detail item symbols only produce geometry when placed; fallback to standard Revit zigzag.
+            }
+            return segments;
+        }
+
+        private static void Collect2DCurves(GeometryElement geom, List<double[]> target)
+        {
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is Curve curve && curve.IsBound)
+                {
+                    IList<XYZ> pts = curve.Tessellate();
+                    for (int i = 1; i < pts.Count; i++)
+                    {
+                        target.Add(new[] { pts[i - 1].X, pts[i - 1].Y, pts[i].X, pts[i].Y });
+                        if (target.Count >= 48) return;
+                    }
+                }
+                else if (obj is GeometryInstance inst)
+                {
+                    GeometryElement symGeom = inst.GetSymbolGeometry();
+                    if (symGeom != null) Collect2DCurves(symGeom, target);
+                }
+            }
+        }
+    }
+
     // Shared Revit-style WPF drafting primitives for Sheet, Plan, Elevation, and Section simulation.
     public static class RevitDraftingPrimitives
     {
@@ -252,15 +391,31 @@ namespace SDK_HD.KStruct.RevitPreview
         }
 
         public static void DrawBreakLineH(Canvas canvas, double x1, double x2, double y,
-            Brush stroke = null, double thickness = 1.0, double overhang = 4.0, double zigzagHalfW = 3.5, double zigzagAmp = 3.5)
+            Brush stroke = null, double thickness = 1.0, double overhang = 4.0, double zigzagHalfW = 3.5, double zigzagAmp = 3.5,
+            IList<double[]> normalizedFamilySegments = null)
         {
             double left = Math.Min(x1, x2) - overhang;
             double right = Math.Max(x1, x2) + overhang;
+            Brush pen = stroke ?? Brush("#0F172A");
+            if (normalizedFamilySegments != null && normalizedFamilySegments.Count > 0)
+            {
+                double span = Math.Max(4.0, right - left);
+                double amp = zigzagAmp * 2.0;
+                foreach (double[] seg in normalizedFamilySegments)
+                {
+                    if (seg == null || seg.Length < 4) continue;
+                    DrawLine(canvas,
+                        left + seg[0] * span, y - seg[1] * amp,
+                        left + seg[2] * span, y - seg[3] * amp,
+                        pen, thickness);
+                }
+                return;
+            }
             double mid = (left + right) * 0.5;
             double zw = Math.Min(zigzagHalfW, Math.Max(2.0, (right - left) * 0.2));
             canvas.Children.Add(new WpfPolyline
             {
-                Stroke = stroke ?? Brush("#0F172A"),
+                Stroke = pen,
                 StrokeThickness = thickness,
                 StrokeLineJoin = PenLineJoin.Miter,
                 Points = new PointCollection

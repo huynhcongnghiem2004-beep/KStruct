@@ -49,6 +49,9 @@ namespace SDK_HD.KStruct.RevitPreview
         public double StirrupSupportOffsetMm { get; set; } = 50;
         public string TieLabel { get; set; } = "Ø8";
         public string ActiveGroupKey { get; set; }
+        public bool ShowColumnBreakLines { get; set; } = true;
+        public string BreakLineFamilyLabel { get; set; }
+        public List<double[]> BreakLineSegments { get; set; }
         public List<BeamRebarSimSupport> Supports { get; set; } = new List<BeamRebarSimSupport>();
         public List<BeamRebarSimBar> Bars { get; set; } = new List<BeamRebarSimBar>();
     }
@@ -136,8 +139,16 @@ namespace SDK_HD.KStruct.RevitPreview
                     supportFill, null, 0);
                 RevitDraftingPrimitives.DrawLine(canvas, colLeft, colTop, colLeft, colBottom, outline, 1.1);
                 RevitDraftingPrimitives.DrawLine(canvas, colRight, colTop, colRight, colBottom, outline, 1.1);
-                RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colTop, outline, 1.1, 4.0, 3.5, 3.5);
-                RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colBottom, outline, 1.1, 4.0, 3.5, 3.5);
+                if (input.ShowColumnBreakLines)
+                {
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colTop, outline, 1.1, 4.0, 3.5, 3.5, input.BreakLineSegments);
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colBottom, outline, 1.1, 4.0, 3.5, 3.5, input.BreakLineSegments);
+                }
+                else
+                {
+                    RevitDraftingPrimitives.DrawLine(canvas, colLeft, colTop, colRight, colTop, outline, 1.1);
+                    RevitDraftingPrimitives.DrawLine(canvas, colLeft, colBottom, colRight, colBottom, outline, 1.1);
+                }
                 RevitDraftingPrimitives.DrawLine(canvas, cx, vp1Top + 14, cx, beamBottom + 36,
                     gridColor, 0.75, new DoubleCollection { 5, 2, 1.5, 2 });
                 string axisName = !string.IsNullOrWhiteSpace(sup.AxisLabel) ? sup.AxisLabel : autoAxis.ToString(CultureInfo.InvariantCulture);
@@ -272,11 +283,15 @@ namespace SDK_HD.KStruct.RevitPreview
                 concrete, outline, stirrupColor, topColor, topExtraColor, botColor, botExtraColor, sideColor);
 
             // Bottom sheet note
+            string breakNote = !input.ShowColumnBreakLines
+                ? "Breakline: Tắt"
+                : (!string.IsNullOrWhiteSpace(input.BreakLineFamilyLabel)
+                    ? "Breakline (project): " + input.BreakLineFamilyLabel
+                    : "Breakline: Mặc định");
             RevitDraftingPrimitives.DrawText(canvas, left, pad + sheetH - 16,
-                "Giả lập Revit 2024 · Tiết diện " + beamWidthMm.ToString("0", CultureInfo.InvariantCulture) + "×" +
+                "Giả lập Revit 2024 · " + beamWidthMm.ToString("0", CultureInfo.InvariantCulture) + "×" +
                 beamHeightMm.ToString("0", CultureInfo.InvariantCulture) + " mm · L = " +
-                beamLengthMm.ToString("0", CultureInfo.InvariantCulture) + " mm · Bảo vệ " +
-                input.CoverMm.ToString("0", CultureInfo.InvariantCulture) + " mm (chưa kiểm tra hình học Revit)",
+                beamLengthMm.ToString("0", CultureInfo.InvariantCulture) + " mm · " + breakNote,
                 8, RevitDraftingPrimitives.Brush("#0369A1"), true);
         }
 
