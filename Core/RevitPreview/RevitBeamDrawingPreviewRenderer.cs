@@ -60,10 +60,19 @@ namespace SDK_HD.KStruct.RevitPreview
                 double beamH = Math.Min(56, vpH * 0.34);
                 double beamY = vpTop + (vpH - beamH) * 0.48;
 
-                // Supports (columns at both ends)
+                // Supports (columns at both ends) with Revit breaklines
                 double colW = 24;
-                RevitDraftingPrimitives.DrawRect(canvas, beamX - colW, beamY - 14, colW, beamH + 34, supportBrush, RevitDraftingPrimitives.Brush("#0F172A"), 1.2);
-                RevitDraftingPrimitives.DrawRect(canvas, beamX + beamW, beamY - 14, colW, beamH + 34, supportBrush, RevitDraftingPrimitives.Brush("#0F172A"), 1.2);
+                double colTop = beamY - 14;
+                double colBottom = beamY + beamH + 20;
+                Brush colStroke = RevitDraftingPrimitives.Brush("#0F172A");
+                foreach (double colX in new[] { beamX - colW, beamX + beamW })
+                {
+                    RevitDraftingPrimitives.DrawRect(canvas, colX, colTop, colW, colBottom - colTop, supportBrush, null, 0);
+                    RevitDraftingPrimitives.DrawLine(canvas, colX, colTop, colX, colBottom, colStroke, 1.2);
+                    RevitDraftingPrimitives.DrawLine(canvas, colX + colW, colTop, colX + colW, colBottom, colStroke, 1.2);
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, colX, colX + colW, colTop, colStroke, 1.1, 4.0, 3.5, 3.5);
+                    RevitDraftingPrimitives.DrawBreakLineH(canvas, colX, colX + colW, colBottom, colStroke, 1.1, 4.0, 3.5, 3.5);
+                }
 
                 // Beam body
                 RevitDraftingPrimitives.DrawRect(canvas, beamX, beamY, beamW, beamH, concrete, RevitDraftingPrimitives.Brush("#0F172A"), 1.6);

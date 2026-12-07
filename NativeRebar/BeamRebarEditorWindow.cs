@@ -3336,14 +3336,21 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (support.Kind != "Cột giao") continue;
                 double widthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, widthMm * scale));
+                double colLeft = x - supportWidth / 2;
+                double colRight = x + supportWidth / 2;
+                double colTop = bottom - 2;
+                double colHeight = Math.Max(20, supportBottom - bottom + 12);
+                double colBottom = colTop + colHeight;
                 var column = new Rectangle
                 {
                     Width = supportWidth,
-                    Height = Math.Max(20, supportBottom - bottom + 12),
-                    Fill = new SolidColorBrush(Color.FromRgb(232, 236, 241)),
-                    Stroke = concreteEdge, StrokeThickness = 1
+                    Height = colHeight,
+                    Fill = new SolidColorBrush(Color.FromRgb(232, 236, 241))
                 };
-                Canvas.SetLeft(column, x - supportWidth / 2); Canvas.SetTop(column, bottom - 2); canvas.Children.Add(column);
+                Canvas.SetLeft(column, colLeft); Canvas.SetTop(column, colTop); canvas.Children.Add(column);
+                canvas.Children.Add(new Line { X1 = colLeft, X2 = colLeft, Y1 = colTop, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                canvas.Children.Add(new Line { X1 = colRight, X2 = colRight, Y1 = colTop, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colBottom, concreteEdge, 1.0, 4.0, 3.5, 3.5);
 
                 var axis = new Line { X1 = x, X2 = x, Y1 = dimY + 9, Y2 = axisY - 12, Stroke = thin, StrokeThickness = 0.8, StrokeDashArray = new DoubleCollection { 3, 3 } };
                 canvas.Children.Add(axis);
@@ -3398,8 +3405,15 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (support == null || support.Kind != "Cột giao") continue;
                 double supportWidthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, supportWidthMm * scale));
-                var columnCap = new Rectangle { Width = supportWidth, Height = 10, Fill = concrete, Stroke = concreteEdge, StrokeThickness = 1 };
-                Canvas.SetLeft(columnCap, x - supportWidth / 2); Canvas.SetTop(columnCap, top - 9); canvas.Children.Add(columnCap);
+                double capLeft = x - supportWidth / 2;
+                double capRight = x + supportWidth / 2;
+                double capTop = top - 9;
+                double capBottom = capTop + 10;
+                var columnCap = new Rectangle { Width = supportWidth, Height = 10, Fill = concrete };
+                Canvas.SetLeft(columnCap, capLeft); Canvas.SetTop(columnCap, capTop); canvas.Children.Add(columnCap);
+                canvas.Children.Add(new Line { X1 = capLeft, X2 = capLeft, Y1 = capTop, Y2 = capBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                canvas.Children.Add(new Line { X1 = capRight, X2 = capRight, Y1 = capTop, Y2 = capBottom, Stroke = concreteEdge, StrokeThickness = 1 });
+                RevitDraftingPrimitives.DrawBreakLineH(canvas, capLeft, capRight, capTop, concreteEdge, 1.0, 4.0, 3.5, 3.5);
                 double columnDimY = bottom + (tiesVisible ? 48 : 24);
                 canvas.Children.Add(new Line { X1 = x - supportWidth / 2, X2 = x - supportWidth / 2, Y1 = bottom + 3, Y2 = columnDimY, Stroke = thin, StrokeThickness = 0.7 });
                 canvas.Children.Add(new Line { X1 = x + supportWidth / 2, X2 = x + supportWidth / 2, Y1 = bottom + 3, Y2 = columnDimY, Stroke = thin, StrokeThickness = 0.7 });

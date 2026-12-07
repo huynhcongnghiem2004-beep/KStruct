@@ -120,7 +120,7 @@ namespace SDK_HD.KStruct.RevitPreview
             Func<double, double> mapX = mm =>
                 beamLeft + Math.Max(0, Math.Min(1, mm / beamLengthMm)) * beamDrawW;
 
-            // Grid centerlines & bubbles for primary supports
+            // Grid centerlines, column stubs with Revit breaklines, & bubbles for primary supports
             int autoAxis = 1;
             foreach (var sup in primarySupports)
             {
@@ -128,8 +128,16 @@ namespace SDK_HD.KStruct.RevitPreview
                 double sx2 = mapX(sup.EndMm);
                 double sw = Math.Max(14, sx2 - sx1);
                 double cx = (sx1 + sx2) * 0.5;
-                RevitDraftingPrimitives.DrawRect(canvas, cx - sw * 0.5, beamTop - 16, sw, beamDrawH + 46,
-                    supportFill, outline, 1.1);
+                double colLeft = cx - sw * 0.5;
+                double colRight = cx + sw * 0.5;
+                double colTop = beamTop - 16;
+                double colBottom = beamBottom + 30;
+                RevitDraftingPrimitives.DrawRect(canvas, colLeft, colTop, sw, colBottom - colTop,
+                    supportFill, null, 0);
+                RevitDraftingPrimitives.DrawLine(canvas, colLeft, colTop, colLeft, colBottom, outline, 1.1);
+                RevitDraftingPrimitives.DrawLine(canvas, colRight, colTop, colRight, colBottom, outline, 1.1);
+                RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colTop, outline, 1.1, 4.0, 3.5, 3.5);
+                RevitDraftingPrimitives.DrawBreakLineH(canvas, colLeft, colRight, colBottom, outline, 1.1, 4.0, 3.5, 3.5);
                 RevitDraftingPrimitives.DrawLine(canvas, cx, vp1Top + 14, cx, beamBottom + 36,
                     gridColor, 0.75, new DoubleCollection { 5, 2, 1.5, 2 });
                 string axisName = !string.IsNullOrWhiteSpace(sup.AxisLabel) ? sup.AxisLabel : autoAxis.ToString(CultureInfo.InvariantCulture);

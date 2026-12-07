@@ -251,6 +251,30 @@ namespace SDK_HD.KStruct.RevitPreview
             }
         }
 
+        public static void DrawBreakLineH(Canvas canvas, double x1, double x2, double y,
+            Brush stroke = null, double thickness = 1.0, double overhang = 4.0, double zigzagHalfW = 3.5, double zigzagAmp = 3.5)
+        {
+            double left = Math.Min(x1, x2) - overhang;
+            double right = Math.Max(x1, x2) + overhang;
+            double mid = (left + right) * 0.5;
+            double zw = Math.Min(zigzagHalfW, Math.Max(2.0, (right - left) * 0.2));
+            canvas.Children.Add(new WpfPolyline
+            {
+                Stroke = stroke ?? Brush("#0F172A"),
+                StrokeThickness = thickness,
+                StrokeLineJoin = PenLineJoin.Miter,
+                Points = new PointCollection
+                {
+                    new Point(left, y),
+                    new Point(mid - zw, y),
+                    new Point(mid - zw * 0.35, y - zigzagAmp),
+                    new Point(mid + zw * 0.35, y + zigzagAmp),
+                    new Point(mid + zw, y),
+                    new Point(right, y)
+                }
+            });
+        }
+
         public static void DrawRebarTagLeader(Canvas canvas, double anchorX, double anchorY, double textX, double textY,
             string label, Brush brush, RebarTagPreviewKind kind)
         {
