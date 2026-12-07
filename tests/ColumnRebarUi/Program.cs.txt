@@ -37,7 +37,7 @@ internal static class Program
             Require(tabs.Items.Count == 4, "Missing column tabs.");
             var quickOverwrite = (CheckBox)window.FindName("QuickOverwriteCheck");
             var detailOverwrite = (CheckBox)window.FindName("OverwriteCheck");
-            Require(quickOverwrite != null && quickOverwrite.Visibility == Visibility.Visible,
+            Require(quickOverwrite != null && quickOverwrite.Visibility == System.Windows.Visibility.Visible,
                 "QuickOverwriteCheck must be visible on the V4 command bar.");
             Require(window.ReplaceOld && quickOverwrite.IsChecked == true && detailOverwrite.IsChecked == true,
                 "Column V4 must enable replacing owned KStruct rebar by default.");
