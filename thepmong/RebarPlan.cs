@@ -40,6 +40,11 @@ namespace SDK_HD.KStruct.FootingRebar
         /// <summary>Vector dịch chuyển từ thanh này sang thanh kế tiếp (mm).</summary>
         public Point3 Step { get; }
         public int Count { get; }
+        /// <summary>Bước rải tối đa theo thiết kế (mm), dùng cho Layout Rule = Maximum Spacing trong Revit.</summary>
+        public double MaxSpacing { get; }
+        /// <summary>Chiều dài vùng rải từ tim thanh đầu đến tim thanh cuối (mm).</summary>
+        public double ArrayLengthMm { get; }
+        public bool UsesMaximumSpacing => Count > 1 && MaxSpacing > 1e-6 && ArrayLengthMm > 1e-6;
         /// <summary>Là đai cấu tạo khép kín (StirrupTie) hay cốt thép tiêu chuẩn (Standard).</summary>
         public bool IsStirrup { get; }
 
@@ -50,24 +55,34 @@ namespace SDK_HD.KStruct.FootingRebar
         public Point3 FirstEnd => FirstBarPoints != null && FirstBarPoints.Count > 1 ? FirstBarPoints[FirstBarPoints.Count - 1] : default;
 
         public BarSet(string name, BarDirection direction, double diameter,
-                      Point3 firstStart, Point3 firstEnd, Point3 step, int count)
+                      Point3 firstStart, Point3 firstEnd, Point3 step, int count,
+                      double maxSpacing = 0, double arrayLengthMm = 0)
             : this(name, direction, diameter, new[] { firstStart, firstEnd }, step, count, false,
-                   direction == BarDirection.AlongX ? new Point3(0, 1, 0) : new Point3(1, 0, 0))
+                   direction == BarDirection.AlongX ? new Point3(0, 1, 0) : new Point3(1, 0, 0),
+                   maxSpacing, arrayLengthMm)
         {
         }
 
         public BarSet(string name, BarDirection direction, double diameter,
                       IReadOnlyList<Point3> firstBarPoints, Point3 step, int count,
-                      bool isStirrup = false, Point3? localNormal = null)
+                      bool isStirrup = false, Point3? localNormal = null,
+                      double maxSpacing = 0, double arrayLengthMm = 0)
         {
             if (firstBarPoints == null || firstBarPoints.Count < 2)
                 throw new ArgumentException("Mỗi thanh thép phải có tối thiểu 2 điểm.");
+            if (double.IsNaN(maxSpacing) || double.IsInfinity(maxSpacing) || maxSpacing < 0)
+                throw new ArgumentException("Bước rải tối đa phải là số hữu hạn không âm.");
+            if (double.IsNaN(arrayLengthMm) || double.IsInfinity(arrayLengthMm) || arrayLengthMm < 0)
+                throw new ArgumentException("Chiều dài vùng rải phải là số hữu hạn không âm.");
             Name = name;
             Direction = direction;
             Diameter = diameter;
             FirstBarPoints = firstBarPoints;
             Step = step;
             Count = Math.Max(1, count);
+            double stepMm = Math.Sqrt(step.X * step.X + step.Y * step.Y + step.Z * step.Z);
+            ArrayLengthMm = Count > 1 ? (arrayLengthMm > 0 ? arrayLengthMm : stepMm * (Count - 1)) : 0;
+            MaxSpacing = maxSpacing > 0 ? maxSpacing : stepMm;
             IsStirrup = isStirrup;
 
             if (localNormal.HasValue)

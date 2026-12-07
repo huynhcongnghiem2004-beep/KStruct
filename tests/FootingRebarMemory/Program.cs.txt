@@ -32,6 +32,49 @@ internal static class Program
             Check(read.Top.Enabled && read.Top.AlongX.HookType == HookTypeOption.HookDown && read.SideTies.Enabled && read.SideTies.Diameter == 10 && read.SideTies.Spacing == 200, "Top/ties must round-trip");
             var builder = new BottomLayerBuilder();
             var first = builder.Build(new FootingModel(2400,1800,700), read);
+            Check(first.Sets.Count == 5 && first.Sets.All(s => s.UsesMaximumSpacing),
+                "All multi-bar footing rebar sets (bottom, top, side ties) must use Maximum Spacing");
+            Check(Math.Abs(first.Sets.Single(s => s.Name == "Bottom-X").MaxSpacing - 150) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "Bottom-X").ArrayLengthMm - 1684) < 1e-6,
+                "Bottom-X must carry exact design Maximum Spacing and center-to-center array length");
+            Check(Math.Abs(first.Sets.Single(s => s.Name == "Bottom-Y").MaxSpacing - 175) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "Bottom-Y").ArrayLengthMm - 2286) < 1e-6,
+                "Bottom-Y must carry exact design Maximum Spacing and center-to-center array length");
+            Check(Math.Abs(first.Sets.Single(s => s.Name == "Top-Y").MaxSpacing - 200) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "Top-Y").ArrayLengthMm - 2288) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "Top-X").MaxSpacing - 200) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "Top-X").ArrayLengthMm - 1688) < 1e-6,
+                "Top layers must carry exact design Maximum Spacing and center-to-center array length");
+            Check(Math.Abs(first.Sets.Single(s => s.Name == "SideTies").MaxSpacing - 200) < 1e-6 &&
+                  Math.Abs(first.Sets.Single(s => s.Name == "SideTies").ArrayLengthMm - 340) < 1e-6,
+                "Side ties must carry exact design Maximum Spacing and vertical array length");
+            var singleBarSet = new BarSet("Single", BarDirection.AlongX, 12,
+                new Point3(50, 50, 56), new Point3(950, 50, 56), new Point3(0, 0, 0), 1, 200, 0);
+            Check(!singleBarSet.UsesMaximumSpacing && singleBarSet.ArrayLengthMm == 0,
+                "Single-bar fallback set must not pass zero array length to Maximum Spacing");
+            Reject(() => new BarSet("BadSpacing", BarDirection.AlongX, 12,
+                new Point3(50, 50, 56), new Point3(950, 50, 56), new Point3(0, 150, 0), 3, -150, 300),
+                "Negative maxSpacing must be rejected");
+            Reject(() => new BarSet("BadArrayLen", BarDirection.AlongX, 12,
+                new Point3(50, 50, 56), new Point3(950, 50, 56), new Point3(0, 150, 0), 3, 150, double.NaN),
+                "NaN arrayLengthMm must be rejected");
+            var root = new DirectoryInfo(Directory.GetCurrentDirectory());
+            while (root != null && !Directory.Exists(Path.Combine(root.FullName, ".github"))) root = root.Parent;
+            Check(root != null, "Locate repository root for footing Maximum Spacing layout checks");
+            string factorySource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/RebarFactory.cs"));
+            Check(factorySource.Contains("SetLayoutAsMaximumSpacing(") && !factorySource.Contains("SetLayoutAsFixedNumber("),
+                "thepmong/RebarFactory.cs must create footing rebar sets with Maximum Spacing, never Fixed Number");
+            string postCheckSource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/PostCheck.cs"));
+            Check(postCheckSource.Contains("RebarLayoutRule.MaximumSpacing") && postCheckSource.Contains("rebar.MaxSpacing"),
+                "thepmong/PostCheck.cs must verify Maximum Spacing layout rule and MaxSpacing");
+            string isolatedSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/IsolatedFootingRebar/ReinforceIsolatedFootingsCommand.cs"));
+            Check(isolatedSource.Contains("SetLayoutAsMaximumSpacing(") && !isolatedSource.Contains("SetLayoutAsFixedNumber("),
+                "ReinforceIsolatedFootingsCommand.cs must use Maximum Spacing without Fixed Number");
+            string retainingFootingSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceRetainingWallCommand.cs"));
+            Check(retainingFootingSource.Contains("CreateFootingDirectionSets(") &&
+                  retainingFootingSource.Contains("SetLayoutAsMaximumSpacing(") &&
+                  !retainingFootingSource.Contains("SetLayoutAsFixedNumber("),
+                "Strip/retaining-wall footing reinforcement must group uniform runs as Maximum Spacing sets");
             var changed = builder.Build(new FootingModel(2400,2600,700), read);
             Check(first.Sets.Single(s=>s.Name=="Bottom-X").Count != changed.Sets.Single(s=>s.Name=="Bottom-X").Count, "Restoring settings must use fresh host geometry");
             var edit = FootingRebarPreference.From(read);

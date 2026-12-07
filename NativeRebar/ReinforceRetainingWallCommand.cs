@@ -510,6 +510,16 @@ namespace SDK_HD.KStruct.NativeRebar
             return points;
         }
 
+        private sealed class FootingIntervalRun
+        {
+            public double BarStart;
+            public double BarEnd;
+            public double FirstFixed;
+            public double LastFixed;
+            public int RowCount;
+            public int LastRowIndex;
+        }
+
         private static int CreateFootingLayer(Document doc, WallFoundation footing, FootingLayer layer,
             RebarBarType typeAlong, RebarBarType typeCross, XYZ axis, XYZ normal, double z,
             double clearAlong, double clearCross, double spacingAlong, double spacingCross, string layerName)
@@ -524,28 +534,70 @@ namespace SDK_HD.KStruct.NativeRebar
                     throw new InvalidOperationException("Cover/thép không vừa biên dạng mặt móng.");
                 int rowsLong = Count(spanC, spacingAlong), rowsCross = Count(spanA, spacingCross);
                 if (rowsLong + rowsCross > 1600) throw new InvalidOperationException("Mật độ thép móng vượt quá 1600 thanh trên một mặt.");
-                for (int i = 0; i < rowsLong; i++)
+                created += CreateFootingDirectionSets(doc, footing, polygon, true, minC + clearAlong, spanC, rowsLong,
+                    clearAlong, spacingAlong, typeAlong, axis, normal, z, "F_LONG_" + layerName);
+                created += CreateFootingDirectionSets(doc, footing, polygon, false, minA + clearCross, spanA, rowsCross,
+                    clearCross, spacingCross, typeCross, axis, normal, z, "F_CROSS_" + layerName);
+            }
+            return created;
+        }
+
+        private static int CreateFootingDirectionSets(Document doc, WallFoundation footing, FootingPolygon polygon,
+            bool along, double startFixed, double span, int rows, double inset, double maxSpacing,
+            RebarBarType type, XYZ axis, XYZ normal, double z, string role)
+        {
+            double tol = Math.Max(doc.Application.ShortCurveTolerance, 1e-4);
+            var runs = new List<FootingIntervalRun>();
+            for (int i = 0; i < rows; i++)
+            {
+                double fixedValue = startFixed + (rows == 1 ? span / 2.0 : span * i / (rows - 1.0));
+                foreach (Tuple<double, double> interval in FootingIntervals(polygon, along, fixedValue, inset))
                 {
-                    double fixedC = minC + clearAlong + (rowsLong == 1 ? spanC / 2.0 : spanC * i / (rowsLong - 1.0));
-                    foreach (Tuple<double, double> interval in FootingIntervals(polygon, true, fixedC, clearAlong))
+                    if (interval.Item2 - interval.Item1 <= doc.Application.ShortCurveTolerance) continue;
+                    FootingIntervalRun match = runs.FirstOrDefault(r =>
+                        r.LastRowIndex == i - 1 &&
+                        Math.Abs(r.BarStart - interval.Item1) <= tol &&
+                        Math.Abs(r.BarEnd - interval.Item2) <= tol);
+                    if (match != null)
                     {
-                        XYZ a = axis * interval.Item1 + normal * fixedC + XYZ.BasisZ * z;
-                        XYZ b = axis * interval.Item2 + normal * fixedC + XYZ.BasisZ * z;
-                        if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
-                        CreateRebar(doc, footing, typeAlong, new List<Curve> { Line.CreateBound(a, b) }, XYZ.BasisZ, null, null, "F_LONG_" + layerName); created++;
+                        match.LastFixed = fixedValue;
+                        match.RowCount++;
+                        match.LastRowIndex = i;
+                    }
+                    else
+                    {
+                        runs.Add(new FootingIntervalRun
+                        {
+                            BarStart = interval.Item1,
+                            BarEnd = interval.Item2,
+                            FirstFixed = fixedValue,
+                            LastFixed = fixedValue,
+                            RowCount = 1,
+                            LastRowIndex = i
+                        });
                     }
                 }
-                for (int i = 0; i < rowsCross; i++)
+            }
+
+            int created = 0;
+            XYZ distributionNormal = along ? normal : axis;
+            foreach (FootingIntervalRun run in runs)
+            {
+                XYZ a = along
+                    ? axis * run.BarStart + normal * run.FirstFixed + XYZ.BasisZ * z
+                    : axis * run.FirstFixed + normal * run.BarStart + XYZ.BasisZ * z;
+                XYZ b = along
+                    ? axis * run.BarEnd + normal * run.FirstFixed + XYZ.BasisZ * z
+                    : axis * run.FirstFixed + normal * run.BarEnd + XYZ.BasisZ * z;
+                if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
+                Rebar bar = CreateRebar(doc, footing, type, new List<Curve> { Line.CreateBound(a, b) }, distributionNormal, null, null, role);
+                double arrayLength = run.LastFixed - run.FirstFixed;
+                if (run.RowCount > 1 && arrayLength > doc.Application.ShortCurveTolerance)
                 {
-                    double fixedA = minA + clearCross + (rowsCross == 1 ? spanA / 2.0 : spanA * i / (rowsCross - 1.0));
-                    foreach (Tuple<double, double> interval in FootingIntervals(polygon, false, fixedA, clearCross))
-                    {
-                        XYZ a = axis * fixedA + normal * interval.Item1 + XYZ.BasisZ * z;
-                        XYZ b = axis * fixedA + normal * interval.Item2 + XYZ.BasisZ * z;
-                        if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
-                        CreateRebar(doc, footing, typeCross, new List<Curve> { Line.CreateBound(a, b) }, axis, null, null, "F_CROSS_" + layerName); created++;
-                    }
+                    using (RebarShapeDrivenAccessor accessor = bar.GetShapeDrivenAccessor())
+                        accessor.SetLayoutAsMaximumSpacing(maxSpacing, arrayLength, true, true, true);
                 }
+                created += Math.Max(1, bar.NumberOfBarPositions);
             }
             return created;
         }
@@ -614,13 +666,14 @@ namespace SDK_HD.KStruct.NativeRebar
             return Math.Max(1, (int)Math.Ceiling(span / spacing) + 1);
         }
 
-        private static void CreateRebar(Document doc, Element host, RebarBarType type, IList<Curve> curves, XYZ normal, RebarHookType startHook, RebarHookType endHook, string role)
+        private static Rebar CreateRebar(Document doc, Element host, RebarBarType type, IList<Curve> curves, XYZ normal, RebarHookType startHook, RebarHookType endHook, string role)
         {
             Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, startHook, endHook, host, normal,
                 curves, RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
             if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh " + role + ".");
             Parameter partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
             if (partition != null && !partition.IsReadOnly) partition.Set("KSTR_RW_" + host.Id.Value + "_" + role);
+            return bar;
         }
 
         private static Options ChooseOptions(IntPtr owner, IList<RebarBarType> types, IList<RebarHookType> hookTypes)

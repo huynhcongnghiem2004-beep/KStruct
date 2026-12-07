@@ -25,9 +25,30 @@ namespace SDK_HD.KStruct.FootingRebar
                     continue;
                 }
 
-                if (rebar.NumberOfBarPositions != c.Set.Count)
+                if (c.Set.UsesMaximumSpacing)
+                {
+                    if (rebar.LayoutRule != RebarLayoutRule.MaximumSpacing)
+                    {
+                        issues.Add(string.Format("{0}: quy tắc rải thép phải là Maximum Spacing nhưng Revit đang đặt {1}.",
+                            c.Set.Name, rebar.LayoutRule));
+                    }
+                    if (rebar.NumberOfBarPositions < 2)
+                    {
+                        issues.Add(string.Format("{0}: bộ thép Maximum Spacing cần tối thiểu 2 vị trí nhưng Revit có {1}.",
+                            c.Set.Name, rebar.NumberOfBarPositions));
+                    }
+                    double actualMaxSpacingMm = UnitConv.ToMm(rebar.MaxSpacing);
+                    if (Math.Abs(actualMaxSpacingMm - c.Set.MaxSpacing) > 0.5)
+                    {
+                        issues.Add(string.Format("{0}: bước tối đa kế hoạch {1:0.#} mm nhưng Revit đang đặt {2:0.#} mm.",
+                            c.Set.Name, c.Set.MaxSpacing, actualMaxSpacingMm));
+                    }
+                }
+                else if (rebar.NumberOfBarPositions != c.Set.Count)
+                {
                     issues.Add(string.Format("{0}: kế hoạch {1} thanh nhưng Revit có {2}.",
                         c.Set.Name, c.Set.Count, rebar.NumberOfBarPositions));
+                }
 
                 RebarBarType actualType = doc.GetElement(rebar.GetTypeId()) as RebarBarType;
                 double actualDiameterMm = actualType == null

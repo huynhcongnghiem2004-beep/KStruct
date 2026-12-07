@@ -230,7 +230,7 @@ namespace SDK_HD.KStruct.FootingRebar
             if (otherCount > 0 && !updateOnly) collector.Warnings.Add("Giữ nguyên " + otherCount + " nhóm thép chưa nhận diện; cần kiểm tra khả năng trùng với bộ mới.");
 
             // 7. Báo cáo sau khi hậu kiểm thực tế đã đạt trong transaction.
-            ShowReport(plan, modelWithType, frame.Source, fullSettings.Cover.HasLeanConcrete, created, collector.Warnings, post,
+            ShowReport(doc, plan, modelWithType, frame.Source, fullSettings.Cover.HasLeanConcrete, created, collector.Warnings, post,
                 owned.Count > 0 ? "Đã cập nhật bộ thép nhận diện của móng; giữ nguyên " + otherCount + " nhóm thép khác." : "Đã lưu lần tạo và mã nhận diện cho bộ thép mới.");
             return Result.Succeeded;
         }
@@ -296,7 +296,7 @@ namespace SDK_HD.KStruct.FootingRebar
             return Result.Failed;
         }
 
-        private static void ShowReport(RebarPlan plan, FootingModel model, string source, bool hasLeanConcrete,
+        private static void ShowReport(Document doc, RebarPlan plan, FootingModel model, string source, bool hasLeanConcrete,
                                        IList<CreatedSet> created, IList<string> revitWarnings, IList<string> postIssues, string operationInfo = null)
         {
             var sb = new StringBuilder();
@@ -306,11 +306,27 @@ namespace SDK_HD.KStruct.FootingRebar
             sb.AppendLine("Tuân thủ: TCVN 5574:2018 & TCVN 198:1997");
             sb.AppendLine("Bê tông lót: " + (hasLeanConcrete ? "Có (dùng xác định lớp bảo vệ; không tính vào kích thước móng)." : "Không phát hiện lớp lót bên dưới móng."));
             sb.AppendLine();
-            sb.AppendLine("Các nhóm cốt thép đã tạo:");
-            foreach (BarSet s in plan.Sets)
+            sb.AppendLine("Các nhóm cốt thép đã tạo (Maximum Spacing):");
+            if (created != null && created.Count > 0)
             {
-                string desc = s.IsStirrup ? "đai" : "thanh";
-                sb.AppendLine($"• {s.Name}: {s.Count} {desc} Ø{s.Diameter:0.#}");
+                foreach (CreatedSet c in created)
+                {
+                    BarSet s = c.Set;
+                    Rebar bar = doc != null ? doc.GetElement(c.RebarId) as Rebar : null;
+                    int actualCount = bar != null ? bar.NumberOfBarPositions : s.Count;
+                    string desc = s.IsStirrup ? "đai" : "thanh";
+                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : " (Single)";
+                    sb.AppendLine($"• {s.Name}: {actualCount} {desc} Ø{s.Diameter:0.#}{spacingInfo}");
+                }
+            }
+            else
+            {
+                foreach (BarSet s in plan.Sets)
+                {
+                    string desc = s.IsStirrup ? "đai" : "thanh";
+                    string spacingInfo = s.UsesMaximumSpacing ? $"a{s.MaxSpacing:0.#} (Maximum Spacing)" : " (Single)";
+                    sb.AppendLine($"• {s.Name}: {s.Count} {desc} Ø{s.Diameter:0.#}{spacingInfo}");
+                }
             }
 
             int problems = revitWarnings.Count + postIssues.Count;
