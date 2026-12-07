@@ -6,6 +6,14 @@ using System.Xml.Serialization;
 using Autodesk.Revit.DB.Structure;
 namespace Autodesk.Revit.DB {
  public sealed class ElementId { public long Value; public override string ToString() => Value.ToString(); }
+ public enum BuiltInCategory { OST_RebarTags, OST_StructuralFramingTags, OST_StructuralColumnTags }
+ public class Document {}
+ public class ElementType { public string FamilyName; public string Name; }
+ public class FilteredElementCollector : List<ElementType> {
+  public FilteredElementCollector(Document doc) {}
+  public FilteredElementCollector OfCategory(BuiltInCategory cat) => this;
+  public FilteredElementCollector WhereElementIsElementType() => this;
+ }
  public static class UnitTypeId { public static readonly object Millimeters = new object(); }
  public static class UnitUtils { public static double ConvertFromInternalUnits(double value, object unit) => value * 304.8; }
 }

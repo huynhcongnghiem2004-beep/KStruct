@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
+using SDK_HD.KStruct.RevitPreview;
 using Grid = System.Windows.Controls.Grid;
 using Color = System.Windows.Media.Color;
 using Rectangle = System.Windows.Shapes.Rectangle;
@@ -1095,7 +1096,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
             var beamTab = new TabItem { Header = "Toàn nhịp + Mặt cắt", Content = combinedScroll };
-            var previewTabs = new TabControl { Items = { beamTab }, Margin = new Thickness(4) };
+            var revitSimCanvas = new Canvas { Background = Brushes.White, MinWidth = 680, MinHeight = 520 };
+            var revitSimScroll = new ScrollViewer
+            {
+                Content = revitSimCanvas,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brushes.White
+            };
+            var revitSimTab = new TabItem { Header = "Giả lập Revit", Content = revitSimScroll };
+            var previewTabs = new TabControl { Items = { beamTab, revitSimTab }, Margin = new Thickness(4) };
             var spanTools = new WrapPanel { Margin = new Thickness(4) };
             spanTools.Children.Add(fitAllButton); spanTools.Children.Add(spanSelector);
             spanTools.Children.Add(zoomOutButton); spanTools.Children.Add(zoomInButton);
@@ -1326,6 +1336,11 @@ namespace SDK_HD.KStruct.NativeRebar
                 // Both previews are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
                     beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections);
+                RenderRevitSimulation(revitSimCanvas, rows, previewSupports, activePreviewRow, beamLengthMm,
+                    beamWidthMm, beamHeightMm, Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
+                    zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
+                    Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000),
+                    defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50);
                 recordHistory();
             };
             // Only redraw on meaningful width changes; labels and cuts share
@@ -1338,6 +1353,17 @@ namespace SDK_HD.KStruct.NativeRebar
             sectionCanvas.SizeChanged += (sender, args) =>
             {
                 if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1)
+                    redraw?.Invoke();
+            };
+            revitSimCanvas.SizeChanged += (sender, args) =>
+            {
+                if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1 ||
+                    Math.Abs(args.NewSize.Height - args.PreviousSize.Height) > 1)
+                    redraw?.Invoke();
+            };
+            previewTabs.SelectionChanged += (sender, args) =>
+            {
+                if (ReferenceEquals(previewTabs.SelectedItem, revitSimTab))
                     redraw?.Invoke();
             };
             var deleteAdditionalButton = Button("Xóa nhóm gia cường đang chọn", 230);
@@ -2087,6 +2113,96 @@ namespace SDK_HD.KStruct.NativeRebar
                 Canvas.SetTop(card, (index / columns) * 390);
                 canvas.Children.Add(card);
             }
+        }
+
+        private static void RenderRevitSimulation(Canvas canvas, IList<BarRow> rows,
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> supports, BarRow activeRow,
+            double beamLengthMm, double beamWidthMm, double beamHeightMm, double coverMm,
+            bool useZonedTies, double tieSpacingMm, double tieEndSpacingMm, double tieMiddleSpacingMm,
+            double tieEndZoneLengthMm, double stirrupSupportOffsetMm)
+        {
+            if (canvas == null || rows == null) return;
+            var tieRow = rows.FirstOrDefault(r => r.Key == "tie");
+            var simInput = new BeamRebarSimulationInput
+            {
+                SheetNumber = "KC-D01",
+                SheetName = "THEP DAM",
+                BeamLengthMm = beamLengthMm,
+                BeamWidthMm = beamWidthMm,
+                BeamHeightMm = beamHeightMm,
+                CoverMm = coverMm,
+                UseZonedTies = useZonedTies,
+                TieSpacingMm = tieSpacingMm,
+                TieEndSpacingMm = tieEndSpacingMm,
+                TieMiddleSpacingMm = tieMiddleSpacingMm,
+                TieEndZoneLengthMm = tieEndZoneLengthMm,
+                StirrupSupportOffsetMm = stirrupSupportOffsetMm,
+                TieLabel = tieRow != null ? ShortType(tieRow.Type) : "Ø8",
+                ActiveGroupKey = activeRow?.Key,
+                Supports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
+                    .Where(s => s != null)
+                    .Select(s => new BeamRebarSimSupport
+                    {
+                        StartMm = s.StartMm,
+                        EndMm = s.EndMm,
+                        WidthMm = s.WidthMm,
+                        HeightMm = s.HeightMm,
+                        Kind = s.Kind,
+                        Label = s.Label,
+                        AxisLabel = s.AxisLabel
+                    }).ToList(),
+                Bars = new List<BeamRebarSimBar>()
+            };
+
+            foreach (BarRow row in rows)
+            {
+                if (row == null || row.Count <= 0 || row.Key == "tie") continue;
+                bool isSide = row.Key == "side";
+                bool isTop = row.Key.StartsWith("top", StringComparison.Ordinal);
+                int layerIndex = row.Key == "top" || row.Key == "bottom" ? 0
+                    : row.Key == "top1" || row.Key == "bottom1" ? 1
+                    : row.Key == "top2" || row.Key == "bottom2" ? 2 : 0;
+
+                if (row.HasMultipleIntervals && row.Bars != null && row.Bars.Count > 0)
+                {
+                    foreach (BarGeometry seg in row.Bars)
+                    {
+                        if (seg == null || seg.EndMm <= seg.StartMm) continue;
+                        simInput.Bars.Add(new BeamRebarSimBar
+                        {
+                            Key = row.Key,
+                            Caption = row.Caption,
+                            BarLabel = ShortType(seg.Type ?? row.Type),
+                            Count = row.Count,
+                            IsTop = isTop,
+                            IsSide = isSide,
+                            LayerIndex = layerIndex,
+                            StartMm = seg.StartMm,
+                            EndMm = seg.EndMm,
+                            HookDownMm = seg.HookDownMm
+                        });
+                    }
+                }
+                else
+                {
+                    BarGeometry g = CurrentGeometry(row);
+                    simInput.Bars.Add(new BeamRebarSimBar
+                    {
+                        Key = row.Key,
+                        Caption = row.Caption,
+                        BarLabel = ShortType(g?.Type ?? row.Type),
+                        Count = row.Count,
+                        IsTop = isTop,
+                        IsSide = isSide,
+                        LayerIndex = layerIndex,
+                        StartMm = g != null ? g.StartMm : row.StartMm,
+                        EndMm = g != null ? g.EndMm : row.EndMm,
+                        HookDownMm = g != null ? g.HookDownMm : row.HookDownMm
+                    });
+                }
+            }
+
+            RevitBeamRebarSimulationRenderer.Render(canvas, simInput);
         }
 
         private static void DrawQuickSection(Canvas canvas, IList<BarRow> rows, double widthMm = 200, double heightMm = 400)
