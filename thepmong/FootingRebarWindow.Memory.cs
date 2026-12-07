@@ -49,11 +49,17 @@ namespace SDK_HD.KStruct.FootingRebar
             try
             {
                 FootingRebarFullSettings s = _savedPreference.ToSettings();
-                if (s.Bottom.AlongX.Mode != SpacingMode.EvenWithinMaxSpacing || s.Bottom.AlongY.Mode != SpacingMode.EvenWithinMaxSpacing ||
-                    s.Top.AlongX.Mode != SpacingMode.EvenWithinMaxSpacing || s.Top.AlongY.Mode != SpacingMode.EvenWithinMaxSpacing ||
+                SpacingMode layout = s.Bottom.AlongX.Mode;
+                if (layout == SpacingMode.FixedFromEdge || s.Bottom.AlongY.Mode != layout ||
+                    s.Top.AlongX.Mode != layout || s.Top.AlongY.Mode != layout || s.SideTies.Mode != layout ||
                     !Equivalent(s.Top.AlongX, s.Top.AlongY) || !s.SideTies.HasCStirrups)
                     throw new InvalidOperationException("Cấu hình cũ có cách chia thép/thép trên không thể biểu diễn đầy đủ trong cửa sổ này. Giữ cấu hình hiện tại để tránh thay đổi ngầm.");
                 _restoringPreference = true;
+                bool fixedNumber = layout == SpacingMode.FixedNumber;
+                OptMaximumSpacing.IsChecked = !fixedNumber;
+                OptFixedNumber.IsChecked = fixedNumber;
+                _alternateLayoutInputs = fixedNumber ? new[] { "150", "150", "200", "200" } : new[] { "6", "6", "6", "3" };
+                UpdateLayoutLabels();
                 _model = new FootingModel(_model.LengthX, _model.WidthY, _model.Height, s.FootingType, _model.Name, _model.Piles);
                 CboFootingType.SelectedIndex = s.FootingType == FootingType.PileCap ? 1 : 0;
                 if (_restoreSavedLean) ChkHasLeanConcrete.IsChecked = s.Cover.HasLeanConcrete;

@@ -71,7 +71,7 @@ namespace SDK_HD.KStruct.FootingRebar
 
                 double arrayLenY = count > 1 ? (l.Mode == SpacingMode.EvenWithinMaxSpacing ? spanY : stepY * (count - 1)) : 0;
                 sets.Add(new BarSet("Bottom-X", BarDirection.AlongX, l.Diameter,
-                    pts, new Point3(0, stepY, 0), count, false, new Point3(0, 1, 0), l.Spacing, arrayLenY));
+                    pts, new Point3(0, stepY, 0), count, false, new Point3(0, 1, 0), l.Spacing, arrayLenY, l.Mode == SpacingMode.FixedNumber));
             }
 
             // 2. Thép đáy phương Y (Bottom-Y) - nằm ngay trên lớp X
@@ -112,7 +112,7 @@ namespace SDK_HD.KStruct.FootingRebar
 
                 double arrayLenX = count > 1 ? (l.Mode == SpacingMode.EvenWithinMaxSpacing ? spanX : stepX * (count - 1)) : 0;
                 sets.Add(new BarSet("Bottom-Y", BarDirection.AlongY, l.Diameter,
-                    pts, new Point3(stepX, 0, 0), count, false, new Point3(1, 0, 0), l.Spacing, arrayLenX));
+                    pts, new Point3(stepX, 0, 0), count, false, new Point3(1, 0, 0), l.Spacing, arrayLenX, l.Mode == SpacingMode.FixedNumber));
             }
 
             // 3. Thép lớp trên (Top Rebar - đặc biệt quan trọng cho đài cọc theo TCVN 10304:2025 & TCVN 198:1997)
@@ -159,7 +159,7 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     double arrayLenX = count > 1 ? (l.Mode == SpacingMode.EvenWithinMaxSpacing ? spanX : stepX * (count - 1)) : 0;
                     sets.Add(new BarSet("Top-Y", BarDirection.AlongY, l.Diameter,
-                        pts, new Point3(stepX, 0, 0), count, false, new Point3(1, 0, 0), l.Spacing, arrayLenX));
+                        pts, new Point3(stepX, 0, 0), count, false, new Point3(1, 0, 0), l.Spacing, arrayLenX, l.Mode == SpacingMode.FixedNumber));
                 }
 
                 // Top-X nằm ngay dưới Top-Y
@@ -203,7 +203,7 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     double arrayLenY = count > 1 ? (l.Mode == SpacingMode.EvenWithinMaxSpacing ? spanY : stepY * (count - 1)) : 0;
                     sets.Add(new BarSet("Top-X", BarDirection.AlongX, l.Diameter,
-                        pts, new Point3(0, stepY, 0), count, false, new Point3(0, 1, 0), l.Spacing, arrayLenY));
+                        pts, new Point3(0, stepY, 0), count, false, new Point3(0, 1, 0), l.Spacing, arrayLenY, l.Mode == SpacingMode.FixedNumber));
                 }
             }
 
@@ -217,8 +217,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 if (zEnd > zStart)
                 {
                     double heightSpan = zEnd - zStart;
-                    int count = Math.Max(2, (int)Math.Ceiling(heightSpan / tie.Spacing - 1e-9) + 1);
-                    double stepZ = heightSpan / (count - 1);
+                    SpacingCalculator.Compute(heightSpan, tie.Spacing, tie.Mode, out int count, out double stepZ);
 
                     double x1 = c.Side + tie.Diameter / 2.0;
                     double x2 = f.LengthX - c.Side - tie.Diameter / 2.0;
@@ -236,7 +235,7 @@ namespace SDK_HD.KStruct.FootingRebar
                     };
 
                     sets.Add(new BarSet("SideTies", BarDirection.HorizontalTie, tie.Diameter,
-                        tiePts, new Point3(0, 0, stepZ), count, true, new Point3(0, 0, 1), tie.Spacing, heightSpan));
+                        tiePts, new Point3(0, 0, stepZ), count, true, new Point3(0, 0, 1), tie.Spacing, heightSpan, tie.Mode == SpacingMode.FixedNumber));
                 }
             }
 

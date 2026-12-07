@@ -102,7 +102,9 @@ namespace SDK_HD.KStruct.FootingRebar
         /// <summary>Khoảng cách nhập là TỐI ĐA: chia đều, khoảng cách thực tế &lt;= giá trị nhập (mặc định).</summary>
         EvenWithinMaxSpacing,
         /// <summary>Đặt đúng khoảng cách nhập từ mép, phần dư dồn về cuối.</summary>
-        FixedFromEdge
+        FixedFromEdge,
+        /// <summary>Divide the available span evenly into the requested number of bars.</summary>
+        FixedNumber
     }
 
     /// <summary>
@@ -206,8 +208,10 @@ namespace SDK_HD.KStruct.FootingRebar
         public double Diameter { get; }
         public double Spacing { get; }
         public bool HasCStirrups { get; }
+        public SpacingMode Mode { get; }
 
-        public SideTiesSettings(bool enabled, double diameter = 10, double spacing = 200, bool hasCStirrups = true)
+        public SideTiesSettings(bool enabled, double diameter = 10, double spacing = 200, bool hasCStirrups = true,
+                                SpacingMode mode = SpacingMode.EvenWithinMaxSpacing)
         {
             if (double.IsNaN(diameter) || double.IsInfinity(diameter) ||
                 double.IsNaN(spacing) || double.IsInfinity(spacing))
@@ -216,6 +220,7 @@ namespace SDK_HD.KStruct.FootingRebar
             Diameter = diameter > 0 ? diameter : 10;
             Spacing = spacing > 0 ? spacing : 200;
             HasCStirrups = hasCStirrups;
+            Mode = mode;
         }
     }
 

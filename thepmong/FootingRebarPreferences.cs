@@ -26,7 +26,7 @@ namespace SDK_HD.KStruct.FootingRebar
         internal BarLayerSettings ToSettings()
         {
             if (!Finite(Diameter) || !Finite(Spacing) || !Finite(HookLength) || Diameter <= 0 || Spacing <= 0 || HookLength < 0 ||
-                !Enum.IsDefined(typeof(SpacingMode), Mode) || !Enum.IsDefined(typeof(HookTypeOption), HookType))
+                !Enum.IsDefined(typeof(SpacingMode), Mode) || (Mode == SpacingMode.FixedNumber && !SpacingCalculator.IsFixedCount(Spacing)) || !Enum.IsDefined(typeof(HookTypeOption), HookType))
                 throw new InvalidDataException("Thông số thép đã lưu không hợp lệ.");
             return new BarLayerSettings(Enabled, Diameter, Spacing, Mode, HookType != HookTypeOption.None, HookLength, HookType);
         }
@@ -50,6 +50,8 @@ namespace SDK_HD.KStruct.FootingRebar
         public bool SideTiesEnabled { get; set; }
         public double TieDiameter { get; set; } = 10;
         public double TieSpacing { get; set; } = 200;
+        [System.ComponentModel.DefaultValue(SpacingMode.EvenWithinMaxSpacing)]
+        public SpacingMode TieMode { get; set; }
         public bool HasCStirrups { get; set; } = true;
 
         internal static FootingRebarPreference From(FootingRebarFullSettings s) => new FootingRebarPreference
@@ -57,20 +59,21 @@ namespace SDK_HD.KStruct.FootingRebar
             FootingType = s.FootingType, CoverBottom = s.Cover.Bottom, CoverTop = s.Cover.Top, CoverSide = s.Cover.Side,
             HasLeanConcrete = s.Cover.HasLeanConcrete, BottomX = FootingBarPreference.From(s.Bottom.AlongX), BottomY = FootingBarPreference.From(s.Bottom.AlongY),
             TopEnabled = s.Top.Enabled, TopX = FootingBarPreference.From(s.Top.AlongX), TopY = FootingBarPreference.From(s.Top.AlongY),
-            SideTiesEnabled = s.SideTies.Enabled, TieDiameter = s.SideTies.Diameter, TieSpacing = s.SideTies.Spacing, HasCStirrups = s.SideTies.HasCStirrups
+            SideTiesEnabled = s.SideTies.Enabled, TieDiameter = s.SideTies.Diameter, TieSpacing = s.SideTies.Spacing, TieMode = s.SideTies.Mode, HasCStirrups = s.SideTies.HasCStirrups
         };
 
         internal FootingRebarFullSettings ToSettings()
         {
             if (Version != 1 || !Enum.IsDefined(typeof(FootingType), FootingType) || BottomX == null || BottomY == null || TopX == null || TopY == null ||
-                !Positive(TieDiameter) || !Positive(TieSpacing)) throw new InvalidDataException("Phiên bản/cấu hình thép đã lưu không được hỗ trợ.");
+                !Positive(TieDiameter) || !Positive(TieSpacing) ||
+                (TieMode != SpacingMode.EvenWithinMaxSpacing && (TieMode != SpacingMode.FixedNumber || !SpacingCalculator.IsFixedCount(TieSpacing)))) throw new InvalidDataException("Phiên bản/cấu hình thép đã lưu không được hỗ trợ.");
             if (TopX.Enabled != TopEnabled || TopY.Enabled != TopEnabled)
                 throw new InvalidDataException("Cấu hình lớp thép trên đã lưu không đồng nhất.");
             if (!BottomX.Enabled && !BottomY.Enabled) throw new InvalidDataException("Cấu hình đã lưu không có thép đáy.");
             return new FootingRebarFullSettings(FootingType, new CoverSettings(CoverBottom, CoverTop, CoverSide, HasLeanConcrete),
                 new BottomLayerSettings(BottomX.ToSettings(), BottomY.ToSettings()),
                 new TopLayerSettings(TopEnabled, TopX.ToSettings(), TopY.ToSettings()),
-                new SideTiesSettings(SideTiesEnabled, TieDiameter, TieSpacing, HasCStirrups));
+                new SideTiesSettings(SideTiesEnabled, TieDiameter, TieSpacing, HasCStirrups, TieMode));
         }
         private static bool Positive(double x) => !double.IsNaN(x) && !double.IsInfinity(x) && x > 0;
 

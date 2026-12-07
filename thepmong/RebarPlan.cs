@@ -44,7 +44,8 @@ namespace SDK_HD.KStruct.FootingRebar
         public double MaxSpacing { get; }
         /// <summary>Chiều dài vùng rải từ tim thanh đầu đến tim thanh cuối (mm).</summary>
         public double ArrayLengthMm { get; }
-        public bool UsesMaximumSpacing => Count > 1 && MaxSpacing > 1e-6 && ArrayLengthMm > 1e-6;
+        public bool UsesFixedNumber { get; }
+        public bool UsesMaximumSpacing => !UsesFixedNumber && Count > 1 && MaxSpacing > 1e-6 && ArrayLengthMm > 1e-6;
         /// <summary>Là đai cấu tạo khép kín (StirrupTie) hay cốt thép tiêu chuẩn (Standard).</summary>
         public bool IsStirrup { get; }
 
@@ -66,7 +67,7 @@ namespace SDK_HD.KStruct.FootingRebar
         public BarSet(string name, BarDirection direction, double diameter,
                       IReadOnlyList<Point3> firstBarPoints, Point3 step, int count,
                       bool isStirrup = false, Point3? localNormal = null,
-                      double maxSpacing = 0, double arrayLengthMm = 0)
+                      double maxSpacing = 0, double arrayLengthMm = 0, bool fixedNumber = false)
         {
             if (firstBarPoints == null || firstBarPoints.Count < 2)
                 throw new ArgumentException("Mỗi thanh thép phải có tối thiểu 2 điểm.");
@@ -82,7 +83,8 @@ namespace SDK_HD.KStruct.FootingRebar
             Count = Math.Max(1, count);
             double stepMm = Math.Sqrt(step.X * step.X + step.Y * step.Y + step.Z * step.Z);
             ArrayLengthMm = Count > 1 ? (arrayLengthMm > 0 ? arrayLengthMm : stepMm * (Count - 1)) : 0;
-            MaxSpacing = maxSpacing > 0 ? maxSpacing : stepMm;
+            UsesFixedNumber = fixedNumber && Count > 1;
+            MaxSpacing = UsesFixedNumber ? 0 : (maxSpacing > 0 ? maxSpacing : stepMm);
             IsStirrup = isStirrup;
 
             if (localNormal.HasValue)

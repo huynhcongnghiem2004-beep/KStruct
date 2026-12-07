@@ -25,6 +25,9 @@ namespace SDK_HD.KStruct.FootingRebar
                     continue;
                 }
 
+                if (c.Set.UsesFixedNumber && rebar.LayoutRule != RebarLayoutRule.FixedNumber)
+                    issues.Add($"{c.Set.Name}: yêu cầu Fixed Number, Revit đang dùng {rebar.LayoutRule}.");
+
                 if (c.Set.UsesMaximumSpacing)
                 {
                     if (rebar.LayoutRule != RebarLayoutRule.MaximumSpacing)
@@ -48,6 +51,16 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     issues.Add(string.Format("{0}: kế hoạch {1} thanh nhưng Revit có {2}.",
                         c.Set.Name, c.Set.Count, rebar.NumberOfBarPositions));
+                }
+
+                if (c.Set.Count > 1)
+                {
+                    using (RebarShapeDrivenAccessor accessor = rebar.GetShapeDrivenAccessor())
+                    {
+                        double actualLength = UnitConv.ToMm(accessor.ArrayLength);
+                        if (Math.Abs(actualLength - c.Set.ArrayLengthMm) > toleranceMm)
+                            issues.Add($"{c.Set.Name}: chiều dài rải {actualLength:0.#} mm, yêu cầu {c.Set.ArrayLengthMm:0.#} mm.");
+                    }
                 }
 
                 RebarBarType actualType = doc.GetElement(rebar.GetTypeId()) as RebarBarType;

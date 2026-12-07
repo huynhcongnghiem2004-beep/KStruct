@@ -161,6 +161,16 @@ internal static class Render
         if(!accept.IsEnabled || preview.Children.Count == 0 || ((Border)window.FindName("InputStatusBanner")).Visibility!=Visibility.Collapsed ||
             !((TextBlock)window.FindName("TxtConfigurationSummary")).Text.Contains("Đáy X"))
             throw new InvalidOperationException("Corrected input must restore preview summary and submission");
+        ((RadioButton)window.FindName("OptFixedNumber")).IsChecked=true;
+        spacingY.Text="5";
+        if (!accept.IsEnabled || preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson && shape.Stroke == Brushes.DarkRed) != 5)
+            throw new InvalidOperationException("Fixed Number must preview the entered bar count");
+        spacingY.Text="5.5";
+        if (accept.IsEnabled)
+            throw new InvalidOperationException("Fixed Number must reject a fractional count");
+        ((RadioButton)window.FindName("OptMaximumSpacing")).IsChecked=true;
+        if (!accept.IsEnabled || spacingY.Text != originalY)
+            throw new InvalidOperationException("Returning to Maximum Spacing must restore the spacing input");
         window.Close();
     }
 }
