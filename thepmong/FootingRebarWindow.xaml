@@ -293,10 +293,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Xem trước bố trí thép" FontSize="17" FontWeight="SemiBold"/>
-                        <ComboBox x:Name="CboPreviewView" Width="150" HorizontalAlignment="Left" SelectedIndex="0" SelectionChanged="OnPreviewViewChanged" ToolTip="Chọn hướng xem bố trí thép">
-                            <ComboBoxItem Content="Mặt cắt"/><ComboBoxItem Content="Mặt bằng thép"/>
-                        </ComboBox>
-                        <TextBlock Text="Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
+                        <TextBlock Text="Mặt cắt và mặt bằng · Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                         <Button x:Name="BtnZoomOut" Content="−" Width="28" Height="28" Margin="0,0,4,0" ToolTip="Thu nhỏ (hoặc cuộn chuột lùi)" Click="OnBtnZoomOutClick" FontWeight="Bold" FontSize="14" Padding="0"/>
@@ -313,7 +310,17 @@
                           MouseDown="OnPreviewMouseDown"
                           MouseMove="OnPreviewMouseMove"
                           MouseUp="OnPreviewMouseUp">
-                        <Viewbox x:Name="PreviewFit" Stretch="Uniform">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Viewbox x:Name="SectionFit" Grid.Column="0" Stretch="Uniform">
+                            <Canvas x:Name="SectionCanvas" Width="640" Height="420" Background="#FAFCFF">
+                                <Canvas.RenderTransform><TransformGroup>
+                                    <ScaleTransform ScaleX="{Binding ScaleX, ElementName=CanvasScaleTransform}" ScaleY="{Binding ScaleY, ElementName=CanvasScaleTransform}"/>
+                                    <TranslateTransform X="{Binding X, ElementName=CanvasTranslateTransform}" Y="{Binding Y, ElementName=CanvasTranslateTransform}"/>
+                                </TransformGroup></Canvas.RenderTransform>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Grid.Column="0" Text="MẶT CẮT" Foreground="#334155" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                        <Viewbox x:Name="PreviewFit" Grid.Column="1" Stretch="Uniform">
                         <Canvas x:Name="PreviewCanvas" Width="640" Height="420" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas.RenderTransform>
                                 <TransformGroup>
@@ -334,6 +341,7 @@
                             </Canvas.Background>
                         </Canvas>
                         </Viewbox>
+                        <TextBlock Grid.Column="1" Text="MẶT BẰNG THÉP" Foreground="#334155" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
                 <StackPanel Grid.Row="2" Margin="0,14,0,0">

@@ -137,10 +137,17 @@ internal static class Render
             using(var file=File.Create(Path.Combine(output,name+"-tab"+index+".png"))) encoder.Save(file);
         }
         ((TabControl)window.FindName("InputTabs")).SelectedIndex = 0;
-        var view = (ComboBox)window.FindName("CboPreviewView");
-        view.SelectedIndex = 1;
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
         var planCanvas = (Canvas)window.FindName("PreviewCanvas");
+        var sectionCanvas = (Canvas)window.FindName("SectionCanvas");
+        if (!sectionCanvas.Children.OfType<Ellipse>().Any(shape => shape.Fill == Brushes.Crimson))
+            throw new InvalidOperationException("Section preview must appear together with the plan");
+        ((Button)window.FindName("BtnZoomIn")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+        var sectionTransform = (TransformGroup)sectionCanvas.RenderTransform;
+        if (Math.Abs(((ScaleTransform)sectionTransform.Children[0]).ScaleX - 1.2) > 0.001)
+            throw new InvalidOperationException("Zoom must apply to both preview drawings");
+        ((Button)window.FindName("BtnZoomReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (!planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-X") ||
             !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-Y") ||
             !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "SideTies"))
@@ -162,10 +169,6 @@ internal static class Render
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
             using (var file = File.Create(Path.Combine(output,"footing-plan.png"))) encoder.Save(file);
         }
-        view.SelectedIndex = 0;
-        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
-        if (!planCanvas.Children.OfType<Ellipse>().Any(shape => shape.Fill == Brushes.Crimson))
-            throw new InvalidOperationException("Switching back must restore the section preview");
         // Exercise the real ComboBox template/pop-up; no Revit document is needed for these controls.
         ((TabControl)window.FindName("InputTabs")).SelectedIndex=0;
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
@@ -183,7 +186,7 @@ internal static class Render
         diameter.IsDropDownOpen=true; window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
         if (!diameter.IsDropDownOpen || diameter.Items.Count==0) throw new InvalidOperationException("Diameter dropdown is unavailable");
         diameter.IsDropDownOpen=false;
-        var preview=(Canvas)window.FindName("PreviewCanvas");
+        var preview=(Canvas)window.FindName("SectionCanvas");
         var spacingY=(TextBox)window.FindName("TxtSpacingY");
         string originalY=spacingY.Text;
         int dense=preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson);
@@ -198,7 +201,7 @@ internal static class Render
         string original=spacing.Text;
         spacing.Text="không hợp lệ";
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
-        if(accept.IsEnabled || preview.Children.Count != 0 || ((Border)window.FindName("InputStatusBanner")).Visibility!=Visibility.Visible)
+        if(accept.IsEnabled || preview.Children.Count != 0 || planCanvas.Children.Count != 0 || ((Border)window.FindName("InputStatusBanner")).Visibility!=Visibility.Visible)
             throw new InvalidOperationException("Invalid input must show an inline explanation and block submission");
         spacing.Text=original;
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();

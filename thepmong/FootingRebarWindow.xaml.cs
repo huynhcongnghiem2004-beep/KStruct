@@ -195,16 +195,10 @@ namespace SDK_HD.KStruct.FootingRebar
             RenderPreview();
         }
 
-        private void OnPreviewViewChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (!IsLoaded) return;
-            OnBtnZoomResetClick(sender, e);
-            RenderPreview();
-        }
-
         private void RenderPreview()
         {
             PreviewCanvas.Children.Clear();
+            SectionCanvas.Children.Clear();
             bool valid = TryParseInputs(out FootingRebarFullSettings full);
             InputStatusBanner.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
             BtnAcceptRebar.IsEnabled = valid;
@@ -227,13 +221,6 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 var builder = new BottomLayerBuilder();
                 RebarPlan plan = builder.Build(_model, full);
-
-                if (CboPreviewView.SelectedIndex == 1)
-                {
-                    RenderPlanPreview(plan);
-                    TxtPreviewInfo.Text = $"Mặt bằng thép (chiếu các lớp) | {_model.LengthX:0} x {_model.WidthY:0} mm";
-                    return;
-                }
 
                 CoverSettings cover = full.Cover;
 
@@ -548,6 +535,13 @@ namespace SDK_HD.KStruct.FootingRebar
                 TxtPreviewInfo.Text = $"{(_model.FootingType == FootingType.PileCap ? "Móng cọc / Đài cọc" : "Móng đơn")} | " +
                                       $"{_model.LengthX:0} x {_model.WidthY:0} x {_model.Height:0} mm | " +
                                       $"Neo đáy X: {hookXDesc}";
+                while (PreviewCanvas.Children.Count > 0)
+                {
+                    UIElement element = PreviewCanvas.Children[0];
+                    PreviewCanvas.Children.RemoveAt(0);
+                    SectionCanvas.Children.Add(element);
+                }
+                RenderPlanPreview(plan);
             }
             catch
             {
@@ -842,7 +836,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
         private void OnPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
-            Point canvasPoint = e.GetPosition(PreviewCanvas);
+            bool overSection = e.GetPosition(PreviewViewport).X < PreviewViewport.ActualWidth / 2;
+            Point canvasPoint = e.GetPosition(overSection ? SectionCanvas : PreviewCanvas);
             var mousePos = new Point(canvasPoint.X * _zoomScale + CanvasTranslateTransform.X,
                                      canvasPoint.Y * _zoomScale + CanvasTranslateTransform.Y);
             if (e.Delta > 0)
