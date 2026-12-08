@@ -113,6 +113,12 @@ internal static class Render
         if (!dark && ((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#F3F6FB"))
             throw new InvalidOperationException("Light theme did not restore");
         var root=(FrameworkElement)window.Content;
+        var viewport=(FrameworkElement)window.FindName("PreviewViewport");
+        var canvas=(FrameworkElement)window.FindName("PreviewCanvas");
+        Rect canvasBounds=canvas.TransformToAncestor(viewport).TransformBounds(new Rect(canvas.RenderSize));
+        if (canvasBounds.Width > viewport.ActualWidth + 1 || canvasBounds.Height > viewport.ActualHeight + 1 ||
+            viewport.ActualWidth > root.ActualWidth * 0.52)
+            throw new InvalidOperationException("Preview must fit within the right half at " + width + "x" + height);
         var accept=(Button)window.FindName("BtnAcceptRebar");
         Rect bounds=accept.TransformToAncestor(root).TransformBounds(new Rect(accept.RenderSize));
         if (bounds.Bottom>root.ActualHeight+1 || bounds.Right>root.ActualWidth+1 || bounds.Top<0)

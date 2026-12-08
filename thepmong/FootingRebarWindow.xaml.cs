@@ -786,7 +786,9 @@ namespace SDK_HD.KStruct.FootingRebar
 
         private void OnPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
-            Point mousePos = e.GetPosition(PreviewViewport);
+            Point canvasPoint = e.GetPosition(PreviewCanvas);
+            var mousePos = new Point(canvasPoint.X * _zoomScale + CanvasTranslateTransform.X,
+                                     canvasPoint.Y * _zoomScale + CanvasTranslateTransform.Y);
             if (e.Delta > 0)
                 ApplyZoom(1.15, mousePos);
             else if (e.Delta < 0)
@@ -812,8 +814,12 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 Point currentPoint = e.GetPosition(PreviewViewport);
                 Vector delta = currentPoint - _lastPanPoint;
-                CanvasTranslateTransform.X += delta.X;
-                CanvasTranslateTransform.Y += delta.Y;
+                double fit = Math.Min(PreviewFit.ActualWidth / PreviewCanvas.Width, PreviewFit.ActualHeight / PreviewCanvas.Height);
+                if (fit > 0)
+                {
+                    CanvasTranslateTransform.X += delta.X / fit;
+                    CanvasTranslateTransform.Y += delta.Y / fit;
+                }
                 _lastPanPoint = currentPoint;
             }
         }

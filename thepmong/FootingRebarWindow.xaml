@@ -82,7 +82,7 @@
                             </ScrollViewer>
             </DockPanel>
         </Border>
-        <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="440" MinWidth="360"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*" MinWidth="420"/></Grid.ColumnDefinitions>
+        <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="360"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*" MinWidth="420"/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <StackPanel Margin="0,0,0,10"><DockPanel><Border DockPanel.Dock="Right" Background="{DynamicResource ThemeBlueSurface}" CornerRadius="4" Padding="6,2"><TextBlock Text="{Binding SelectedItem.Content, ElementName=CboFootingType}" Foreground="{DynamicResource ThemeBlueText}" FontSize="10"/></Border><TextBlock Text="CẤU KIỆN ĐANG CHỌN" FontSize="10" Foreground="{DynamicResource ThemeSubtle}" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel><TextBlock x:Name="TxtHostName" Text="Móng từ mô hình" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" Margin="0,4,0,6"/><Grid Margin="0,4,0,6">
                         <Grid.ColumnDefinitions>
@@ -293,7 +293,7 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Xem trước bố trí thép" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="Sơ đồ mặt cắt · Kích thước Dim &amp; Ký hiệu cọc · Zoom / Pan chuột" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,0,0"/>
+                        <TextBlock Text="Sơ đồ mặt cắt · Kích thước Dim &amp; Ký hiệu cọc · Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                         <Button x:Name="BtnZoomOut" Content="−" Width="28" Height="28" Margin="0,0,4,0" ToolTip="Thu nhỏ (hoặc cuộn chuột lùi)" Click="OnBtnZoomOutClick" FontWeight="Bold" FontSize="14" Padding="0"/>
@@ -310,6 +310,7 @@
                           MouseDown="OnPreviewMouseDown"
                           MouseMove="OnPreviewMouseMove"
                           MouseUp="OnPreviewMouseUp">
+                        <Viewbox x:Name="PreviewFit" Stretch="Uniform">
                         <Canvas x:Name="PreviewCanvas" Width="640" Height="420" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Canvas.RenderTransform>
                                 <TransformGroup>
@@ -329,6 +330,7 @@
                                 </DrawingBrush>
                             </Canvas.Background>
                         </Canvas>
+                        </Viewbox>
                     </Grid>
                 </Border>
                 <StackPanel Grid.Row="2" Margin="0,14,0,0">
