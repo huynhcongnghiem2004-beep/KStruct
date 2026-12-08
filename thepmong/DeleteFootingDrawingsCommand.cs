@@ -50,8 +50,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         FootingDrawingStorage.TryRead(v, out string host, out string role, out double margin) &&
                         hostIds.Contains(host) && role != "Sheet" &&
                         (FootingDrawingStorage.Version(v) < 3 ||
-                            (doc.GetElement(host) is FamilyInstance footing &&
-                             FootingDrawingDetailState.OwnsView(v, footing))))
+                            (doc.GetElement(host) is FamilyInstance footing
+                                ? FootingDrawingDetailState.OwnsView(v, footing)
+                                : FootingDrawingDetailState.OwnsViewByHostId(v, host))))
                     .ToList();
                 if (views.Count == 0)
                 {
@@ -79,6 +80,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     DefaultButton = TaskDialogResult.No
                 };
                 if (confirm.Show() != TaskDialogResult.Yes) return Result.Cancelled;
+
+                var deleteIds = new HashSet<long>(views.Select(v => v.Id.Value));
+                if (ui.ActiveView != null && deleteIds.Contains(ui.ActiveView.Id.Value))
+                {
+                    View fallback = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                        .FirstOrDefault(v => !v.IsTemplate && !deleteIds.Contains(v.Id.Value) &&
+                            (v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.EngineeringPlan ||
+                             v.ViewType == ViewType.DrawingSheet || v.ViewType == ViewType.ThreeD));
+                    if (fallback != null) ui.ActiveView = fallback;
+                    else
+                    {
+                        TaskDialog.Show("KStruct - Xóa hồ sơ móng",
+                            "View đang mở nằm trong danh sách cần xóa. Hãy chuyển sang View khác rồi chạy lại lệnh.");
+                        return Result.Cancelled;
+                    }
+                }
 
                 using (var tx = new Transaction(doc, "KStruct - Xóa View hồ sơ móng trong phạm vi chọn"))
                 {

@@ -98,56 +98,107 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static string ManagedGroup(Rebar bar)
         {
-            var host=bar.Document.GetElement(bar.GetHostId()) as FamilyInstance;
-            if(host==null || !global::SDK_HD.KStruct.FootingRebar.FootingRebarHistoryStorage.IsOwned(bar,host)) return null;
-            var schema=Autodesk.Revit.DB.ExtensibleStorage.Schema.Lookup(new Guid("EF7389B2-91F4-4A7A-BF29-56238C352550"));
-            return bar.GetEntity(schema).Get<string>(schema.GetField("Group"));
+            if (bar == null) return null;
+            var host = bar.Document.GetElement(bar.GetHostId()) as FamilyInstance;
+            if (host == null || !global::SDK_HD.KStruct.FootingRebar.FootingRebarHistoryStorage.IsOwned(bar, host)) return null;
+            var schema = Autodesk.Revit.DB.ExtensibleStorage.Schema.Lookup(new Guid("EF7389B2-91F4-4A7A-BF29-56238C352550"));
+            if (schema == null) return null;
+            var entity = bar.GetEntity(schema);
+            if (!entity.IsValid()) return null;
+            var field = schema.GetField("Group");
+            return field == null ? null : entity.Get<string>(field);
+        }
+        internal static DrawingViewRange ConfigurePlanRangeAndDisplay(ViewPlan view, FamilyInstance host, bool snapshotTemplate,
+            IList<BoundingBoxXYZ> extraBoxes = null, IList<string> warnings = null)
+        {
+            Document doc = view.Document;
+            if (snapshotTemplate && view.ViewTemplateId != ElementId.InvalidElementId)
+                view.ViewTemplateId = ElementId.InvalidElementId;
+            BoundingBoxXYZ hostBox = host.get_BoundingBox(null);
+            if (hostBox == null) throw new InvalidOperationException("Không đọc được cao độ móng.");
+            Level level = view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
+            if (level == null) throw new InvalidOperationException("Không tìm được level cho view range.");
+            var boxes = extraBoxes != null && extraBoxes.Count > 0 ? extraBoxes : null;
+            double min = boxes != null ? boxes.Min(b => b.Min.Z) : hostBox.Min.Z;
+            double max = boxes != null ? boxes.Max(b => b.Max.Z) : hostBox.Max.Z;
+            var limits = FootingDrawingMath.Range(hostBox.Min.Z, hostBox.Max.Z, min, max, level.Elevation,
+                UnitUtils.ConvertToInternalUnits(50, UnitTypeId.Millimeters));
+            using (PlanViewRange range = view.GetViewRange())
+            {
+                PlanViewPlane[] planes = { PlanViewPlane.TopClipPlane, PlanViewPlane.CutPlane, PlanViewPlane.BottomClipPlane, PlanViewPlane.ViewDepthPlane };
+                double[] offsets = { limits.Top, limits.Cut, limits.Bottom, limits.Depth };
+                bool changed = false;
+                for (int i = 0; i < planes.Length; i++)
+                {
+                    ElementId priorLevel = range.GetLevelId(planes[i]);
+                    if (priorLevel == PlanViewRange.Current && view.GenLevel != null) priorLevel = view.GenLevel.Id;
+                    changed |= priorLevel != level.Id || Math.Abs(range.GetOffset(planes[i]) - offsets[i]) > 1e-6;
+                    range.SetLevelId(planes[i], level.Id); range.SetOffset(planes[i], offsets[i]);
+                }
+                var errors = view.CheckPlanViewRangeValidity(range);
+                if (errors.Count > 0) throw new InvalidOperationException("View range không hợp lệ: " + string.Join(", ", errors));
+                if (changed)
+                {
+                    try { view.SetViewRange(range); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings?.Add(view.Name + ": View Template đang khóa View Range; giữ theo template."); }
+                }
+            }
+            if (view.Discipline != ViewDiscipline.Structural)
+            {
+                try { view.Discipline = ViewDiscipline.Structural; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa Discipline; giữ theo template."); }
+            }
+            if (view.DetailLevel != ViewDetailLevel.Fine)
+            {
+                try { view.DetailLevel = ViewDetailLevel.Fine; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa Detail Level; giữ theo template."); }
+            }
+            if (view.AreModelCategoriesHidden)
+            {
+                try { view.AreModelCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa hiển thị Model Categories."); }
+            }
+            return limits;
         }
         internal static void Configure(ViewPlan view, FamilyInstance host, bool top, bool snapshotTemplate, IList<string> warnings)
         {
             Document doc=view.Document;
-            if(snapshotTemplate && view.ViewTemplateId!=ElementId.InvalidElementId)
-                view.ViewTemplateId=ElementId.InvalidElementId; // Keep the current view formatting when updating, rather than reapplying template defaults.
             var bars=new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(r=>r.GetHostId()==host.Id).ToList();
             BoundingBoxXYZ hostBox=host.get_BoundingBox(null);
             if(hostBox==null) throw new InvalidOperationException("Không đọc được cao độ móng.");
             var selected=bars.Where(r=>InLayer(r,hostBox,top)).ToList();
-            Level level=view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
-            if(level==null) throw new InvalidOperationException("Không tìm được level cho view range.");
             var boxes=selected.Select(r=>r.get_BoundingBox(null)).Where(b=>b!=null).ToList();
-            double min=boxes.Count>0?boxes.Min(b=>b.Min.Z):hostBox.Min.Z;
-            double max=boxes.Count>0?boxes.Max(b=>b.Max.Z):hostBox.Max.Z;
-            var limits=FootingDrawingMath.Range(hostBox.Min.Z,hostBox.Max.Z,min,max,level.ProjectElevation,
-                UnitUtils.ConvertToInternalUnits(50,UnitTypeId.Millimeters));
-            using(PlanViewRange range=view.GetViewRange())
+            DrawingViewRange limits = ConfigurePlanRangeAndDisplay(view, host, snapshotTemplate, boxes, warnings);
+            Level level=view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
+            if(view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
             {
-                PlanViewPlane[] planes={PlanViewPlane.TopClipPlane,PlanViewPlane.CutPlane,PlanViewPlane.BottomClipPlane,PlanViewPlane.ViewDepthPlane};
-                double[] offsets={limits.Top,limits.Cut,limits.Bottom,limits.Depth};
-                bool changed=false;
-                for(int i=0;i<planes.Length;i++)
-                {
-                    ElementId priorLevel=range.GetLevelId(planes[i]);
-                    if(priorLevel==PlanViewRange.Current && view.GenLevel!=null)priorLevel=view.GenLevel.Id;
-                    changed |= priorLevel!=level.Id || Math.Abs(range.GetOffset(planes[i])-offsets[i])>1e-6;
-                    range.SetLevelId(planes[i],level.Id);range.SetOffset(planes[i],offsets[i]);
-                }
-                var errors=view.CheckPlanViewRangeValidity(range);
-                if(errors.Count>0) throw new InvalidOperationException("View range không hợp lệ: "+string.Join(", ",errors));
-                if(changed)view.SetViewRange(range);
+                try { view.SetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar),false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn category Rebar."); }
             }
-            if(view.Discipline!=ViewDiscipline.Structural)view.Discipline=ViewDiscipline.Structural;
-            if(view.DetailLevel!=ViewDetailLevel.Fine)view.DetailLevel=ViewDetailLevel.Fine;
-            if(view.AreModelCategoriesHidden)view.AreModelCategoriesHidden=false;
-            if(view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))view.SetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar),false);
             var hidden=selected.Where(r=>r.IsHidden(view)).Select(r=>r.Id).ToList();
             if(hidden.Count>0) view.UnhideElements(hidden);
             foreach(ElementId filterId in view.GetFilters())
             {
                 if(view.GetFilterVisibility(filterId)) continue;
                 Element filter=doc.GetElement(filterId);
-                bool matches=filter is ParameterFilterElement parameterFilter && selected.Any(r=>parameterFilter.GetElementFilter().PassesFilter(doc,r.Id)) ||
-                    filter is SelectionFilterElement selectionFilter && selected.Any(r=>selectionFilter.GetElementIds().Contains(r.Id));
-                if(matches){view.SetFilterVisibility(filterId,true);warnings.Add("Đã bật filter đang ẩn thép trong view "+view.Name+"; template gốc giữ nguyên.");}
+                ElementFilter elementFilter = filter is ParameterFilterElement parameterFilter ? parameterFilter.GetElementFilter() : null;
+                bool matches=(elementFilter!=null && selected.Any(r=>elementFilter.PassesFilter(doc,r.Id))) ||
+                    (filter is SelectionFilterElement selectionFilter && selected.Any(r=>selectionFilter.GetElementIds().Contains(r.Id)));
+                if(matches)
+                {
+                    try
+                    {
+                        view.SetFilterVisibility(filterId,true);
+                        warnings.Add("Đã bật filter đang ẩn thép trong view "+view.Name+"; template gốc giữ nguyên.");
+                    }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings.Add("Filter ẩn thép trong view "+view.Name+" đang bị View Template khóa."); }
+                }
             }
             foreach(Rebar rebar in selected)
             {

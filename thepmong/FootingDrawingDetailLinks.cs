@@ -92,7 +92,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             foreach(ViewPlan callout in callouts)
             {
                 var visible=new HashSet<ElementId>(new FilteredElementCollector(doc,callout.Id).ToElementIds());
-                foreach(ViewSection detail in details.Where(detail=>!visible.Contains(detail.Id)))
+                var visibleViewerNames=new HashSet<string>(
+                    new FilteredElementCollector(doc,callout.Id).OfCategory(BuiltInCategory.OST_Viewers)
+                        .WhereElementIsNotElementType()
+                        .Select(e=>e.Name)
+                        .Where(name=>!string.IsNullOrWhiteSpace(name)),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach(ViewSection detail in details.Where(detail=>!visible.Contains(detail.Id) && !visibleViewerNames.Contains(detail.Name)))
                     warnings.Add(callout.Name+": chưa xác minh được ký hiệu gốc của "+detail.Name+
                         "; kiểm tra Show in/Parent View, crop, template và tỷ lệ trong Revit. Không tạo Reference Other View thay thế.");
             }

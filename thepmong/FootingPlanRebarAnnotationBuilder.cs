@@ -56,7 +56,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var box = host.get_BoundingBox(null);
             var bars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(r => r.GetHostId() == host.Id &&
-                    FootingDrawingVisibility.InLayer(r, box, top)).OrderBy(r => r.Id.Value).ToList();
+                    FootingDrawingVisibility.IsPrincipalBarInLayer(r, box, top)).OrderBy(r => r.Id.Value).ToList();
+            if (bars.Count == 0)
+            {
+                bars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                    .Where(r => r.GetHostId() == host.Id &&
+                        FootingDrawingVisibility.InLayer(r, box, top)).OrderBy(r => r.Id.Value).ToList();
+            }
             var notes = new List<BarNote>();
             foreach (Rebar bar in bars)
             {
@@ -81,7 +87,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     name = "[" + rebarNumber.Trim() + "] " + name;
                 notes.Add(new BarNote { Text = name, Source = bar.UniqueId, Direction = Direction(bar, host) });
             }
-            // Group equal notes to avoid multiplying identical callouts on one plan.
             // One note per Rebar Set. Same label may still represent distinct bar geometry/regions.
             // Do not truncate notes: missing reinforcement information is worse than a crowded view.
             notes = notes.OrderBy(x => x.Direction).ThenBy(x => x.Text, StringComparer.Ordinal)
@@ -94,8 +99,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (notes.Count > 12)
                 warnings.Add(view.Name + ": có " + notes.Count + " nhóm thép; kiểm tra hoặc chia bố cục ghi chú trên Sheet.");
-            TextNoteType textType = new FilteredElementCollector(doc).OfClass(typeof(TextNoteType))
-                .Cast<TextNoteType>().OrderBy(t => t.Id.Value).FirstOrDefault();
+            TextNoteType textType = SelectTextNoteType(doc);
             if (textType == null) throw new InvalidOperationException("Không có TextNoteType để ghi chú thép trên mặt bằng.");
             var vertices = FootingDrawingGeometry.Rectangle(host, 0);
             double maxRight = vertices.Max(p => p.DotProduct(view.RightDirection));
@@ -143,7 +147,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (active != null && !active.IsReadOnly) active.Set(1);
                 crop.RightAnnotationCropOffset = Math.Max(crop.RightAnnotationCropOffset,
                     UnitUtils.ConvertToInternalUnits(65, UnitTypeId.Millimeters));
+                crop.BottomAnnotationCropOffset = Math.Max(crop.BottomAnnotationCropOffset,
+                    UnitUtils.ConvertToInternalUnits(Math.Max(24.0, notes.Count * 5.5 + 12.0), UnitTypeId.Millimeters));
             }
+        }
+
+        private static TextNoteType SelectTextNoteType(Document doc)
+        {
+            var types = new FilteredElementCollector(doc).OfClass(typeof(TextNoteType))
+                .Cast<TextNoteType>().ToList();
+            if (types.Count == 0) return null;
+            double targetFt = UnitUtils.ConvertToInternalUnits(2.5, UnitTypeId.Millimeters);
+            return types
+                .OrderBy(t =>
+                {
+                    Parameter size = t.get_Parameter(BuiltInParameter.TEXT_SIZE);
+                    if (size == null || !size.HasValue) return double.MaxValue;
+                    return Math.Abs(size.AsDouble() - targetFt);
+                })
+                .ThenBy(t => t.Id.Value)
+                .FirstOrDefault();
         }
     }
 }

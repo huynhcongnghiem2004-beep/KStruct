@@ -30,7 +30,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             bool bot = FootingDrawingLayerPolicy.CreatePlan(pileCap, false);
             if (!p.CreateCallouts && (top || bot))
             {
-                if (config.PlanType.ViewFamily != ViewFamily.StructuralPlan && config.PlanType.ViewFamily != ViewFamily.FloorPlan)
+                if (config.PlanType == null || (config.PlanType.ViewFamily != ViewFamily.StructuralPlan && config.PlanType.ViewFamily != ViewFamily.FloorPlan))
                     throw new InvalidOperationException("View Type mặt bằng không hợp lệ.");
             }
             if (p.CreateCallouts && parent == null) throw new InvalidOperationException("Callout cần chạy từ mặt bằng Revit.");
@@ -56,6 +56,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             bool newSheet = p.PlaceOnNewSheet;
             if (newSheet)
             {
+                if (config.TitleBlock == null) throw new InvalidOperationException("Chưa chọn Title Block cho sheet mới.");
                 sheet = ViewSheet.Create(doc, config.TitleBlock.Id);
                 bool isPile = pileCap;
                 string defaultPrefix = isPile ? "KSMC-" : "KSMD-";
@@ -134,6 +135,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
             if (p.UsePlanDetailComponents)
             {
+                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
             }
             else FootingDrawingVisibility.Configure(view, footing, topLayer, p.ApplyViewTemplatesOnce, warnings);
@@ -336,12 +338,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType);
         }
 
+        private sealed class HostPlanarFace
+        {
+            internal Reference Reference;
+            internal XYZ Normal;
+            internal XYZ Origin;
+        }
+
         private static void CreateHostDimensions(Document doc, FamilyInstance footing, View view, DimensionType type, BoundingBoxXYZ box, IList<string> warnings)
         {
             try
             {
                 XYZ x = view.RightDirection.Normalize(), y = view.UpDirection.Normalize();
-                List<PlanarFace> faces = GetPlanarFaces(footing);
+                List<HostPlanarFace> faces = GetPlanarFaces(footing);
                 TryDimensionAxis(doc, view, type, box, faces, x, y, warnings, "X");
                 if (view.ViewType == ViewType.FloorPlan || view.ViewType == ViewType.EngineeringPlan || view.ViewType == ViewType.CeilingPlan)
                     TryDimensionAxis(doc, view, type, box, faces, y, x, warnings, "Y");
@@ -355,43 +364,55 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static void TryDimensionAxis(Document doc, View view, DimensionType type, BoundingBoxXYZ box,
-            List<PlanarFace> faces, XYZ axis, XYZ offsetAxis, IList<string> warnings, string label)
+            List<HostPlanarFace> faces, XYZ axis, XYZ offsetAxis, IList<string> warnings, string label)
         {
-            var candidates = faces.Where(f => Math.Abs(Math.Abs(f.FaceNormal.Normalize().DotProduct(axis)) - 1.0) < 0.02 && f.Reference != null)
+            var candidates = faces.Where(f => Math.Abs(Math.Abs(f.Normal.DotProduct(axis)) - 1.0) < 0.02 && f.Reference != null)
                 .Select(f => new { Face = f, Value = f.Origin.DotProduct(axis) }).OrderBy(x => x.Value).ToList();
             if (candidates.Count < 2) return;
-            PlanarFace a = candidates.First().Face, b = candidates.Last().Face;
+            HostPlanarFace a = candidates.First().Face, b = candidates.Last().Face;
             if (a.Reference == null || b.Reference == null || a.Reference == b.Reference) return;
+            List<XYZ> corners = WorldCorners(box);
             XYZ center = SafeCenter(box);
-            double extent = Math.Max(box.Max.X - box.Min.X, Math.Max(box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z));
-            double offset = UnitUtils.ConvertToInternalUnits(180, UnitTypeId.Millimeters) + extent * 0.12;
-            XYZ start = center - axis * (extent / 2 + offset) + offsetAxis * (extent / 2 + offset);
-            XYZ end = center + axis * (extent / 2 + offset) + offsetAxis * (extent / 2 + offset);
+            double halfAlong = (corners.Max(c => c.DotProduct(axis)) - corners.Min(c => c.DotProduct(axis))) * 0.5;
+            double halfPerp = (corners.Max(c => c.DotProduct(offsetAxis)) - corners.Min(c => c.DotProduct(offsetAxis))) * 0.5;
+            double offset = UnitUtils.ConvertToInternalUnits(8.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+            XYZ start = center - axis * halfAlong + offsetAxis * (halfPerp + offset);
+            XYZ end = center + axis * halfAlong + offsetAxis * (halfPerp + offset);
+            XYZ normal = view.ViewDirection.Normalize();
+            start -= normal * (start - view.Origin).DotProduct(normal);
+            end -= normal * (end - view.Origin).DotProduct(normal);
             var refs = new ReferenceArray(); refs.Append(a.Reference); refs.Append(b.Reference);
             try { doc.Create.NewDimension(view, Line.CreateBound(start, end), refs, type); }
             catch (Exception ex) { warnings.Add("Bỏ qua dim " + label + " của " + view.Name + ": " + ex.Message); }
         }
 
-        private static List<PlanarFace> GetPlanarFaces(FamilyInstance instance)
+        private static List<HostPlanarFace> GetPlanarFaces(FamilyInstance instance)
         {
-            var result = new List<PlanarFace>();
+            var result = new List<HostPlanarFace>();
             var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine };
             GeometryElement geometry = instance.get_Geometry(options);
             if (geometry == null) return result;
-            CollectPlanarFaces(geometry, result);
+            CollectPlanarFaces(geometry, Transform.Identity, result);
             return result;
         }
-        private static void CollectPlanarFaces(GeometryElement geometry, List<PlanarFace> result)
+        private static void CollectPlanarFaces(GeometryElement geometry, Transform transform, List<HostPlanarFace> result)
         {
+            if (geometry == null) return;
             foreach (GeometryObject obj in geometry)
             {
-                if (obj is Solid solid)
+                if (obj is Solid solid && solid.Volume > 1e-9)
                 {
                     foreach (Face face in solid.Faces)
-                        if (face is PlanarFace planar) result.Add(planar);
+                        if (face is PlanarFace planar && planar.Reference != null)
+                            result.Add(new HostPlanarFace
+                            {
+                                Reference = planar.Reference,
+                                Normal = transform.OfVector(planar.FaceNormal).Normalize(),
+                                Origin = transform.OfPoint(planar.Origin)
+                            });
                 }
                 else if (obj is GeometryInstance gi)
-                    CollectPlanarFaces(gi.GetInstanceGeometry(), result);
+                    CollectPlanarFaces(gi.GetSymbolGeometry(), transform.Multiply(gi.Transform), result);
             }
         }
         private static void TryTag(Document doc, ElementType tagType, View view, Element target, XYZ head, IList<string> warnings)
@@ -530,23 +551,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
             List<XYZ> corners = FootingDrawingStorage.Version(view) >= 2 ? FootingDrawingGeometry.WorldVertices(footing) : WorldCorners(source);
             XYZ x = transform.BasisX.Normalize(), y = transform.BasisY.Normalize(), z = transform.BasisZ.Normalize(), origin = transform.Origin;
             FootingDrawingProfile saved = FootingDrawingDetailState.Read(view, footing, out IList<string> ignoredSections);
-            double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
-            double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
-                ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
-                : margin;
-            view.CropBox = new BoundingBoxXYZ
-            {
-                Transform = transform,
-                Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-margin,
-                    corners.Min(p => (p-origin).DotProduct(y))-bottomMargin,
-                    detailed && view is ViewSection ? prior.Min.Z : corners.Min(p => (p-origin).DotProduct(z))-margin),
-                Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+margin,
-                    corners.Max(p => (p-origin).DotProduct(y))+margin,
-                    detailed && view is ViewSection ? prior.Max.Z : corners.Max(p => (p-origin).DotProduct(z))+margin)
-            };
-            view.CropBoxActive = true;
             if (view is ViewPlan exactPlan && FootingDrawingStorage.Version(view) >= 2)
+            {
+                // Non-rectangular/rotated plan callouts use SetCropShape directly; assigning view.CropBox first throws in Revit.
                 FootingDrawingGeometry.SetPlanCrop(exactPlan, footing, marginMm, warnings);
+            }
+            else
+            {
+                double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
+                double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
+                    ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
+                    : margin;
+                view.CropBox = new BoundingBoxXYZ
+                {
+                    Transform = transform,
+                    Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-margin,
+                        corners.Min(p => (p-origin).DotProduct(y))-bottomMargin,
+                        detailed && view is ViewSection ? prior.Min.Z : corners.Min(p => (p-origin).DotProduct(z))-margin),
+                    Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+margin,
+                        corners.Max(p => (p-origin).DotProduct(y))+margin,
+                        detailed && view is ViewSection ? prior.Max.Z : corners.Max(p => (p-origin).DotProduct(z))+margin)
+                };
+                view.CropBoxActive = true;
+            }
             if (view is ViewPlan plan && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
@@ -555,6 +582,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (saved == null || !saved.UsePlanDetailComponents)
                     FootingDrawingVisibility.Configure(plan, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
                         saved?.ApplyViewTemplatesOnce ?? true, warnings ?? new List<string>());
+                else
+                    FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(plan, footing, saved.ApplyViewTemplatesOnce, null, warnings);
             }
         }
         private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex, IList<string> warnings)
@@ -621,7 +650,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static double locationZ(FamilyInstance fi) => (fi.Location as LocationPoint)?.Point.Z ?? 0;
-        private static XYZ SafeCenter(BoundingBoxXYZ box) => new XYZ((box.Min.X+box.Max.X)/2, (box.Min.Y+box.Max.Y)/2, (box.Min.Z+box.Max.Z)/2);
+        private static XYZ SafeCenter(BoundingBoxXYZ box)
+        {
+            XYZ local = new XYZ((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+            return box.Transform != null ? box.Transform.OfPoint(local) : local;
+        }
         private static List<XYZ> WorldCorners(BoundingBoxXYZ box)
         {
             Transform t = box.Transform ?? Transform.Identity; var result = new List<XYZ>();

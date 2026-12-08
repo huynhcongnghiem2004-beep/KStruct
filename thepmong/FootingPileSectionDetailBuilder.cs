@@ -33,7 +33,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Family Cọc 2D không phải Detail Item đặt theo điểm (ViewBased). Không thể gán đúng vị trí bằng chế độ này.");
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Detail đang ẩn category Detail Items.");
-            if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
 
             BoundingBoxXYZ capBox = FootingDrawingGeometry.LocalBounds(cap);
             Transform axis = capBox.Transform;
@@ -139,6 +138,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if ((point - prior).GetLength() > insertionTol)
                         ElementTransformUtils.MoveElement(doc, placed.Id, point - prior);
                 }
+                FootingPileSectionDiameter.ApplyInstanceDiameterIfPresent(placed, diameter);
                 // Validate the insertion point itself, not just the user's selected type.
                 doc.Regenerate();
                 XYZ actualPoint = (placed.Location as LocationPoint)?.Point ??

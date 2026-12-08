@@ -36,43 +36,69 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var candidates = faces.Where(f => f.Reference != null && Math.Abs(f.Normal.DotProduct(axis)) > 0.9999)
                     .OrderBy(f => f.Point.DotProduct(axis)).ToList();
                 if (candidates.Count < 2)
-                { throw new InvalidOperationException("Thiếu reference mép móng để tạo đủ dim hai lớp trong " + view.Name); }
+                {
+                    warnings.Add("Thiếu reference mép móng theo phương " + (axisIndex == 0 ? "X" : "Y") + " trong " + view.Name + "; bỏ qua dim phương này.");
+                    continue;
+                }
                 PlaneReference low = candidates.First(), high = candidates.Last();
                 double a = low.Point.DotProduct(axis), b = high.Point.DotProduct(axis);
                 var inner = new List<MeasuredReference> { new MeasuredReference { Reference = low.Reference, Coordinate = a } };
+                bool usedSideFaceFallback = false;
                 foreach (FamilyInstance instance in related)
                 {
-                    if (!(instance.Location is LocationPoint point)) continue;
-                    Transform t = instance.GetTransform();
-                    FamilyInstanceReferenceType? kind = Math.Abs(t.BasisX.Normalize().DotProduct(axis)) > 0.9999 ? FamilyInstanceReferenceType.CenterLeftRight :
-                        Math.Abs(t.BasisY.Normalize().DotProduct(axis)) > 0.9999 ? (FamilyInstanceReferenceType?)FamilyInstanceReferenceType.CenterFrontBack : null;
-                    if (!kind.HasValue) continue;
-                    Reference reference = instance.GetReferences(kind.Value).FirstOrDefault();
-                    if (reference == null) continue;
-                    // Coordinate is only a sort key; the measured value comes from the actual family reference in Revit.
-                    // No model line or TextNote is created at the insertion point.
-                    double coordinate = point.Point.DotProduct(axis);
-                    if (coordinate > a + 1e-6 && coordinate < b - 1e-6)
-                        inner.Add(new MeasuredReference { Reference = reference, Coordinate = coordinate });
-                }
-                // Add physical side faces of intersecting columns/piles if center references aren't exposed as geometry.
-                // These are measured face references, not invented center planes.
-                if (inner.Count == 1)
-                {
-                    foreach (FamilyInstance instance in related)
+                    bool addedCenter = false;
+                    if (instance.Location is LocationPoint point)
+                    {
+                        Transform t = instance.GetTransform();
+                        FamilyInstanceReferenceType? kind = Math.Abs(t.BasisX.Normalize().DotProduct(axis)) > 0.9999 ? FamilyInstanceReferenceType.CenterLeftRight :
+                            Math.Abs(t.BasisY.Normalize().DotProduct(axis)) > 0.9999 ? (FamilyInstanceReferenceType?)FamilyInstanceReferenceType.CenterFrontBack : null;
+                        if (kind.HasValue)
+                        {
+                            Reference reference = instance.GetReferences(kind.Value).FirstOrDefault();
+                            if (reference != null)
+                            {
+                                // Coordinate is only a sort key; the measured value comes from the actual family reference in Revit.
+                                // No model line or TextNote is created at the insertion point.
+                                double coordinate = point.Point.DotProduct(axis);
+                                if (coordinate > a + 1e-6 && coordinate < b - 1e-6)
+                                {
+                                    inner.Add(new MeasuredReference { Reference = reference, Coordinate = coordinate });
+                                    addedCenter = true;
+                                }
+                            }
+                        }
+                    }
+                    // Add physical side faces of intersecting columns/piles if center references aren't exposed as geometry.
+                    if (!addedCenter)
                     {
                         var detailFaces = new List<PlaneReference>();
                         Collect(instance.get_Geometry(new Options { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine }), Transform.Identity, detailFaces);
                         foreach (PlaneReference face in detailFaces.Where(f => f.Reference != null && Math.Abs(f.Normal.DotProduct(axis)) > 0.9999))
                         {
                             double c = face.Point.DotProduct(axis);
-                            if (c > a + 1e-6 && c < b - 1e-6) inner.Add(new MeasuredReference { Reference = face.Reference, Coordinate = c });
+                            if (c > a + 1e-6 && c < b - 1e-6)
+                            {
+                                inner.Add(new MeasuredReference { Reference = face.Reference, Coordinate = c });
+                                usedSideFaceFallback = true;
+                            }
                         }
                     }
-                    if (inner.Count > 1) warnings.Add("Dim chi tiết " + view.Name + " dùng mép cột/cọc do không đọc được reference tim; cần đối chiếu bản vẽ.");
                 }
+                if (usedSideFaceFallback)
+                    warnings.Add("Dim chi tiết " + view.Name + " dùng mép cột/cọc do không đọc được reference tim; cần đối chiếu bản vẽ.");
                 inner.Add(new MeasuredReference { Reference = high.Reference, Coordinate = b });
-                inner = inner.OrderBy(r => r.Coordinate).GroupBy(r => Math.Round(r.Coordinate, 6)).Select(g => g.First()).ToList();
+                double minGap = Math.Max(doc.Application.ShortCurveTolerance, 0.003);
+                var deduped = new List<MeasuredReference>();
+                foreach (MeasuredReference item in inner.OrderBy(r => r.Coordinate))
+                {
+                    if (deduped.Count == 0 || item.Coordinate - deduped[deduped.Count - 1].Coordinate > minGap)
+                        deduped.Add(item);
+                }
+                if (deduped.Count >= 2 && Math.Abs(deduped[deduped.Count - 1].Coordinate - b) > 1e-6)
+                    deduped[deduped.Count - 1] = new MeasuredReference { Reference = high.Reference, Coordinate = b };
+                inner = deduped;
+                if (inner.Count == 2)
+                    warnings.Add("Không có reference trung gian phương " + (axisIndex == 0 ? "X" : "Y") + ": lớp dim trong dùng hai mép móng trong " + view.Name + ".");
                 double extent = axisIndex == 0 ? (bounds.Max.Y - bounds.Min.Y) / 2 : (bounds.Max.X - bounds.Min.X) / 2;
                 foreach (int side in new[] { -1, 1 })
                 {
@@ -80,7 +106,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double gap = UnitUtils.ConvertToInternalUnits(profile.DimensionGapPaperMm * view.Scale, UnitTypeId.Millimeters);
                     XYZ origin = center + perpendicular * (side * (extent + offset));
                     TryCreate(doc, view, type, axis, origin, a, b, inner.Select(r => r.Reference), warnings, "chi tiết");
-                    if (inner.Count == 2) warnings.Add("Không có reference trung gian: lớp dim trong dùng hai mép móng trong " + view.Name + "; không thể chia chuỗi tim cột/cọc.");
                     TryCreate(doc, view, type, axis, origin + perpendicular * (side * gap), a, b,
                         new[] { low.Reference, high.Reference }, warnings, "tổng thể");
                 }
@@ -107,7 +132,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // Project the dimension line into the view plane without changing its measured direction.
             XYZ n = view.ViewDirection.Normalize(); start -= n * (start-view.Origin).DotProduct(n); end -= n * (end-view.Origin).DotProduct(n);
             try { doc.Create.NewDimension(view, Line.CreateBound(start,end), array, type); }
-            catch (Exception ex) { throw new InvalidOperationException("Không tạo đủ dim hai lớp: " + label + " trong " + view.Name + ": " + ex.Message, ex); }
+            catch (Exception ex) { warnings.Add("Bỏ qua dim " + label + " trong " + view.Name + ": " + ex.Message); }
         }
         private static void Collect(GeometryElement geometry, Transform transform, List<PlaneReference> result)
         {

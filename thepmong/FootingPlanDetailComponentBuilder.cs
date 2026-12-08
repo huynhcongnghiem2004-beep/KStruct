@@ -42,7 +42,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         internal static void Refresh(Document doc, ViewPlan view, FamilyInstance footing, FootingDrawingProfile profile,
             bool top, IList<string> warnings)
         {
-            if (!profile.UsePlanDetailComponents) return;
+            if (!profile.UsePlanDetailComponents)
+            {
+                FootingDrawingDetailState.Clear(view, footing, Kind);
+                return;
+            }
             FamilySymbol symbol = Resolve(doc, profile, top);
             if (!symbol.IsActive) symbol.Activate();
             doc.Regenerate();

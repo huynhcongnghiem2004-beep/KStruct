@@ -59,9 +59,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private Button _toggleAdvancedBtn;
         private bool _advancedVisible;
         private Button _modeSheetBtn;
-        private Button _modePlanBtn;
-        private Button _modeSectionBtn;
-        private string _previewMode = "sheet"; // "sheet" | "plan" | "section"
+        private Button _modePlanBotBtn;
+        private Button _modePlanTopBtn;
+        private Button _modeSectionABtn;
+        private Button _modeSectionBBtn;
+        private Border _previewPaper;
+        private Border _previewWorkspace;
+        private readonly ScaleTransform _previewScale = new ScaleTransform(1.0, 1.0);
+        private readonly TranslateTransform _previewPan = new TranslateTransform(0.0, 0.0);
+        private bool _isPanningPreview;
+        private Point _panStart;
+        private string _previewMode = "sheet"; // "sheet" | "planBot" | "planTop" | "sectionA" | "sectionB"
         private FamilyInstance _previewHost;
         private readonly Dictionary<long, List<XYZ>> _previewVertices = new Dictionary<long, List<XYZ>>();
         private readonly Dictionary<long, List<List<XYZ>>> _previewBars = new Dictionary<long, List<List<XYZ>>>();
@@ -94,12 +102,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // 3. Compact Footer (Status + Primary Actions)
             var footerBorder = new Border
             {
-                Background = Brushes.White,
-                BorderBrush = Brush("#D5E3EF"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(10, 7, 10, 7)
             };
+            footerBorder.SetResourceReference(Border.BackgroundProperty, "ThemeCard");
+            footerBorder.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
             var footer = new DockPanel();
             var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             actions.Children.Add(new Button { Content = "Hủy", IsCancel = true, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) });
@@ -107,19 +115,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 Content = "Tạo hồ sơ",
                 IsDefault = true,
-                Background = Brush("#006CD8"),
                 Foreground = Brushes.White,
-                BorderBrush = Brush("#005BB5"),
                 FontWeight = FontWeights.SemiBold,
                 Padding = new Thickness(22, 6, 22, 6),
                 Margin = new Thickness(0)
             };
+            create.SetResourceReference(Button.BackgroundProperty, "ThemeAccent");
+            create.SetResourceReference(Button.BorderBrushProperty, "ThemeAccentBorder");
             create.Click += (s, e) => Accept();
             actions.Children.Add(create);
             DockPanel.SetDock(actions, Dock.Right);
             footer.Children.Add(actions);
             _status.VerticalAlignment = VerticalAlignment.Center;
-            _status.Foreground = Brush("#475569");
+            _status.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
             _status.Margin = new Thickness(0, 0, 12, 0);
             footer.Children.Add(_status);
             footerBorder.Child = footer;
@@ -134,14 +142,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 box.MinWidth = 0;
 
             foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap,
-                _reserveRight, _reserveBottom, _sheetMargin, _sheetPrefix, _sheetName })
+                _reserveRight, _reserveBottom, _sheetMargin, _sheetPrefix, _sheetName, _planCoverMm, _pileDiameterParameter })
+                box.TextChanged += (s, e) => RefreshPreviews();
+            foreach (TextBox box in _planExpressions)
                 box.TextChanged += (s, e) => RefreshPreviews();
             _pileFamilyFilter.TextChanged += (s, e) => { _previewPiles.Clear(); RefreshPreviews(); };
-            foreach (CheckBox box in new[] { _fourSides, _reverseX, _reverseY, _autoSectionX, _autoSectionY, _beamBreaks, _reverseBreak })
+            foreach (CheckBox box in new[] { _fourSides, _reverseX, _reverseY, _autoSectionX, _autoSectionY, _beamBreaks, _reverseBreak,
+                _noteBot, _noteTop, _alignRebarCover, _readHostCover })
             {
                 box.Checked += (s, e) => RefreshPreviews();
                 box.Unchecked += (s, e) => RefreshPreviews();
             }
+            foreach (ComboBox box in new[] { _planTopDetail, _planBotDetail, _pileSectionFamily })
+                box.SelectionChanged += (s, e) => RefreshPreviews();
 
             _previewHost = footings.FirstOrDefault();
             UpdateHostLabels();
@@ -152,30 +165,50 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             var bar = new Border
             {
-                Background = Brushes.White,
-                BorderBrush = Brush("#D5E3EF"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(10, 7, 10, 7)
             };
+            bar.SetResourceReference(Border.BackgroundProperty, "ThemeCard");
+            bar.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
             var dock = new DockPanel();
             var titleStack = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
-            titleStack.Children.Add(new TextBlock
+            var mainTitle = new TextBlock
             {
                 Text = "KStruct  |  Tạo hồ sơ móng cọc & móng đơn",
                 FontSize = 14.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = Brush("#135B96")
-            });
-            _hostSummary.Foreground = Brush("#64748B");
+                FontWeight = FontWeights.Bold
+            };
+            mainTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            titleStack.Children.Add(mainTitle);
+            _hostSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
             _hostSummary.FontSize = 11.5;
             titleStack.Children.Add(_hostSummary);
             DockPanel.SetDock(titleStack, Dock.Left);
             dock.Children.Add(titleStack);
 
             var topActions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            topActions.Children.Add(new TextBlock { Text = "Mẫu:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), FontSize = 12, Foreground = Brush("#475569") });
-            _profiles.Width = 150;
+            var themeLbl = new TextBlock { Text = "Giao diện:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), FontSize = 12 };
+            themeLbl.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            topActions.Children.Add(themeLbl);
+            _initializingTheme = true;
+            _themeSelector.Items.Clear();
+            _themeSelector.Items.Add("Sáng");
+            _themeSelector.Items.Add("Tối");
+            _themeSelector.SelectedIndex = _isDarkTheme ? 1 : 0;
+            _themeSelector.Margin = new Thickness(0, 0, 8, 0);
+            _themeSelector.SelectionChanged += (s, e) =>
+            {
+                if (_initializingTheme) return;
+                ApplyThemeMode(_themeSelector.SelectedIndex == 1, true);
+            };
+            _initializingTheme = false;
+            topActions.Children.Add(_themeSelector);
+
+            var presetLbl = new TextBlock { Text = "Mẫu:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), FontSize = 12 };
+            presetLbl.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            topActions.Children.Add(presetLbl);
+            _profiles.Width = 140;
             _profiles.Margin = new Thickness(0, 0, 6, 0);
             _profiles.SelectionChanged += (s, e) =>
             {
@@ -221,12 +254,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _advancedVisible = !_advancedVisible;
             if (_advancedPanel != null)
                 _advancedPanel.Visibility = _advancedVisible ? WpfVisibility.Visible : WpfVisibility.Collapsed;
-            if (_toggleAdvancedBtn != null)
-            {
-                _toggleAdvancedBtn.Content = _advancedVisible ? "⚙ Thu gọn ▴" : "⚙ Nâng cao ▾";
-                _toggleAdvancedBtn.Background = _advancedVisible ? Brush("#E0F2FE") : Brushes.White;
-                _toggleAdvancedBtn.Foreground = _advancedVisible ? Brush("#0369A1") : Brush("#1E293B");
-            }
+            UpdateAdvancedToggleStyle();
+        }
+
+        private void UpdateAdvancedToggleStyle()
+        {
+            if (_toggleAdvancedBtn == null) return;
+            _toggleAdvancedBtn.Content = _advancedVisible ? "⚙ Thu gọn ▴" : "⚙ Nâng cao ▾";
+            _toggleAdvancedBtn.SetResourceReference(Button.BackgroundProperty, _advancedVisible ? "ThemeBlueSurface" : "ThemeCard");
+            _toggleAdvancedBtn.SetResourceReference(Button.ForegroundProperty, _advancedVisible ? "ThemeBlueHeading" : "ThemeBlueText");
         }
 
         private UIElement BuildHostExpander(IList<FamilyInstance> footings)
@@ -273,68 +309,138 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             var body = new DockPanel();
 
-            // Top view mode switcher: Sheet A3 | Mặt bằng | Mặt cắt A-A
+            // Top view mode switcher: Sheet A3 | MB BOT | MB TOP | MC A-A | MC B-B
             var headerDock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var modeBar = new StackPanel { Orientation = Orientation.Horizontal };
-            _modeSheetBtn = MakeModeButton("Sheet A3", "sheet");
-            _modePlanBtn = MakeModeButton("Mặt bằng", "plan");
-            _modeSectionBtn = MakeModeButton("Mặt cắt A–A", "section");
+            var modeBar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            _modeSheetBtn = MakeModeButton("Sheet", "sheet");
+            _modePlanBotBtn = MakeModeButton("MB BOT", "planBot");
+            _modePlanTopBtn = MakeModeButton("MB TOP", "planTop");
+            _modeSectionABtn = MakeModeButton("MC A–A", "sectionA");
+            _modeSectionBBtn = MakeModeButton("MC B–B", "sectionB");
             modeBar.Children.Add(_modeSheetBtn);
-            modeBar.Children.Add(_modePlanBtn);
-            modeBar.Children.Add(_modeSectionBtn);
+            modeBar.Children.Add(_modePlanBotBtn);
+            modeBar.Children.Add(_modePlanTopBtn);
+            modeBar.Children.Add(_modeSectionABtn);
+            modeBar.Children.Add(_modeSectionBBtn);
             DockPanel.SetDock(modeBar, Dock.Right);
             headerDock.Children.Add(modeBar);
-            _previewSubtitle.Foreground = Brush("#53677D");
+            _previewSubtitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
             _previewSubtitle.VerticalAlignment = VerticalAlignment.Center;
             headerDock.Children.Add(_previewSubtitle);
             DockPanel.SetDock(headerDock, Dock.Top);
             body.Children.Add(headerDock);
 
-            // Bottom mini Revit View Control Bar
+            // Bottom mini Revit View Control Bar + Zoom controls
             var controlBar = new Border
             {
-                Background = Brush("#F1F5F9"),
-                BorderBrush = Brush("#CBD5E1"),
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(8, 5, 8, 5),
+                Padding = new Thickness(8, 4, 8, 4),
                 Margin = new Thickness(0, 6, 0, 0)
             };
+            controlBar.SetResourceReference(Border.BackgroundProperty, "ThemeSurface");
+            controlBar.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
             var barDock = new DockPanel();
-            _revitCutBadge.Foreground = Brush("#0369A1");
+            var zoomPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+            var zoomOutBtn = new Button { Content = "−", Width = 24, Height = 22, Padding = new Thickness(0), Margin = new Thickness(0, 0, 3, 0), FontSize = 12, ToolTip = "Thu nhỏ preview" };
+            zoomOutBtn.Click += (s, e) => AdjustPreviewZoom(1 / 1.2);
+            var zoomResetBtn = new Button { Content = "1:1", Padding = new Thickness(6, 0, 6, 0), Height = 22, Margin = new Thickness(0, 0, 3, 0), FontSize = 11, ToolTip = "Đặt lại phóng đại 100%" };
+            zoomResetBtn.Click += (s, e) => ResetPreviewZoom();
+            var zoomInBtn = new Button { Content = "+", Width = 24, Height = 22, Padding = new Thickness(0), Margin = new Thickness(0), FontSize = 12, ToolTip = "Phóng to preview" };
+            zoomInBtn.Click += (s, e) => AdjustPreviewZoom(1.2);
+            zoomPanel.Children.Add(zoomOutBtn);
+            zoomPanel.Children.Add(zoomResetBtn);
+            zoomPanel.Children.Add(zoomInBtn);
+            DockPanel.SetDock(zoomPanel, Dock.Right);
+            barDock.Children.Add(zoomPanel);
+
+            _revitCutBadge.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            _revitCutBadge.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(_revitCutBadge, Dock.Right);
             barDock.Children.Add(_revitCutBadge);
-            var leftInfo = new StackPanel { Orientation = Orientation.Horizontal };
-            _revitScaleBadge.Margin = new Thickness(0, 0, 12, 0);
+            var leftInfo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _revitScaleBadge.Margin = new Thickness(0, 0, 10, 0);
+            _revitScaleBadge.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
             leftInfo.Children.Add(_revitScaleBadge);
-            leftInfo.Children.Add(new TextBlock { Text = "Detail: Fine  •  Structural", FontSize = 11.5, Foreground = Brush("#475569") });
+            var detailBadge = new TextBlock { Text = "Fine • Structural", FontSize = 11.5 };
+            detailBadge.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            leftInfo.Children.Add(detailBadge);
             barDock.Children.Add(leftInfo);
             controlBar.Child = barDock;
             DockPanel.SetDock(controlBar, Dock.Bottom);
             body.Children.Add(controlBar);
 
-            // Drafting Workspace (Revit white paper inside neutral frame)
-            _revitCanvas = new Canvas { Width = 640, Height = 455, Background = Brushes.White };
-            var paper = new Border
+            // Drafting Workspace (Revit canvas with Zoom & Pan)
+            var transformGroup = new TransformGroup();
+            transformGroup.Children.Add(_previewScale);
+            transformGroup.Children.Add(_previewPan);
+            _revitCanvas = new Canvas { Width = 640, Height = 455, RenderTransform = transformGroup, RenderTransformOrigin = new Point(0.5, 0.5) };
+            var viewbox = new Viewbox { Child = _revitCanvas, Stretch = Stretch.Uniform };
+            _previewPaper = new Border
             {
-                Background = Brushes.White,
-                BorderBrush = Brush("#94A3B8"),
                 BorderThickness = new Thickness(1),
-                Child = new Viewbox { Child = _revitCanvas, Stretch = Stretch.Uniform }
+                ClipToBounds = true,
+                Child = viewbox
             };
-            var workspace = new Border
+            _previewPaper.MouseWheel += (s, e) =>
             {
-                Background = Brush("#E2E8F0"),
-                BorderBrush = Brush("#CBD5E1"),
+                AdjustPreviewZoom(e.Delta > 0 ? 1.15 : 1.0 / 1.15);
+                e.Handled = true;
+            };
+            _previewPaper.MouseLeftButtonDown += (s, e) =>
+            {
+                _isPanningPreview = true;
+                _panStart = e.GetPosition(_previewPaper);
+                _previewPaper.CaptureMouse();
+            };
+            _previewPaper.MouseMove += (s, e) =>
+            {
+                if (!_isPanningPreview) return;
+                Point current = e.GetPosition(_previewPaper);
+                _previewPan.X += (current.X - _panStart.X);
+                _previewPan.Y += (current.Y - _panStart.Y);
+                _panStart = current;
+            };
+            _previewPaper.MouseLeftButtonUp += (s, e) =>
+            {
+                if (!_isPanningPreview) return;
+                _isPanningPreview = false;
+                _previewPaper.ReleaseMouseCapture();
+            };
+
+            _previewWorkspace = new Border
+            {
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(8),
-                Child = paper
+                Child = _previewPaper
             };
-            body.Children.Add(workspace);
+            _previewWorkspace.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+            body.Children.Add(_previewWorkspace);
 
+            UpdatePreviewFrameTheme();
             UpdateModeButtonStyles();
-            return CreateCard("XEM TRƯỚC GIẢ LẬP REVIT", "Nhận diện Family Tag & hình học thực từ project", body);
+            return CreateCard("XEM TRƯỚC GIẢ LẬP REVIT", "Cuộn chuột để zoom, kéo để di chuyển • Hình học & Tag thực từ project", body);
+        }
+
+        private void AdjustPreviewZoom(double factor)
+        {
+            double next = Math.Max(0.6, Math.Min(3.5, _previewScale.ScaleX * factor));
+            _previewScale.ScaleX = _previewScale.ScaleY = next;
+        }
+
+        private void ResetPreviewZoom()
+        {
+            _previewScale.ScaleX = _previewScale.ScaleY = 1.0;
+            _previewPan.X = _previewPan.Y = 0.0;
+        }
+
+        private void UpdatePreviewFrameTheme()
+        {
+            FootingPreviewPalette pal = FootingDrawingTheme.GetPreviewPalette(_isDarkTheme);
+            if (_previewWorkspace != null) _previewWorkspace.Background = pal.WorkspaceBg;
+            if (_previewPaper != null) { _previewPaper.Background = pal.PaperBg; _previewPaper.BorderBrush = pal.PaperBorder; }
+            if (_revitCanvas != null) _revitCanvas.Background = pal.PaperBg;
         }
 
         private UIElement BuildCompactSettingsColumn(IList<FamilyInstance> footings)
@@ -364,7 +470,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // 2. Views to generate + layer summary
             var viewsBox = new StackPanel();
             var viewsHeader = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            _layerSummary.Foreground = Brush("#135B96");
+            _layerSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
             _layerSummary.FontSize = 11.5;
             DockPanel.SetDock(_layerSummary, Dock.Right);
             viewsHeader.Children.Add(_layerSummary);
@@ -418,7 +524,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             annoRow.Children.Add(_dimensions);
             annoRow.Children.Add(_tags);
             annoBox.Children.Add(annoRow);
-            _tagDetectNote.Foreground = Brush("#0369A1");
+            _tagDetectNote.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueText");
             _tagDetectNote.Margin = new Thickness(0, 4, 0, 0);
             annoBox.Children.Add(_tagDetectNote);
             rootStack.Children.Add(SectionBox(annoBox));
@@ -547,7 +653,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             for (int i = 0; i < FootingPlanDetailComponentSizing.Names.Length; i++)
             {
                 var cell = new StackPanel { Margin = new Thickness(i % 4 == 0 ? 0 : 4, 2, 0, 2) };
-                cell.Children.Add(new TextBlock { Text = FootingPlanDetailComponentSizing.Names[i], FontSize = 11, Foreground = Brush("#475569") });
+                var mapLbl = new TextBlock { Text = FootingPlanDetailComponentSizing.Names[i], FontSize = 11 };
+                mapLbl.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+                cell.Children.Add(mapLbl);
                 _planExpressions[i].MinWidth = 0;
                 cell.Children.Add(_planExpressions[i]);
                 Grid.SetRow(cell, i / 4); Grid.SetColumn(cell, i % 4);
@@ -611,7 +719,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _dimGap.IsEnabled = dims && _fourSides.IsChecked == true;
 
             bool tags = _tags.IsChecked == true;
-            _rebarTag.IsEnabled = tags && _usePlanDetail.IsChecked != true;
+            _rebarTag.IsEnabled = tags && (_usePlanDetail.IsChecked != true || AnyDetailSelected);
             _foundationTag.IsEnabled = tags;
 
             bool brk = _beamBreaks.IsChecked == true;
@@ -653,20 +761,44 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private Button MakeModeButton(string text, string mode)
         {
-            var btn = new Button { Content = text, Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(3, 0, 0, 0), FontSize = 11.5 };
-            btn.Click += (s, e) => { _previewMode = mode; UpdateModeButtonStyles(); RefreshPreviews(); };
+            var btn = new Button { Content = text, Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(3, 0, 0, 0), FontSize = 11 };
+            btn.Click += (s, e) => { _previewMode = mode; ResetPreviewZoom(); UpdateModeButtonStyles(); RefreshPreviews(); };
             return btn;
         }
 
         private void UpdateModeButtonStyles()
         {
-            foreach (var pair in new[] { Tuple.Create(_modeSheetBtn, "sheet"), Tuple.Create(_modePlanBtn, "plan"), Tuple.Create(_modeSectionBtn, "section") })
+            bool isPile = _previewHost != null && FootingDrawingLayerPolicy.IsPileCap(SelectedFootingKindMode(), IsPileCap(_previewHost));
+            if (_modePlanTopBtn != null) _modePlanTopBtn.Visibility = isPile ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            if (_modeSectionABtn != null) _modeSectionABtn.IsEnabled = _detailA.IsChecked == true;
+            if (_modeSectionBBtn != null) _modeSectionBBtn.IsEnabled = _detailB.IsChecked == true;
+            if (_previewMode == "planTop" && !isPile) _previewMode = "planBot";
+            if (_previewMode == "sectionA" && _detailA.IsChecked != true) _previewMode = "sheet";
+            if (_previewMode == "sectionB" && _detailB.IsChecked != true) _previewMode = "sheet";
+
+            foreach (var pair in new[]
+            {
+                Tuple.Create(_modeSheetBtn, "sheet"),
+                Tuple.Create(_modePlanBotBtn, "planBot"),
+                Tuple.Create(_modePlanTopBtn, "planTop"),
+                Tuple.Create(_modeSectionABtn, "sectionA"),
+                Tuple.Create(_modeSectionBBtn, "sectionB")
+            })
             {
                 if (pair.Item1 == null) continue;
                 bool active = _previewMode == pair.Item2;
-                pair.Item1.Background = active ? Brush("#006CD8") : Brushes.White;
-                pair.Item1.Foreground = active ? Brushes.White : Brush("#174A75");
-                pair.Item1.BorderBrush = active ? Brush("#005BB5") : Brush("#B7D0E5");
+                if (active)
+                {
+                    pair.Item1.SetResourceReference(Button.BackgroundProperty, "ThemeAccent");
+                    pair.Item1.Foreground = Brushes.White;
+                    pair.Item1.SetResourceReference(Button.BorderBrushProperty, "ThemeAccentBorder");
+                }
+                else
+                {
+                    pair.Item1.SetResourceReference(Button.BackgroundProperty, "ThemeCard");
+                    pair.Item1.SetResourceReference(Button.ForegroundProperty, "ThemeBlueText");
+                    pair.Item1.SetResourceReference(Button.BorderBrushProperty, "ThemeInputBorder");
+                }
             }
         }
 
@@ -678,25 +810,33 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return g;
         }
 
-        private static Border SectionBox(UIElement content) => new Border
+        private static Border SectionBox(UIElement content)
         {
-            Background = Brush("#F8FAFC"),
-            BorderBrush = Brush("#DCE6F0"),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
-            Padding = new Thickness(8, 6, 8, 8),
-            Margin = new Thickness(0, 4, 0, 4),
-            Child = content
-        };
+            var border = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(8, 6, 8, 8),
+                Margin = new Thickness(0, 4, 0, 4),
+                Child = content
+            };
+            border.SetResourceReference(Border.BackgroundProperty, "ThemeSurface");
+            border.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+            return border;
+        }
 
-        private static TextBlock GroupTitle(string text) => new TextBlock
+        private static TextBlock GroupTitle(string text)
         {
-            Text = text,
-            FontSize = 12,
-            FontWeight = FontWeights.Bold,
-            Foreground = Brush("#135B96"),
-            Margin = new Thickness(0, 0, 0, 3)
-        };
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontSize = 12,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 3)
+            };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            return tb;
+        }
 
         private static void AddLabeledColumn(Grid grid, int col, string label, System.Windows.Controls.Control control)
         {
@@ -709,7 +849,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static void AddCompactField(Grid grid, int col, string label, System.Windows.Controls.Control control, string tooltip)
         {
             var panel = new StackPanel { Margin = new Thickness(col == 0 ? 0 : 5, 0, 0, 0), ToolTip = tooltip };
-            panel.Children.Add(new TextBlock { Text = label, FontSize = 11, Foreground = Brush("#475569"), Margin = new Thickness(0, 2, 0, 2) });
+            var lbl = new TextBlock { Text = label, FontSize = 11, Margin = new Thickness(0, 2, 0, 2) };
+            lbl.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            panel.Children.Add(lbl);
             control.MinWidth = 0;
             panel.Children.Add(control);
             Grid.SetColumn(panel, col);
@@ -723,19 +865,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             panel.Children.Add(control);
         }
 
-        private static TextBlock Note(string text) => new TextBlock
+        private static TextBlock Note(string text)
         {
-            Text = text,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = Brush("#53677D"),
-            Margin = new Thickness(0, 4, 0, 4),
-            FontSize = 11.5
-        };
+            var tb = new TextBlock
+            {
+                Text = text,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 4),
+                FontSize = 11.5
+            };
+            tb.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+            return tb;
+        }
 
         private static void AddColumn(Grid grid, UIElement element, int column)
         {
             Grid.SetColumn(element, column);
-            if (element is FrameworkElement f) f.Margin = new Thickness(0, 0, column == 2 ? 0 : 8, 0);
+            if (element is FrameworkElement f) f.Margin = new Thickness(0, 0, column == 1 ? 0 : 8, 0);
             grid.Children.Add(element);
         }
 
@@ -809,28 +955,49 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         // ================= REVIT SIMULATION PREVIEW =================
+        private double ComputeCutOffsetFt(bool isSectionA, double halfSpanFt, List<XYZ> pileLocals, double cxLocal, double cyLocal)
+        {
+            bool autoAlign = isSectionA ? _autoSectionX.IsChecked == true : _autoSectionY.IsChecked == true;
+            double requestedMm = autoAlign ? 0 : ParseDouble(isSectionA ? _sectionXOffset.Text : _sectionYOffset.Text, 0);
+            if (autoAlign && pileLocals.Count > 0)
+            {
+                double[] rowsMm = pileLocals
+                    .Select(p => UnitUtils.ConvertFromInternalUnits(isSectionA ? (p.Y - cyLocal) : (p.X - cxLocal), UnitTypeId.Millimeters))
+                    .ToArray();
+                double halfMm = UnitUtils.ConvertFromInternalUnits(halfSpanFt, UnitTypeId.Millimeters);
+                double selectedMm = FootingPileSectionAlignment.ChooseOffsetMm(requestedMm, false, rowsMm, halfMm, out _);
+                return UnitUtils.ConvertToInternalUnits(selectedMm, UnitTypeId.Millimeters);
+            }
+            return UnitUtils.ConvertToInternalUnits(requestedMm, UnitTypeId.Millimeters);
+        }
+
         private void DrawRevitPreview(Canvas canvas)
         {
             canvas.Children.Clear();
+            FootingPreviewPalette pal = FootingDrawingTheme.GetPreviewPalette(_isDarkTheme);
+            canvas.Background = pal.PaperBg;
+            UpdateModeButtonStyles();
+
             string kindMode = SelectedFootingKindMode();
             bool isPile = _previewHost != null && FootingDrawingLayerPolicy.IsPileCap(kindMode, IsPileCap(_previewHost));
             string pScale = string.IsNullOrWhiteSpace(_planScale.Text) ? "20" : _planScale.Text.Trim();
             string sScale = string.IsNullOrWhiteSpace(_sectionScale.Text) ? "20" : _sectionScale.Text.Trim();
-            _revitScaleBadge.Text = _previewMode == "section" ? "1 : " + sScale : "1 : " + pScale;
+            bool isSectionMode = _previewMode == "sectionA" || _previewMode == "sectionB";
+            _revitScaleBadge.Text = isSectionMode ? "1 : " + sScale : "1 : " + pScale;
             _revitCutBadge.Text = (_autoSectionX.IsChecked == true || _autoSectionY.IsChecked == true)
                 ? "Tự căn qua hàng tim cọc" : "Offset tuyến cắt thủ công";
 
             if (_previewHost == null)
             {
                 _hostSummary.Text = "Chưa chọn móng nào.";
-                AddCanvasText(canvas, 20, 28, "Hãy tích chọn móng ở cột bên trái để xem bản vẽ giả lập Revit.", 13, Brush("#475569"));
+                AddCanvasText(canvas, 20, 28, "Hãy tích chọn móng ở cột bên phải để xem bản vẽ giả lập Revit.", 13, pal.TextMuted);
                 return;
             }
 
             BoundingBoxXYZ box = _previewHost.get_BoundingBox(null);
             if (box == null)
             {
-                AddCanvasText(canvas, 20, 28, "Không đọc được hình học móng.", 13, Brush("#B91C1C"));
+                AddCanvasText(canvas, 20, 28, "Không đọc được hình học móng.", 13, pal.BotRebar);
                 return;
             }
 
@@ -845,7 +1012,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             string mark = _previewHost.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             if (string.IsNullOrWhiteSpace(mark)) mark = _previewHost.Id.Value.ToString();
-            _hostSummary.Text = mark + "\n" + _previewHost.Name + "\n" + Mm(w) + " × " + Mm(h) + " × " + Mm(d) + " mm\nĐang chọn: " + CheckedFootings.Count + " móng";
+            _hostSummary.Text = mark + "  •  " + _previewHost.Name + "  (" + Mm(w) + " × " + Mm(h) + " × " + Mm(d) + " mm)  •  Đang chọn: " + CheckedFootings.Count + " móng";
 
             List<XYZ> pileLocals = isPile ? GetCachedPileLocals(_previewHost, local) : new List<XYZ>();
             Element foundTag = Selected(_foundationTag);
@@ -854,68 +1021,116 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FoundationTagPreviewShape foundShape = FootingDrawingTagPreviewStyle.DetectFoundationTag(FamilyName(foundTag), TypeName(foundTag));
             RebarMultiTagPreviewKind rebarKind = FootingDrawingTagPreviewStyle.DetectRebarMultiTag(mraType?.Name, FamilyName(mraChild), TypeName(mraChild));
 
-            if (_previewMode == "plan")
+            double offsetXFt = ComputeCutOffsetFt(true, h * 0.5, pileLocals, cxLocal, cyLocal);
+            double offsetYFt = ComputeCutOffsetFt(false, w * 0.5, pileLocals, cxLocal, cyLocal);
+
+            if (_previewMode == "planBot" || _previewMode == "planTop")
             {
-                _previewSubtitle.Text = "Mặt bằng " + mark + " (giả lập ViewPlan Revit 1:" + pScale + ")";
-                double scalePx = 225.0 / Math.Max(w, h);
-                AddCanvasText(canvas, 14, 10, "MẶT BẰNG THÉP LỚP DƯỚI - " + mark + "  (1:" + pScale + ")", 11.5, Brush("#475569"), true);
-                DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, 295, 228, scalePx,
-                    isPile, false, false, mark, foundShape, rebarKind);
-                AddCanvasText(canvas, 14, 434, "Crop +" + _cropMargin.Text + " mm • " +
-                    (_dimensions.IsChecked == true ? (_fourSides.IsChecked == true ? "Dim 2 lớp × 4 cạnh" : "Dim tổng thể") : "Tắt Dim") +
-                    " • Tag nhận diện từ project", 11, Brush("#0369A1"));
+                bool topLayer = _previewMode == "planTop" && isPile;
+                string layerLabel = topLayer ? "LỚP TRÊN (TOP)" : "LỚP DƯỚI (BOT)";
+                _previewSubtitle.Text = "Mặt bằng " + layerLabel + " — " + mark + " (1:" + pScale + ")";
+                double scalePx = 215.0 / Math.Max(w, h);
+                AddCanvasText(canvas, 14, 10, "MẶT BẰNG THÉP " + layerLabel + " - " + mark + "  (1:" + pScale + ")", 11.5, pal.TextMuted, true);
+                DrawPlanGraphic(canvas, pal, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, offsetXFt, offsetYFt,
+                    280, 228, scalePx, isPile, topLayer, false, mark, foundShape, rebarKind);
+                string planModeText = _usePlanDetail.IsChecked == true ? "Detail 2D + TextNote" : "Rebar thật + MRA";
+                string calloutText = _callouts.IsChecked == true ? "Callout" : "Plan độc lập";
+                AddCanvasText(canvas, 14, 434, calloutText + " • Crop +" + _cropMargin.Text + " mm • " + planModeText + " • " +
+                    (_dimensions.IsChecked == true ? (_fourSides.IsChecked == true ? "Dim 2 lớp × 4 cạnh" : "Dim tổng thể") : "Tắt Dim"), 10.5, pal.AccentText);
             }
-            else if (_previewMode == "section")
+            else if (_previewMode == "sectionA" || _previewMode == "sectionB")
             {
-                _previewSubtitle.Text = "Mặt cắt A–A " + mark + " (giả lập Detail View Revit 1:" + sScale + ")";
-                double scalePx = 250.0 / Math.Max(w, d * 2.2);
-                AddCanvasText(canvas, 14, 10, "MẶT CẮT A-A - " + mark + "  (1:" + sScale + ", đáy +" + _cropBottomMargin.Text + " mm)", 11.5, Brush("#475569"), true);
-                DrawSectionGraphic(canvas, w, d, pileLocals, cxLocal, 290, 210, scalePx, isPile, false, rebarKind);
+                bool isSectionB = _previewMode == "sectionB";
+                string cutName = isSectionB ? "B-B" : "A-A";
+                double span = isSectionB ? h : w;
+                double cutOffFt = isSectionB ? offsetYFt : offsetXFt;
+                bool reversed = isSectionB ? _reverseY.IsChecked == true : _reverseX.IsChecked == true;
+                _previewSubtitle.Text = "Mặt cắt " + cutName + " — " + mark + " (1:" + sScale + (reversed ? ", đảo chiều" : "") + ")";
+                double scalePx = 245.0 / Math.Max(span, d * 2.2);
+                AddCanvasText(canvas, 14, 10, "MẶT CẮT " + cutName + " - " + mark + "  (1:" + sScale + ", đáy +" + _cropBottomMargin.Text + " mm, sâu " + _sectionDepth.Text + " mm)", 11.5, pal.TextMuted, true);
+                DrawSectionGraphic(canvas, pal, span, d, pileLocals, cxLocal, cyLocal, cutOffFt, isSectionB, reversed,
+                    290, 210, scalePx, isPile, false, rebarKind);
                 AddCanvasText(canvas, 14, 434, "Giữ vùng đáy +" + _cropBottomMargin.Text + " mm khi Update • " +
-                    (_pileSection2D.IsChecked == true && isPile ? "Đặt Cọc 2D đúng tim thực" : "Không dùng Cọc 2D"), 11, Brush("#0369A1"));
+                    (_pileSection2D.IsChecked == true && isPile ? "Đặt Cọc 2D đúng tim thực (D Coc)" : "Cọc 3D mô hình"), 10.5, pal.AccentText);
             }
             else
             {
                 string sheetNum = (string.IsNullOrWhiteSpace(_sheetPrefix.Text) ? (isPile ? "KSMC-" : "KSMD-") : _sheetPrefix.Text.Trim()) + _previewHost.Id.Value;
                 string sheetTitle = (string.IsNullOrWhiteSpace(_sheetName.Text) ? (isPile ? "Đài cọc - {Mark}" : "Móng đơn - {Mark}") : _sheetName.Text.Trim()).Replace("{Mark}", mark);
-                _previewSubtitle.Text = "Sheet " + sheetNum + " — " + sheetTitle + " (giả lập A3 Revit)";
+                string sheetMode = _newSheet.IsChecked == true ? "Sheet mới" : "Sheet hiện có";
+                _previewSubtitle.Text = sheetMode + ": " + sheetNum + " — " + sheetTitle + " (A3)";
 
-                // Sheet outer + inner border + right Title Block strip
-                AddRect(canvas, 10, 10, 620, 435, Brushes.White, Brush("#0F172A"), 1.6);
-                AddRect(canvas, 16, 16, 608, 423, Brushes.Transparent, Brush("#334155"), 0.7);
-                AddRect(canvas, 530, 16, 94, 423, Brush("#F8FAFC"), Brush("#0F172A"), 1.1);
-                DrawLine(canvas, 530, 310, 624, 310, Brush("#0F172A"), false);
-                DrawLine(canvas, 530, 370, 624, 370, Brush("#0F172A"), false);
-                DrawLine(canvas, 530, 408, 624, 408, Brush("#0F172A"), false);
-                AddCanvasText(canvas, 545, 32, "KSTRUCT", 11.5, Brush("#0369A1"), true);
-                AddCanvasText(canvas, 548, 48, "REVIT 2024", 8.5, Brush("#64748B"));
-                AddCanvasText(canvas, 544, 318, "TÊN BẢN VẼ", 8, Brush("#64748B"));
-                AddCanvasText(canvas, 536, 334, sheetTitle.Length > 15 ? sheetTitle.Substring(0, 15) : sheetTitle, 8.5, Brush("#0F172A"), true);
-                AddCanvasText(canvas, 554, 376, "TỶ LỆ", 8, Brush("#64748B"));
-                AddCanvasText(canvas, 542, 390, "1:" + pScale + " / 1:" + sScale, 8.5, Brush("#0F172A"), true);
-                AddCanvasText(canvas, 540, 416, sheetNum, 9.5, Brush("#0F172A"), true);
+                // Sheet A3 outer + dynamic margin & title block reserves (A3 = 420x297mm mapped to 620x435px)
+                double sx = 10, sy = 10, sw = 620, sh = 435;
+                double mmToPxX = sw / 420.0, mmToPxY = sh / 297.0;
+                double mPxX = Math.Max(4, Math.Min(50, ParseDouble(_sheetMargin.Text, 10) * mmToPxX));
+                double mPxY = Math.Max(4, Math.Min(40, ParseDouble(_sheetMargin.Text, 10) * mmToPxY));
+                double resRightPx = Math.Max(28, Math.Min(180, ParseDouble(_reserveRight.Text, 70) * mmToPxX));
+                double resBotPx = Math.Max(0, Math.Min(110, ParseDouble(_reserveBottom.Text, 35) * mmToPxY));
+
+                AddRect(canvas, sx, sy, sw, sh, pal.PaperBg, pal.SheetOuterStroke, 1.6);
+                AddRect(canvas, sx + mPxX, sy + mPxY, sw - 2 * mPxX, sh - 2 * mPxY, Brushes.Transparent, pal.SheetInnerStroke, 0.7);
+
+                // Right Title Block reserve zone
+                double tbX = sx + sw - mPxX - resRightPx;
+                double tbY = sy + mPxY;
+                double tbH = sh - 2 * mPxY;
+                AddRect(canvas, tbX, tbY, resRightPx, tbH, pal.TitleBlockFill, pal.SheetOuterStroke, 1.1);
+                if (resBotPx > 2)
+                {
+                    double botY = sy + sh - mPxY - resBotPx;
+                    AddRect(canvas, sx + mPxX, botY, Math.Max(0, tbX - (sx + mPxX)), resBotPx, pal.ReserveFill, pal.SheetInnerStroke, 0.7);
+                    AddCanvasText(canvas, sx + mPxX + 8, botY + Math.Max(2, resBotPx * 0.3), "Vùng dự trữ dưới (" + _reserveBottom.Text + " mm)", 8, pal.TextMuted);
+                }
+
+                DrawLine(canvas, tbX, tbY + tbH * 0.68, tbX + resRightPx, tbY + tbH * 0.68, pal.SheetOuterStroke, false);
+                DrawLine(canvas, tbX, tbY + tbH * 0.83, tbX + resRightPx, tbY + tbH * 0.83, pal.SheetOuterStroke, false);
+                DrawLine(canvas, tbX, tbY + tbH * 0.92, tbX + resRightPx, tbY + tbH * 0.92, pal.SheetOuterStroke, false);
+                AddCanvasText(canvas, tbX + 8, tbY + 12, "KSTRUCT", 10.5, pal.AccentText, true);
+                AddCanvasText(canvas, tbX + 8, tbY + 26, "REVIT 2024", 8, pal.TextMuted);
+                AddCanvasText(canvas, tbX + 8, tbY + tbH * 0.68 + 5, "TÊN BẢN VẼ", 7.5, pal.TextMuted);
+                AddCanvasText(canvas, tbX + 8, tbY + tbH * 0.68 + 18, sheetTitle.Length > 14 ? sheetTitle.Substring(0, 14) : sheetTitle, 8, pal.TextPrimary, true);
+                AddCanvasText(canvas, tbX + 8, tbY + tbH * 0.83 + 4, "TỶ LỆ", 7.5, pal.TextMuted);
+                AddCanvasText(canvas, tbX + 8, tbY + tbH * 0.83 + 16, "1:" + pScale + " / 1:" + sScale, 8, pal.TextPrimary, true);
+                AddCanvasText(canvas, tbX + 8, tbY + tbH * 0.92 + 6, sheetNum, 9, pal.TextPrimary, true);
 
                 var views = new List<Tuple<string, string, string>> { Tuple.Create("MB THÉP DƯỚI - " + mark, pScale, "planBot") };
                 if (isPile) views.Add(Tuple.Create("MB THÉP TRÊN - " + mark, pScale, "planTop"));
                 if (_detailA.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT A-A - " + mark, sScale, "secA"));
                 if (_detailB.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT B-B - " + mark, sScale, "secB"));
 
-                var slots = new[] { new Point(145, 112), new Point(395, 112), new Point(145, 318), new Point(395, 318) };
-                double sPlan = 95.0 / Math.Max(w, h);
-                double sSec = 105.0 / Math.Max(w, d * 2.2);
-                for (int i = 0; i < views.Count && i < slots.Length; i++)
-                {
-                    Point slot = slots[i];
-                    if (views[i].Item3 == "planBot")
-                        DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, slot.X, slot.Y - 6, sPlan,
-                            isPile, false, true, mark, foundShape, rebarKind);
-                    else if (views[i].Item3 == "planTop")
-                        DrawPlanGraphic(canvas, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, slot.X, slot.Y - 6, sPlan,
-                            isPile, true, true, mark, foundShape, rebarKind);
-                    else
-                        DrawSectionGraphic(canvas, w, d, pileLocals, cxLocal, slot.X, slot.Y - 12, sSec, isPile, true, rebarKind);
+                double uLeft = sx + mPxX + 6;
+                double uTop = sy + mPxY + 6;
+                double uW = Math.Max(120, tbX - uLeft - 6);
+                double uH = Math.Max(120, (sy + sh - mPxY - resBotPx) - uTop - 6);
+                int cols = Math.Min(2, Math.Max(1, views.Count));
+                int rows = (views.Count + cols - 1) / cols;
+                double cellW = uW / cols;
+                double cellH = uH / rows;
+                double sPlan = Math.Min(cellW, cellH) * 0.44 / Math.Max(w, h);
+                double sSecA = Math.Min(cellW, cellH) * 0.46 / Math.Max(w, d * 2.2);
+                double sSecB = Math.Min(cellW, cellH) * 0.46 / Math.Max(h, d * 2.2);
 
-                    DrawViewportTitleRef(canvas, slot.X - 76, slot.Y + 72, i + 1, views[i].Item1, views[i].Item2);
+                for (int i = 0; i < views.Count; i++)
+                {
+                    int r = i / cols, c = i % cols;
+                    double slotX = uLeft + (c + 0.5) * cellW;
+                    double slotY = uTop + (r + 0.45) * cellH;
+                    string tag = views[i].Item3;
+                    if (tag == "planBot")
+                        DrawPlanGraphic(canvas, pal, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, offsetXFt, offsetYFt,
+                            slotX, slotY, sPlan, isPile, false, true, mark, foundShape, rebarKind);
+                    else if (tag == "planTop")
+                        DrawPlanGraphic(canvas, pal, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, offsetXFt, offsetYFt,
+                            slotX, slotY, sPlan, isPile, true, true, mark, foundShape, rebarKind);
+                    else if (tag == "secA")
+                        DrawSectionGraphic(canvas, pal, w, d, pileLocals, cxLocal, cyLocal, offsetXFt, false, _reverseX.IsChecked == true,
+                            slotX, slotY - 4, sSecA, isPile, true, rebarKind);
+                    else
+                        DrawSectionGraphic(canvas, pal, h, d, pileLocals, cxLocal, cyLocal, offsetYFt, true, _reverseY.IsChecked == true,
+                            slotX, slotY - 4, sSecB, isPile, true, rebarKind);
+
+                    DrawViewportTitleRef(canvas, pal, slotX - Math.Min(72, cellW * 0.38), uTop + (r + 1) * cellH - 14, i + 1, views[i].Item1, views[i].Item2);
                 }
             }
 
@@ -923,8 +1138,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 " • Tỷ lệ 1:" + pScale + " / 1:" + sScale + " • Hủy không đổi mô hình.";
         }
 
-        private void DrawPlanGraphic(Canvas canvas, FamilyInstance host, BoundingBoxXYZ box, Transform local,
-            double w, double h, double cxLocal, double cyLocal, List<XYZ> pileLocals,
+        private void DrawPlanGraphic(Canvas canvas, FootingPreviewPalette pal, FamilyInstance host, BoundingBoxXYZ box, Transform local,
+            double w, double h, double cxLocal, double cyLocal, List<XYZ> pileLocals, double offsetXFt, double offsetYFt,
             double cx, double cy, double scalePx, bool isPile, bool topLayer, bool compact,
             string mark, FoundationTagPreviewShape foundShape, RebarMultiTagPreviewKind rebarKind)
         {
@@ -933,19 +1148,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double cropPad = compact ? 6 : 12;
 
             // Revit Crop Box (blue dashed)
-            var cropRect = AddRect(canvas, left - cropPad, top - cropPad, pw + 2 * cropPad, ph + 2 * cropPad, Brushes.Transparent, Brush("#2563EB"), 0.85);
+            var cropRect = AddRect(canvas, left - cropPad, top - cropPad, pw + 2 * cropPad, ph + 2 * cropPad, Brushes.Transparent, pal.CropBlue, 0.85);
             cropRect.StrokeDashArray = new DoubleCollection { 4, 2 };
 
             // Beam Breakline indicator when enabled
             if (_beamBreaks.IsChecked == true)
             {
-                double bw = Math.Max(12, UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters) * scalePx);
-                double ext = compact ? 8 : 18;
-                AddRect(canvas, left - cropPad - ext, cy - bw / 2, cropPad + ext, bw, Brush("#F1F5F9"), Brush("#475569"), 0.9);
+                double bw = Math.Max(10, UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters) * scalePx);
+                double ext = compact ? 7 : 18;
+                AddRect(canvas, left - cropPad - ext, cy - bw / 2, cropPad + ext, bw, pal.ReserveFill, pal.PileStroke, 0.9);
                 double bx = left - cropPad;
                 var zigzag = new WpfPolyline
                 {
-                    Stroke = Brush("#0F172A"),
+                    Stroke = pal.ConcreteStroke,
                     StrokeThickness = 1.1,
                     Points = new PointCollection
                     {
@@ -958,138 +1173,209 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
 
             // Footing outline
-            AddRect(canvas, left, top, pw, ph, Brush("#F8FAFC"), Brush("#0F172A"), 1.6);
+            AddRect(canvas, left, top, pw, ph, pal.ConcreteFill, pal.ConcreteStroke, 1.6);
 
             // Real piles from model (read-only)
             if (isPile && pileLocals.Count > 0)
             {
-                double pr = Math.Max(4, UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters) * scalePx);
+                double pr = Math.Max(3.5, UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters) * scalePx);
                 foreach (XYZ p in pileLocals)
                 {
                     double x = cx + (p.X - cxLocal) * scalePx;
                     double y = cy - (p.Y - cyLocal) * scalePx;
-                    var circle = new WpfEllipse { Width = pr * 2, Height = pr * 2, Stroke = Brush("#475569"), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 } };
+                    var circle = new WpfEllipse { Width = pr * 2, Height = pr * 2, Stroke = pal.PileStroke, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 2 } };
                     Canvas.SetLeft(circle, x - pr); Canvas.SetTop(circle, y - pr);
                     canvas.Children.Add(circle);
-                    DrawLine(canvas, x - pr - 3, y, x + pr + 3, y, Brush("#64748B"), true);
-                    DrawLine(canvas, x, y - pr - 3, x, y + pr + 3, Brush("#64748B"), true);
+                    DrawLine(canvas, x - pr - 3, y, x + pr + 3, y, pal.Centerline, true);
+                    DrawLine(canvas, x, y - pr - 3, x, y + pr + 3, pal.Centerline, true);
                 }
             }
 
-            // Real rebars from model
-            Brush barBrush = topLayer ? Brush("#1D4ED8") : Brush("#B91C1C");
-            List<List<XYZ>> barLines = GetCachedBarLines(host);
-            double midZ = (box.Min.Z + box.Max.Z) * 0.5;
-            foreach (List<XYZ> line in barLines)
+            // Rebar rendering: Plan Detail Component 2D vs Native Model Rebar
+            Brush barBrush = topLayer ? pal.TopRebar : pal.BotRebar;
+            bool use2D = _usePlanDetail.IsChecked == true;
+            if (use2D)
             {
-                bool upper = line.Average(p => p.Z) >= midZ;
-                if (upper != topLayer) continue;
-                List<XYZ> proj = line.Select(local.Inverse.OfPoint).ToList();
-                for (int i = 1; i < proj.Count; i++)
+                double coverMm = Math.Max(20, ParseDouble(_planCoverMm.Text, 50));
+                double envPad = Math.Max(compact ? 4 : 8, Math.Min(Math.Min(pw, ph) * 0.2,
+                    UnitUtils.ConvertToInternalUnits(coverMm, UnitTypeId.Millimeters) * scalePx));
+                var env = AddRect(canvas, left + envPad, top + envPad, Math.Max(4, pw - 2 * envPad), Math.Max(4, ph - 2 * envPad),
+                    Brushes.Transparent, barBrush, compact ? 0.8 : 1.1);
+                env.StrokeDashArray = new DoubleCollection { 4, 2 };
+                // Representative symbolic X & Y 2D bars with hooks
+                double yBar = top + ph * 0.68;
+                double xBar = left + pw * 0.32;
+                double hook = compact ? 4 : 8;
+                var symX = new WpfPolyline
                 {
-                    DrawThinLine(canvas, cx + (proj[i - 1].X - cxLocal) * scalePx, cy - (proj[i - 1].Y - cyLocal) * scalePx,
-                        cx + (proj[i].X - cxLocal) * scalePx, cy - (proj[i].Y - cyLocal) * scalePx, barBrush, compact ? 0.7 : 1.0);
+                    Stroke = barBrush, StrokeThickness = compact ? 1.1 : 1.7,
+                    Points = new PointCollection
+                    {
+                        new Point(left + envPad, yBar - hook), new Point(left + envPad, yBar),
+                        new Point(left + pw - envPad, yBar), new Point(left + pw - envPad, yBar - hook)
+                    }
+                };
+                var symY = new WpfPolyline
+                {
+                    Stroke = barBrush, StrokeThickness = compact ? 1.1 : 1.7,
+                    Points = new PointCollection
+                    {
+                        new Point(xBar + hook, top + envPad), new Point(xBar, top + envPad),
+                        new Point(xBar, top + ph - envPad), new Point(xBar + hook, top + ph - envPad)
+                    }
+                };
+                canvas.Children.Add(symX);
+                canvas.Children.Add(symY);
+                if (!compact)
+                    AddCanvasText(canvas, left + envPad + 3, top + envPad + 2, topLayer ? "2D-Top" : "2D-Bot", 8.5, barBrush, true);
+            }
+            else
+            {
+                List<List<XYZ>> barLines = GetCachedBarLines(host);
+                double midZ = (box.Min.Z + box.Max.Z) * 0.5;
+                foreach (List<XYZ> line in barLines)
+                {
+                    bool upper = line.Average(p => p.Z) >= midZ;
+                    if (upper != topLayer) continue;
+                    List<XYZ> proj = line.Select(local.Inverse.OfPoint).ToList();
+                    for (int i = 1; i < proj.Count; i++)
+                    {
+                        DrawThinLine(canvas, cx + (proj[i - 1].X - cxLocal) * scalePx, cy - (proj[i - 1].Y - cyLocal) * scalePx,
+                            cx + (proj[i].X - cxLocal) * scalePx, cy - (proj[i].Y - cyLocal) * scalePx, barBrush, compact ? 0.7 : 1.0);
+                    }
                 }
             }
 
             // Center column symbol
-            double colW = Math.Max(10, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
-            AddRect(canvas, cx - colW / 2, cy - colW / 2, colW, colW, Brush("#E2E8F0"), Brush("#0F172A"), 1.2);
+            double colW = Math.Max(8, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
+            AddRect(canvas, cx - colW / 2, cy - colW / 2, colW, colW, pal.ColumnFill, pal.ConcreteStroke, 1.2);
 
-            // Section cut lines A-A and B-B (respects AutoAlignSectionX/YToPiles!)
-            double offsetXFt = _autoSectionX.IsChecked == true
-                ? (pileLocals.Count > 0 ? pileLocals[0].Y - cyLocal : 0)
-                : UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionXOffset.Text, 0), UnitTypeId.Millimeters);
-            double offsetYFt = _autoSectionY.IsChecked == true
-                ? (pileLocals.Count > 0 ? pileLocals[0].X - cxLocal : 0)
-                : UnitUtils.ConvertToInternalUnits(ParseDouble(_sectionYOffset.Text, 0), UnitTypeId.Millimeters);
-
+            // Section cut lines A-A and B-B (using FootingPileSectionAlignment!)
             if (_detailA.IsChecked == true)
             {
                 double cutY = Math.Max(top + 6, Math.Min(top + ph - 6, cy - offsetXFt * scalePx));
-                double lx1 = left - (compact ? 14 : 24), lx2 = left + pw + (compact ? 14 : 24);
-                DrawLine(canvas, lx1, cutY, lx2, cutY, Brush("#0284C7"), true);
-                DrawSectionHead(canvas, lx1, cutY, "A", compact);
-                DrawSectionHead(canvas, lx2, cutY, "A", compact);
+                double lx1 = left - (compact ? 12 : 24), lx2 = left + pw + (compact ? 12 : 24);
+                DrawLine(canvas, lx1, cutY, lx2, cutY, pal.CutBlue, true);
+                double dirA = _reverseX.IsChecked == true ? 1 : -1;
+                DrawThinLine(canvas, lx1 + 6, cutY, lx1 + 6, cutY + dirA * (compact ? 6 : 10), pal.CutBlue, 1.4);
+                DrawThinLine(canvas, lx2 - 6, cutY, lx2 - 6, cutY + dirA * (compact ? 6 : 10), pal.CutBlue, 1.4);
+                DrawSectionHead(canvas, pal, lx1, cutY, "A", compact);
+                DrawSectionHead(canvas, pal, lx2, cutY, "A", compact);
             }
             if (_detailB.IsChecked == true)
             {
                 double cutX = Math.Max(left + 6, Math.Min(left + pw - 6, cx + offsetYFt * scalePx));
-                double ly1 = top - (compact ? 14 : 24), ly2 = top + ph + (compact ? 14 : 24);
-                DrawLine(canvas, cutX, ly1, cutX, ly2, Brush("#0284C7"), true);
-                DrawSectionHead(canvas, cutX, ly1, "B", compact);
-                DrawSectionHead(canvas, cutX, ly2, "B", compact);
+                double ly1 = top - (compact ? 12 : 24), ly2 = top + ph + (compact ? 12 : 24);
+                DrawLine(canvas, cutX, ly1, cutX, ly2, pal.CutBlue, true);
+                double dirB = _reverseY.IsChecked == true ? -1 : 1;
+                DrawThinLine(canvas, cutX, ly1 + 6, cutX + dirB * (compact ? 6 : 10), ly1 + 6, pal.CutBlue, 1.4);
+                DrawThinLine(canvas, cutX, ly2 - 6, cutX + dirB * (compact ? 6 : 10), ly2 - 6, pal.CutBlue, 1.4);
+                DrawSectionHead(canvas, pal, cutX, ly1, "B", compact);
+                DrawSectionHead(canvas, pal, cutX, ly2, "B", compact);
             }
 
             // Revit 45-deg tick dimensions
             if (_dimensions.IsChecked == true)
             {
-                double dimOff = compact ? 15 : 32;
-                DrawRevitDimH(canvas, left, left + pw, top - dimOff, Mm(w), compact);
-                DrawRevitDimV(canvas, left - dimOff, top, top + ph, Mm(h), compact);
+                double dimOff = compact ? 14 : 32;
+                DrawRevitDimH(canvas, pal, left, left + pw, top - dimOff, Mm(w), compact);
+                DrawRevitDimV(canvas, pal, left - dimOff, top, top + ph, Mm(h), compact);
                 if (!compact && _fourSides.IsChecked == true)
                 {
-                    DrawRevitDimH(canvas, left, left + pw, top + ph + dimOff, Mm(w), false);
-                    DrawRevitDimV(canvas, left + pw + dimOff, top, top + ph, Mm(h), false);
+                    DrawRevitDimH(canvas, pal, left, left + pw, top + ph + dimOff, Mm(w), false);
+                    DrawRevitDimV(canvas, pal, left + pw + dimOff, top, top + ph, Mm(h), false);
                 }
             }
 
-            // Read-only project Tag Families rendering
+            // Read-only project Tag Families / 2D TextNote rendering
             if (_tags.IsChecked == true)
             {
                 if (foundShape != FoundationTagPreviewShape.None)
-                    DrawFoundationTagGraphic(canvas, cx, cy, mark, foundShape, compact);
-                if (rebarKind != RebarMultiTagPreviewKind.None)
+                    DrawFoundationTagGraphic(canvas, pal, cx, cy, mark, foundShape, compact);
+                bool showLayerNote = FootingDrawingLayerPolicy.CreateNote(true, _noteTop.IsChecked == true, _noteBot.IsChecked == true, topLayer, isPile);
+                if (use2D && showLayerNote && !compact)
                 {
-                    double mraY = top + ph - (compact ? 12 : 20);
-                    DrawMultiRebarTagGraphic(canvas, left + 8, left + pw - 8, mraY, barBrush, rebarKind, topLayer, compact);
+                    double nx = left + pw + (_dimensions.IsChecked == true && _fourSides.IsChecked == true ? 54 : 26);
+                    AddCanvasText(canvas, nx, top + 4, (topLayer ? "TOP" : "BOT") + " X: Ø-a (TextNote)", 9, barBrush, true);
+                    AddCanvasText(canvas, nx, top + 20, (topLayer ? "TOP" : "BOT") + " Y: Ø-a (TextNote)", 9, barBrush, true);
+                }
+                else if (!use2D && showLayerNote && rebarKind != RebarMultiTagPreviewKind.None)
+                {
+                    double mraY = top + ph - (compact ? 11 : 20);
+                    DrawMultiRebarTagGraphic(canvas, pal, left + 8, left + pw - 8, mraY, barBrush, rebarKind, topLayer, compact);
                 }
             }
         }
 
-        private void DrawSectionGraphic(Canvas canvas, double w, double d, List<XYZ> pileLocals, double cxLocal,
+        private void DrawSectionGraphic(Canvas canvas, FootingPreviewPalette pal, double span, double d, List<XYZ> pileLocals,
+            double cxLocal, double cyLocal, double cutOffsetFt, bool isSectionB, bool reversed,
             double cx, double cy, double scalePx, bool isPile, bool compact, RebarMultiTagPreviewKind rebarKind)
         {
-            double pw = w * scalePx, pd = d * scalePx;
+            double pw = span * scalePx, pd = d * scalePx;
             double left = cx - pw / 2, top = cy - pd * 0.5;
             double bottomMm = Math.Max(0, ParseDouble(_cropBottomMargin.Text, 500));
-            double botExt = isPile ? Math.Min(compact ? 34 : 70, Math.Max(18, UnitUtils.ConvertToInternalUnits(bottomMm, UnitTypeId.Millimeters) * scalePx * 0.85)) : 14;
+            double botExt = isPile ? Math.Min(compact ? 32 : 70, Math.Max(18, UnitUtils.ConvertToInternalUnits(bottomMm, UnitTypeId.Millimeters) * scalePx * 0.85)) : 14;
             double pad = compact ? 6 : 12;
 
-            var cropRect = AddRect(canvas, left - pad, top - (compact ? 20 : 40), pw + 2 * pad, pd + botExt + (compact ? 26 : 50), Brushes.Transparent, Brush("#2563EB"), 0.85);
+            var cropRect = AddRect(canvas, left - pad, top - (compact ? 18 : 40), pw + 2 * pad, pd + botExt + (compact ? 24 : 50), Brushes.Transparent, pal.CropBlue, 0.85);
             cropRect.StrokeDashArray = new DoubleCollection { 4, 2 };
 
             // Column neck
-            double colW = Math.Max(12, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
-            double colH = compact ? 18 : 34;
-            AddRect(canvas, cx - colW / 2, top - colH, colW, colH, Brush("#F1F5F9"), Brush("#0F172A"), 1.3);
+            double colW = Math.Max(10, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
+            double colH = compact ? 16 : 34;
+            AddRect(canvas, cx - colW / 2, top - colH, colW, colH, pal.ColumnFill, pal.ConcreteStroke, 1.3);
 
-            // Piles below cap
+            // Piles below cap (filtered by active cut plane A-A or B-B)
             if (isPile)
             {
                 double pileW = Math.Max(10, UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters) * scalePx);
-                var xs = pileLocals.Count > 0
-                    ? pileLocals.Select(p => cx + (p.X - cxLocal) * scalePx).Distinct().Take(3).ToList()
-                    : new List<double> { cx - pw * 0.28, cx + pw * 0.28 };
+                var xs = new List<double>();
+                if (pileLocals.Count > 0)
+                {
+                    foreach (XYZ p in pileLocals)
+                    {
+                        double alongFt = isSectionB ? (p.Y - cyLocal) : (p.X - cxLocal);
+                        double acrossFt = isSectionB ? (p.X - cxLocal) : (p.Y - cyLocal);
+                        double distMm = UnitUtils.ConvertFromInternalUnits(Math.Abs(acrossFt - cutOffsetFt), UnitTypeId.Millimeters);
+                        if (distMm <= 250.0)
+                        {
+                            double signedAlong = reversed ? -alongFt : alongFt;
+                            double px = cx + signedAlong * scalePx;
+                            if (xs.All(existing => Math.Abs(existing - px) > 3.0)) xs.Add(px);
+                        }
+                    }
+                    if (xs.Count == 0)
+                    {
+                        xs = pileLocals.Select(p => cx + ((reversed ? -1 : 1) * (isSectionB ? (p.Y - cyLocal) : (p.X - cxLocal))) * scalePx)
+                            .Distinct().Take(3).ToList();
+                    }
+                }
+                else
+                {
+                    xs.Add(cx - pw * 0.28);
+                    xs.Add(cx + pw * 0.28);
+                }
                 bool pile2D = _pileSection2D.IsChecked == true;
                 foreach (double px in xs)
                 {
                     double embed = Math.Max(4, UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters) * scalePx);
                     AddRect(canvas, px - pileW / 2, top + pd - embed, pileW, embed + botExt,
-                        pile2D ? Brush("#E0F2FE") : Brush("#F8FAFC"), Brush("#0F172A"), 1.2);
-                    DrawLine(canvas, px, top + pd - embed - 5, px, top + pd + botExt + 4, Brush("#64748B"), true);
+                        pile2D ? pal.Pile2DFill : pal.PileFill, pile2D ? pal.CutBlue : pal.ConcreteStroke, pile2D ? 1.4 : 1.2);
+                    DrawLine(canvas, px, top + pd - embed - 5, px, top + pd + botExt + 4, pal.Centerline, true);
+                    if (pile2D && !compact)
+                        AddCanvasText(canvas, px - 14, top + pd + botExt * 0.45, "D Coc", 8.5, pal.AccentText, true);
                 }
             }
 
             // Lean concrete + footing body
-            AddRect(canvas, left - 4, top + pd, pw + 8, Math.Max(4, pd * 0.12), Brush("#CBD5E1"), Brush("#64748B"), 0.8);
-            AddRect(canvas, left, top, pw, pd, Brush("#F8FAFC"), Brush("#0F172A"), 1.6);
+            AddRect(canvas, left - 4, top + pd, pw + 8, Math.Max(4, pd * 0.12), pal.LeanFill, pal.PileStroke, 0.8);
+            AddRect(canvas, left, top, pw, pd, pal.ConcreteFill, pal.ConcreteStroke, 1.6);
 
             // Bottom & Top rebars
             double cover = Math.Max(4, pd * 0.12);
             var botBar = new WpfPolyline
             {
-                Stroke = Brush("#B91C1C"),
+                Stroke = pal.BotRebar,
                 StrokeThickness = compact ? 1.2 : 1.8,
                 Points = new PointCollection
                 {
@@ -1102,7 +1388,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 var topBar = new WpfPolyline
                 {
-                    Stroke = Brush("#1D4ED8"),
+                    Stroke = pal.TopRebar,
                     StrokeThickness = compact ? 1.2 : 1.8,
                     Points = new PointCollection
                     {
@@ -1115,46 +1401,46 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (_dimensions.IsChecked == true && !compact)
             {
-                DrawRevitDimH(canvas, left, left + pw, top - colH - 16, Mm(w), false);
-                DrawRevitDimV(canvas, left - 28, top, top + pd, Mm(d), false);
+                DrawRevitDimH(canvas, pal, left, left + pw, top - colH - 16, Mm(span), false);
+                DrawRevitDimV(canvas, pal, left - 28, top, top + pd, Mm(d), false);
             }
             if (_tags.IsChecked == true && !compact && rebarKind != RebarMultiTagPreviewKind.None)
             {
-                AddCanvasText(canvas, left + pw + 18, top + pd - cover - 6, "BOT (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, Brush("#B91C1C"), true);
-                if (isPile) AddCanvasText(canvas, left + pw + 18, top + cover - 4, "TOP (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, Brush("#1D4ED8"), true);
+                AddCanvasText(canvas, left + pw + 18, top + pd - cover - 6, "BOT (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, pal.BotRebar, true);
+                if (isPile) AddCanvasText(canvas, left + pw + 18, top + cover - 4, "TOP (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")", 9.5, pal.TopRebar, true);
             }
         }
 
-        private static void DrawFoundationTagGraphic(Canvas canvas, double x, double y, string text, FoundationTagPreviewShape shape, bool compact)
+        private static void DrawFoundationTagGraphic(Canvas canvas, FootingPreviewPalette pal, double x, double y, string text, FoundationTagPreviewShape shape, bool compact)
         {
             double fs = compact ? 8 : 10;
             if (shape == FoundationTagPreviewShape.Circle)
             {
                 double r = compact ? 9 : 13;
-                var c = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = Brushes.White, Stroke = Brush("#0F172A"), StrokeThickness = 1.1 };
+                var c = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = pal.TagBg, Stroke = pal.ConcreteStroke, StrokeThickness = 1.1 };
                 Canvas.SetLeft(c, x - r); Canvas.SetTop(c, y - r); canvas.Children.Add(c);
-                AddCanvasText(canvas, x - r + 4, y - fs * 0.65, text, fs, Brush("#0F172A"), true);
+                AddCanvasText(canvas, x - r + 4, y - fs * 0.65, text, fs, pal.TextPrimary, true);
             }
             else if (shape == FoundationTagPreviewShape.Leader)
             {
                 double lx = x + (compact ? 16 : 26), ly = y - (compact ? 14 : 22);
-                var poly = new WpfPolyline { Stroke = Brush("#0F172A"), StrokeThickness = 0.9, Points = new PointCollection { new Point(x, y), new Point(lx, ly), new Point(lx + 28, ly) } };
+                var poly = new WpfPolyline { Stroke = pal.ConcreteStroke, StrokeThickness = 0.9, Points = new PointCollection { new Point(x, y), new Point(lx, ly), new Point(lx + 28, ly) } };
                 canvas.Children.Add(poly);
-                AddCanvasText(canvas, lx + 2, ly - fs - 3, text, fs, Brush("#0F172A"), true);
+                AddCanvasText(canvas, lx + 2, ly - fs - 3, text, fs, pal.TextPrimary, true);
             }
             else if (shape == FoundationTagPreviewShape.Plain)
             {
-                AddCanvasText(canvas, x - 12, y - fs * 0.65, text, fs + 1, Brush("#0F172A"), true);
+                AddCanvasText(canvas, x - 12, y - fs * 0.65, text, fs + 1, pal.TextPrimary, true);
             }
             else
             {
                 double w = compact ? 26 : 38, h = compact ? 13 : 17;
-                AddRect(canvas, x - w / 2, y - h / 2, w, h, Brushes.White, Brush("#0F172A"), 1.1);
-                AddCanvasText(canvas, x - w / 2 + 5, y - h / 2 + 1, text, fs, Brush("#0F172A"), true);
+                AddRect(canvas, x - w / 2, y - h / 2, w, h, pal.TagBg, pal.ConcreteStroke, 1.1);
+                AddCanvasText(canvas, x - w / 2 + 5, y - h / 2 + 1, text, fs, pal.TextPrimary, true);
             }
         }
 
-        private static void DrawMultiRebarTagGraphic(Canvas canvas, double x1, double x2, double y, Brush brush,
+        private static void DrawMultiRebarTagGraphic(Canvas canvas, FootingPreviewPalette pal, double x1, double x2, double y, Brush brush,
             RebarMultiTagPreviewKind kind, bool topLayer, bool compact)
         {
             DrawThinLine(canvas, x1, y, x2, y, brush, 0.9);
@@ -1166,7 +1452,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (kind == RebarMultiTagPreviewKind.Bubble)
             {
                 double bx = x2 + (compact ? 10 : 14);
-                var c = new WpfEllipse { Width = compact ? 10 : 14, Height = compact ? 10 : 14, Fill = Brushes.White, Stroke = brush, StrokeThickness = 1 };
+                var c = new WpfEllipse { Width = compact ? 10 : 14, Height = compact ? 10 : 14, Fill = pal.TagBg, Stroke = brush, StrokeThickness = 1 };
                 Canvas.SetLeft(c, bx - (compact ? 5 : 7)); Canvas.SetTop(c, y - (compact ? 5 : 7)); canvas.Children.Add(c);
                 AddCanvasText(canvas, bx - 3, y - (compact ? 5 : 6), topLayer ? "2" : "1", compact ? 7 : 8.5, brush, true);
                 AddCanvasText(canvas, bx + (compact ? 7 : 10), y - fs * 0.6, text, fs, brush, true);
@@ -1184,40 +1470,40 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static void DrawSectionHead(Canvas canvas, double x, double y, string letter, bool compact)
+        private static void DrawSectionHead(Canvas canvas, FootingPreviewPalette pal, double x, double y, string letter, bool compact)
         {
             double r = compact ? 5.5 : 8;
-            var circle = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = Brushes.White, Stroke = Brush("#0284C7"), StrokeThickness = 1.2 };
+            var circle = new WpfEllipse { Width = r * 2, Height = r * 2, Fill = pal.TagBg, Stroke = pal.CutBlue, StrokeThickness = 1.2 };
             Canvas.SetLeft(circle, x - r); Canvas.SetTop(circle, y - r); canvas.Children.Add(circle);
-            AddCanvasText(canvas, x - (compact ? 2.5 : 3.5), y - (compact ? 5.5 : 7), letter, compact ? 7.5 : 10, Brush("#0369A1"), true);
+            AddCanvasText(canvas, x - (compact ? 2.5 : 3.5), y - (compact ? 5.5 : 7), letter, compact ? 7.5 : 10, pal.AccentText, true);
         }
 
-        private static void DrawRevitDimH(Canvas canvas, double x1, double x2, double y, string label, bool compact)
+        private static void DrawRevitDimH(Canvas canvas, FootingPreviewPalette pal, double x1, double x2, double y, string label, bool compact)
         {
             double tick = compact ? 2.5 : 4;
-            DrawThinLine(canvas, x1 - 4, y, x2 + 4, y, Brush("#1E293B"), 0.8);
-            DrawThinLine(canvas, x1 - tick, y + tick, x1 + tick, y - tick, Brush("#1E293B"), 1.3);
-            DrawThinLine(canvas, x2 - tick, y + tick, x2 + tick, y - tick, Brush("#1E293B"), 1.3);
-            AddCanvasText(canvas, (x1 + x2) * 0.5 - 14, y - (compact ? 11 : 14), label, compact ? 8 : 10.5, Brush("#0F172A"), true);
+            DrawThinLine(canvas, x1 - 4, y, x2 + 4, y, pal.DimStroke, 0.8);
+            DrawThinLine(canvas, x1 - tick, y + tick, x1 + tick, y - tick, pal.DimStroke, 1.3);
+            DrawThinLine(canvas, x2 - tick, y + tick, x2 + tick, y - tick, pal.DimStroke, 1.3);
+            AddCanvasText(canvas, (x1 + x2) * 0.5 - 14, y - (compact ? 11 : 14), label, compact ? 8 : 10.5, pal.DimText, true);
         }
 
-        private static void DrawRevitDimV(Canvas canvas, double x, double y1, double y2, string label, bool compact)
+        private static void DrawRevitDimV(Canvas canvas, FootingPreviewPalette pal, double x, double y1, double y2, string label, bool compact)
         {
             double tick = compact ? 2.5 : 4;
-            DrawThinLine(canvas, x, y1 - 4, x, y2 + 4, Brush("#1E293B"), 0.8);
-            DrawThinLine(canvas, x - tick, y1 + tick, x + tick, y1 - tick, Brush("#1E293B"), 1.3);
-            DrawThinLine(canvas, x - tick, y2 + tick, x + tick, y2 - tick, Brush("#1E293B"), 1.3);
-            AddCanvasText(canvas, x - (compact ? 24 : 32), (y1 + y2) * 0.5 - 6, label, compact ? 8 : 10.5, Brush("#0F172A"), true);
+            DrawThinLine(canvas, x, y1 - 4, x, y2 + 4, pal.DimStroke, 0.8);
+            DrawThinLine(canvas, x - tick, y1 + tick, x + tick, y1 - tick, pal.DimStroke, 1.3);
+            DrawThinLine(canvas, x - tick, y2 + tick, x + tick, y2 - tick, pal.DimStroke, 1.3);
+            AddCanvasText(canvas, x - (compact ? 24 : 32), (y1 + y2) * 0.5 - 6, label, compact ? 8 : 10.5, pal.DimText, true);
         }
 
-        private static void DrawViewportTitleRef(Canvas canvas, double x, double y, int num, string title, string scale)
+        private static void DrawViewportTitleRef(Canvas canvas, FootingPreviewPalette pal, double x, double y, int num, string title, string scale)
         {
-            var c = new WpfEllipse { Width = 14, Height = 14, Fill = Brushes.White, Stroke = Brush("#0F172A"), StrokeThickness = 1 };
+            var c = new WpfEllipse { Width = 14, Height = 14, Fill = pal.TagBg, Stroke = pal.ConcreteStroke, StrokeThickness = 1 };
             Canvas.SetLeft(c, x - 7); Canvas.SetTop(c, y - 7); canvas.Children.Add(c);
-            AddCanvasText(canvas, x - 3, y - 6, num.ToString(), 8.5, Brush("#0F172A"), true);
-            DrawThinLine(canvas, x + 9, y, x + 150, y, Brush("#0F172A"), 0.9);
-            AddCanvasText(canvas, x + 12, y - 11, title, 8, Brush("#0F172A"), true);
-            AddCanvasText(canvas, x + 12, y + 1, "Tỷ lệ 1 : " + scale, 7.5, Brush("#475569"));
+            AddCanvasText(canvas, x - 3, y - 6, num.ToString(), 8.5, pal.TextPrimary, true);
+            DrawThinLine(canvas, x + 9, y, x + 145, y, pal.ConcreteStroke, 0.9);
+            AddCanvasText(canvas, x + 12, y - 11, title, 8, pal.TextPrimary, true);
+            AddCanvasText(canvas, x + 12, y + 1, "Tỷ lệ 1 : " + scale, 7.5, pal.TextMuted);
         }
 
         private static WpfRect AddRect(Canvas canvas, double x, double y, double w, double h, Brush fill, Brush stroke, double thickness)
