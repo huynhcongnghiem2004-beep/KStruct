@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
 
 namespace SDK_HD.KStruct.NativeRebar
@@ -11,8 +12,11 @@ namespace SDK_HD.KStruct.NativeRebar
     {
         private static readonly (BuiltInParameter Parameter, string Heading)[] Fields =
         {
+            (BuiltInParameter.NUMBER_PARTITION_PARAM, "Phân khu"),
+            (BuiltInParameter.REBAR_NUMBER, "Số hiệu thép"),
             (BuiltInParameter.REBAR_ELEM_SCHEDULE_MARK, "Mã thép"),
             (BuiltInParameter.REBAR_ELEM_HOST_MARK, "Mã cấu kiện"),
+            (BuiltInParameter.REBAR_SHAPE, "Hình dạng"),
             (BuiltInParameter.REBAR_BAR_DIAMETER, "Đường kính"),
             (BuiltInParameter.REBAR_ELEM_LENGTH, "Chiều dài thanh"),
             (BuiltInParameter.REBAR_ELEM_QUANTITY_OF_BARS, "Số thanh"),
@@ -27,13 +31,14 @@ namespace SDK_HD.KStruct.NativeRebar
 
             try
             {
+                var missing = new System.Collections.Generic.List<string>();
                 using (Transaction transaction = new Transaction(doc, "KStruct - Tạo bảng thống kê cốt thép"))
                 {
                     transaction.Start();
                     ElementId categoryId = new ElementId(BuiltInCategory.OST_Rebar);
                     ViewSchedule schedule = ViewSchedule.CreateSchedule(doc, categoryId);
                     ScheduleDefinition definition = schedule.Definition;
-                    definition.IsItemized = false;
+                    definition.IsItemized = true;
                     definition.ShowGrandTotal = true;
                     definition.ShowGrandTotalTitle = true;
                     definition.ShowGrandTotalCount = true;
@@ -45,21 +50,36 @@ namespace SDK_HD.KStruct.NativeRebar
                     {
                         ElementId parameterId = new ElementId(item.Parameter);
                         SchedulableField candidate = schedulable.FirstOrDefault(field => field.ParameterId == parameterId);
-                        if (candidate == null) continue;
+                        if (candidate == null) { missing.Add(item.Heading); continue; }
                         ScheduleField scheduleField = definition.AddField(candidate);
                         scheduleField.ColumnHeading = item.Heading;
                         added.Add(scheduleField);
+                        if ((item.Parameter == BuiltInParameter.REBAR_ELEM_QUANTITY_OF_BARS || item.Parameter == BuiltInParameter.REBAR_ELEM_TOTAL_LENGTH) && scheduleField.CanTotal())
+                            scheduleField.DisplayType = ScheduleFieldDisplayType.Totals;
                     }
 
                     if (added.Count == 0)
                         throw new InvalidOperationException("Revit không cung cấp các trường thống kê cốt thép trong project này.");
+
+                    var bending = schedulable.FirstOrDefault(field =>
+                        field.FieldType == ScheduleFieldType.CustomField &&
+                        field.GetCustomFieldData()?.GetCustomFieldProperties() is BendingDetailCustomFieldProperties);
+                    if (bending != null)
+                        definition.AddField(bending).ColumnHeading = "Chi tiết uốn";
+                    else
+                        missing.Add("Chi tiết uốn");
+                    foreach (var field in added.Take(2))
+                        if (definition.CanSortByField(field.FieldId))
+                            definition.AddSortGroupField(new ScheduleSortGroupField(field.FieldId, ScheduleSortOrder.Ascending));
 
                     schedule.Name = UniqueScheduleName(doc, "KStruct - Thống kê cốt thép");
                     if (transaction.Commit() != TransactionStatus.Committed)
                         throw new InvalidOperationException("Revit không chấp nhận bảng thống kê.");
                 }
 
-                TaskDialog.Show("KStruct", "Đã tạo bảng thống kê cốt thép. Kiểm tra các trường và quy tắc tổng hợp trước khi phát hành hồ sơ.");
+                TaskDialog.Show("KStruct", "Đã tạo bảng liệt kê từng bộ thép. Đặt bảng lên Sheet để xem hình uốn.\n" +
+                    (missing.Count > 0 ? "Trường không khả dụng: " + string.Join(", ", missing) + "\n" : "") +
+                    "Bảng chưa tính khối lượng; cần bổ sung theo tiêu chuẩn dự án và đối chiếu trước khi phát hành.");
                 return Result.Succeeded;
             }
             catch (Exception ex)
