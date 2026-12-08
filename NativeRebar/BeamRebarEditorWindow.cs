@@ -715,6 +715,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
                 ProjectBreakLines = defaults?.ProjectBreakLines,
                 SelectedBreakLineLabel = defaults?.SelectedBreakLineLabel,
+                ProjectTitleBlocks = defaults?.ProjectTitleBlocks,
+                SelectedTitleBlockLabel = defaults?.SelectedTitleBlockLabel,
                 DetailedBars = ToDetailedSpecs(rows, ((HookChoice)topStartHook.SelectedItem)?.Type, ((HookChoice)topEndHook.SelectedItem)?.Type,
                     ((HookChoice)bottomStartHook.SelectedItem)?.Type, ((HookChoice)bottomEndHook.SelectedItem)?.Type, false),
             };
@@ -1139,6 +1141,32 @@ namespace SDK_HD.KStruct.NativeRebar
             spanTools.Children.Add(new TextBlock { Text = "Breakline:", Foreground = Blue,
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) });
             spanTools.Children.Add(breakLineSelector);
+            var titleBlockChoices = new List<ProjectTitleBlockItem>();
+            if (defaults?.ProjectTitleBlocks?.Items != null && defaults.ProjectTitleBlocks.Items.Count > 0)
+                titleBlockChoices.AddRange(defaults.ProjectTitleBlocks.Items);
+            else
+                titleBlockChoices.Add(new ProjectTitleBlockItem { Label = "Mặc định A1 (841×594)", SheetWidthMm = 841, SheetHeightMm = 594, PaperSizeLabel = "A1" });
+            var titleBlockSelector = new ComboBox
+            {
+                ItemsSource = titleBlockChoices,
+                DisplayMemberPath = "Label",
+                MinWidth = 175,
+                MaxWidth = 260,
+                Height = 26,
+                Margin = new Thickness(4, 2, 4, 2),
+                VerticalContentAlignment = VerticalAlignment.Center,
+                ToolTip = "Khung tên (Title Block) có sẵn trong project Revit hiển thị trong tab Giả lập Revit."
+            };
+            int initialTbIdx = 0;
+            if (!string.IsNullOrWhiteSpace(defaults?.SelectedTitleBlockLabel))
+            {
+                int foundTb = titleBlockChoices.FindIndex(c => string.Equals(c.Label, defaults.SelectedTitleBlockLabel, StringComparison.OrdinalIgnoreCase));
+                if (foundTb >= 0) initialTbIdx = foundTb;
+            }
+            titleBlockSelector.SelectedIndex = initialTbIdx;
+            spanTools.Children.Add(new TextBlock { Text = "Khung tên:", Foreground = Blue,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 2, 0) });
+            spanTools.Children.Add(titleBlockSelector);
             var layerTools = new DockPanel { Margin = new Thickness(8, 0, 8, 4) };
             layerTools.Children.Add(new TextBlock { Text = "Nhóm thép", Foreground = Blue,
                 VerticalAlignment = VerticalAlignment.Center });
@@ -1370,17 +1398,23 @@ namespace SDK_HD.KStruct.NativeRebar
                 // Both previews are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
                     beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections);
+                var selectedTitleBlock = titleBlockSelector.SelectedItem as ProjectTitleBlockItem;
                 RenderRevitSimulation(revitSimCanvas, rows, previewSupports, activePreviewRow, beamLengthMm,
                     beamWidthMm, beamHeightMm, Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
                     zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
                     Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000),
                     defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
-                    showBreakLines, breakLineFamilyLabel, breakLineSegments);
+                    showBreakLines, breakLineFamilyLabel, breakLineSegments, selectedTitleBlock);
                 recordHistory();
             };
             breakLineSelector.SelectionChanged += (s, e) =>
             {
                 if (defaults != null) defaults.SelectedBreakLineLabel = (breakLineSelector.SelectedItem as ProjectBreakLineItem)?.Label;
+                redraw?.Invoke();
+            };
+            titleBlockSelector.SelectionChanged += (s, e) =>
+            {
+                if (defaults != null) defaults.SelectedTitleBlockLabel = (titleBlockSelector.SelectedItem as ProjectTitleBlockItem)?.Label;
                 redraw?.Invoke();
             };
             // Only redraw on meaningful width changes; labels and cuts share
@@ -1869,6 +1903,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 DeletedReinforcementRanges = defaults?.DeletedReinforcementRanges ?? new List<string>(),
                 ProjectBreakLines = defaults?.ProjectBreakLines,
                 SelectedBreakLineLabel = defaults?.SelectedBreakLineLabel,
+                ProjectTitleBlocks = defaults?.ProjectTitleBlocks,
+                SelectedTitleBlockLabel = defaults?.SelectedTitleBlockLabel,
                 DetailedBars = ToDetailedSpecs(rows, defaults?.TopStartHook, defaults?.TopEndHook, defaults?.BottomStartHook, defaults?.BottomEndHook, true),
                 StirrupSupportOffsetMm = defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
                     TcvnCutoffEnabled = defaults?.TcvnCutoffEnabled ?? true,
@@ -2162,7 +2198,8 @@ namespace SDK_HD.KStruct.NativeRebar
             double beamLengthMm, double beamWidthMm, double beamHeightMm, double coverMm,
             bool useZonedTies, double tieSpacingMm, double tieEndSpacingMm, double tieMiddleSpacingMm,
             double tieEndZoneLengthMm, double stirrupSupportOffsetMm,
-            bool showBreakLines = true, string breakLineFamilyLabel = null, List<double[]> breakLineSegments = null)
+            bool showBreakLines = true, string breakLineFamilyLabel = null, List<double[]> breakLineSegments = null,
+            ProjectTitleBlockItem titleBlock = null)
         {
             if (canvas == null || rows == null) return;
             var tieRow = rows.FirstOrDefault(r => r.Key == "tie");
@@ -2185,6 +2222,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 ShowColumnBreakLines = showBreakLines,
                 BreakLineFamilyLabel = breakLineFamilyLabel,
                 BreakLineSegments = breakLineSegments,
+                TitleBlock = titleBlock,
                 Supports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
                     .Where(s => s != null)
                     .Select(s => new BeamRebarSimSupport
