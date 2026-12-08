@@ -31,6 +31,17 @@ internal static class Program
             Check(read.Bottom.AlongX.HookType == HookTypeOption.HookUp && read.Bottom.AlongX.HookLength == 200 && read.Bottom.AlongY.HookType == HookTypeOption.None, "Hook direction and length must round-trip");
             Check(read.Top.Enabled && read.Top.AlongX.HookType == HookTypeOption.HookDown && read.SideTies.Enabled && read.SideTies.Diameter == 10 && read.SideTies.Spacing == 200, "Top/ties must round-trip");
             var builder = new BottomLayerBuilder();
+            var shallowSettings = new FootingRebarFullSettings(FootingType.SpreadFooting,
+                new CoverSettings(50, 50, 50, false),
+                new BottomLayerSettings(new BarLayerSettings(true, 16, 150), new BarLayerSettings(true, 16, 150)),
+                new TopLayerSettings(false, new BarLayerSettings(false, 12, 200), new BarLayerSettings(false, 12, 200)),
+                new SideTiesSettings(true, 10, 200));
+            var shallowTie = builder.Build(new FootingModel(2400, 1800, 390), shallowSettings).Sets.Single(s => s.Name == "SideTies");
+            Check(shallowTie.IsStirrup && shallowTie.FirstBarPoints.Count == 5 &&
+                shallowTie.FirstStart.X == shallowTie.FirstEnd.X && shallowTie.FirstStart.Y == shallowTie.FirstEnd.Y,
+                "Enabled perimeter ties on a shallow footing must form a closed stirrup");
+            Reject(() => builder.Build(new FootingModel(2400, 1800, 330), shallowSettings),
+                "Insufficient height for enabled ties must fail instead of silently omitting them");
             var first = builder.Build(new FootingModel(2400,1800,700), read);
             Check(first.Sets.Count == 5 && first.Sets.All(s => s.UsesMaximumSpacing),
                 "All multi-bar footing rebar sets (bottom, top, side ties) must use Maximum Spacing");
