@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Markup;
 using System.Windows.Media;
 using WpfControl = System.Windows.Controls.Control;
 using MediaColor = System.Windows.Media.Color;
@@ -163,12 +164,41 @@ namespace SDK_HD.KStruct.NativeDocumentation
             comboStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
             comboStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeCard")));
             comboStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeStrong")));
+            comboStyle.Setters.Add(new Setter(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled));
+            comboStyle.Setters.Add(new Setter(WpfControl.TemplateProperty, XamlReader.Parse(
+                @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""ComboBox"">
+                    <Grid>
+                        <ToggleButton Focusable=""False"" IsChecked=""{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"" ClickMode=""Press"">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType=""ToggleButton"">
+                                    <Border Background=""{DynamicResource ThemeCard}"" BorderBrush=""{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"" BorderThickness=""1"" CornerRadius=""4"">
+                                        <Path Data=""M 0 0 L 4 4 L 8 0"" Stroke=""{DynamicResource ThemeSubtle}"" StrokeThickness=""1.5"" HorizontalAlignment=""Right"" VerticalAlignment=""Center"" Margin=""0,0,10,0""/>
+                                    </Border>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <ContentPresenter Margin=""8,4,26,4"" HorizontalAlignment=""Left"" VerticalAlignment=""Center"" IsHitTestVisible=""False""
+                            TextElement.Foreground=""{DynamicResource ThemeStrong}""
+                            Content=""{TemplateBinding SelectionBoxItem}"" ContentTemplate=""{TemplateBinding SelectionBoxItemTemplate}"" ContentTemplateSelector=""{TemplateBinding ItemTemplateSelector}""/>
+                        <Popup x:Name=""PART_Popup"" Placement=""Bottom"" AllowsTransparency=""True"" Focusable=""False"" IsOpen=""{TemplateBinding IsDropDownOpen}"" PopupAnimation=""Slide"">
+                            <Border Background=""{DynamicResource ThemeCard}"" BorderBrush=""{DynamicResource ThemeInputBorder}"" BorderThickness=""1"" CornerRadius=""4"" Padding=""2""
+                                MinWidth=""{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"" MaxHeight=""280"">
+                                <ScrollViewer CanContentScroll=""True""><ItemsPresenter KeyboardNavigation.DirectionalNavigation=""Contained""/></ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsKeyboardFocusWithin"" Value=""True""><Setter Property=""BorderBrush"" Value=""{DynamicResource ThemeAccent}""/></Trigger>
+                        <Trigger Property=""IsEnabled"" Value=""False""><Setter Property=""Opacity"" Value=""0.55""/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>")));
             resources[typeof(ComboBox)] = comboStyle;
 
             var comboItemStyle = new Style(typeof(ComboBoxItem));
             comboItemStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeCard")));
             comboItemStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeStrong")));
-            comboItemStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(7, 4, 7, 4)));
+            comboItemStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(8, 5, 8, 5)));
+            comboItemStyle.Setters.Add(new Setter(WpfControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
             comboItemStyle.Triggers.Add(new Trigger
             {
                 Property = ComboBoxItem.IsHighlightedProperty,
@@ -203,24 +233,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var tabControlStyle = new Style(typeof(TabControl));
             tabControlStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeCard")));
             tabControlStyle.Setters.Add(new Setter(WpfControl.BorderBrushProperty, new DynamicResourceExtension("ThemeBorder")));
-            tabControlStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
+            tabControlStyle.Setters.Add(new Setter(WpfControl.TemplateProperty, XamlReader.Parse(
+                @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""TabControl"">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height=""Auto""/><RowDefinition Height=""*""/></Grid.RowDefinitions>
+                        <Border BorderBrush=""{DynamicResource ThemeBorder}"" BorderThickness=""0,0,0,1""><TabPanel IsItemsHost=""True""/></Border>
+                        <ContentPresenter x:Name=""PART_SelectedContentHost"" Grid.Row=""1"" ContentSource=""SelectedContent"" Margin=""0,6,0,0""/>
+                    </Grid>
+                </ControlTemplate>")));
             resources[typeof(TabControl)] = tabControlStyle;
 
             var tabItemStyle = new Style(typeof(TabItem));
-            tabItemStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeText")));
-            tabItemStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeSurface")));
-            tabItemStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(10, 5, 10, 5)));
-            tabItemStyle.Triggers.Add(new Trigger
-            {
-                Property = TabItem.IsSelectedProperty,
-                Value = true,
-                Setters =
-                {
-                    new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeCard")),
-                    new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeBlueHeading")),
-                    new Setter(WpfControl.FontWeightProperty, FontWeights.SemiBold)
-                }
-            });
+            tabItemStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeSubtle")));
+            tabItemStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(12, 6, 12, 6)));
+            tabItemStyle.Setters.Add(new Setter(WpfControl.TemplateProperty, XamlReader.Parse(
+                @"<ControlTemplate xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation"" xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml"" TargetType=""TabItem"">
+                    <Border x:Name=""TabBorder"" Padding=""{TemplateBinding Padding}"" BorderThickness=""0,0,0,2"" BorderBrush=""Transparent"" Background=""Transparent"">
+                        <ContentPresenter ContentSource=""Header"" HorizontalAlignment=""Center""/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property=""IsSelected"" Value=""True"">
+                            <Setter TargetName=""TabBorder"" Property=""BorderBrush"" Value=""{DynamicResource ThemeAccent}""/>
+                            <Setter Property=""Foreground"" Value=""{DynamicResource ThemeBlueHeading}""/>
+                            <Setter Property=""FontWeight"" Value=""SemiBold""/>
+                        </Trigger>
+                        <Trigger Property=""IsMouseOver"" Value=""True"">
+                            <Setter TargetName=""TabBorder"" Property=""Background"" Value=""{DynamicResource ThemeSurface}""/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>")));
             resources[typeof(TabItem)] = tabItemStyle;
         }
 
