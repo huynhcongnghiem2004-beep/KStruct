@@ -142,7 +142,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 { "ThemeInfo", "#24364F" },
                 { "ThemeInfoIcon", "#334E73" },
                 { "ThemeBlueText", "#A9C8FF" },
-                { "ThemeBlueHeading", "#A9C8FF" } }
+                { "ThemeBlueHeading", "#A9C8FF" },
+                { "ThemeWarnSurface", "#3B2F1E" },
+                { "ThemeWarnHeading", "#FBBF24" } }
                 : new Dictionary<string, string> {
                 { "ThemeWindow", "#F3F6FB" },
                 { "ThemeCard", "#FFFFFF" },
@@ -159,7 +161,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 { "ThemeInfo", "#EAF2FF" },
                 { "ThemeInfoIcon", "#DBE8FF" },
                 { "ThemeBlueText", "#315BA8" },
-                { "ThemeBlueHeading", "#1D4ED8" } };
+                { "ThemeBlueHeading", "#1D4ED8" },
+                { "ThemeWarnSurface", "#FFF7E8" },
+                { "ThemeWarnHeading", "#926118" } };
             foreach (var entry in palette)
                 Resources[entry.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.Value));
         }
