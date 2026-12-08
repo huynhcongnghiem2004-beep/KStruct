@@ -50,6 +50,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly TextBlock _revitScaleBadge = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold };
         private readonly TextBlock _revitCutBadge = new TextBlock { FontSize = 11.5 };
         private UIElement _sourcePlanWrap;
+        private UIElement _sectionXOffsetWrap;
+        private UIElement _sectionYOffsetWrap;
+        private UIElement _planTopDetailWrap;
         private UIElement _newSheetFields;
         private UIElement _existingSheetField;
         private UIElement _breakFields;
@@ -529,31 +532,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             annoBox.Children.Add(_tagDetectNote);
             rootStack.Children.Add(SectionBox(annoBox));
 
-            // 6. Collapsible Advanced Tabs (all technical / 2D / preset management controls)
+            // 6. Collapsible Advanced Tabs (streamlined with progressive disclosure)
             var advTabs = new TabControl { Margin = new Thickness(0, 6, 0, 0) };
 
-            // Advanced Tab 1: View, Template & Tuyến cắt
+            // Advanced Tab 1: View & Cắt (only frequent controls upfront; technical defaults collapsed)
             var advView = new StackPanel();
             var kindRow = TwoColumnGrid();
             AddLabeledColumn(kindRow, 0, "Loại móng", _footingKind);
-            var srcPanel = new StackPanel();
+            var srcPanel = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             Field(srcPanel, "View nguồn (Callout)", _sourcePlan);
             _sourcePlanWrap = srcPanel;
             Grid.SetColumn(srcPanel, 1);
             kindRow.Children.Add(srcPanel);
             advView.Children.Add(SectionBox(kindRow));
 
-            var cropGrid = TwoColumnGrid();
-            AddLabeledColumn(cropGrid, 0, "Crop mép (mm)", _cropMargin);
-            AddLabeledColumn(cropGrid, 1, "Đáy cọc (mm)", _cropBottomMargin);
-            advView.Children.Add(SectionBox(cropGrid));
-
             var tplBox = new StackPanel();
-            tplBox.Children.Add(GroupTitle("View & Template"));
-            var tplGrid1 = TwoColumnGrid();
-            AddLabeledColumn(tplGrid1, 0, "View Type mặt bằng", _planType);
-            AddLabeledColumn(tplGrid1, 1, "Detail Type (A–A / B–B)", _detailType);
-            tplBox.Children.Add(tplGrid1);
+            tplBox.Children.Add(GroupTitle("View Template"));
             var tplGrid2 = TwoColumnGrid();
             AddLabeledColumn(tplGrid2, 0, "Template mặt bằng", _planTemplate);
             AddLabeledColumn(tplGrid2, 1, "Template mặt cắt", _sectionTemplate);
@@ -563,89 +557,109 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             var cutDetailBox = new StackPanel();
             cutDetailBox.Children.Add(GroupTitle("Tuyến cắt A–A / B–B"));
-            Field(cutDetailBox, "Chiều sâu nhìn mặt cắt (mm)", _sectionDepth);
             var cutCols = TwoColumnGrid();
             var colA = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
             colA.Children.Add(_autoSectionX);
-            Field(colA, "A–A: lệch theo Y (mm)", _sectionXOffset);
+            var offAWrap = new StackPanel();
+            Field(offAWrap, "Lệch A–A theo Y (mm)", _sectionXOffset);
+            _sectionXOffsetWrap = offAWrap;
+            colA.Children.Add(offAWrap);
             colA.Children.Add(_reverseX);
             var colB = new StackPanel { Margin = new Thickness(6, 0, 0, 0) };
             colB.Children.Add(_autoSectionY);
-            Field(colB, "B–B: lệch theo X (mm)", _sectionYOffset);
+            var offBWrap = new StackPanel();
+            Field(offBWrap, "Lệch B–B theo X (mm)", _sectionYOffset);
+            _sectionYOffsetWrap = offBWrap;
+            colB.Children.Add(offBWrap);
             colB.Children.Add(_reverseY);
             Grid.SetColumn(colA, 0); Grid.SetColumn(colB, 1);
             cutCols.Children.Add(colA); cutCols.Children.Add(colB);
             cutDetailBox.Children.Add(cutCols);
             advView.Children.Add(SectionBox(cutDetailBox));
+
+            var techViewBody = new StackPanel { Margin = new Thickness(4, 4, 4, 2) };
+            var tplGrid1 = TwoColumnGrid();
+            AddLabeledColumn(tplGrid1, 0, "View Type mặt bằng", _planType);
+            AddLabeledColumn(tplGrid1, 1, "Detail Type (A–A / B–B)", _detailType);
+            techViewBody.Children.Add(tplGrid1);
+            var cropGrid = new Grid { Margin = new Thickness(0, 4, 0, 2) };
+            for (int c = 0; c < 3; c++) cropGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            AddCompactField(cropGrid, 0, "Crop mép (mm)", _cropMargin, "Mở rộng vùng crop quanh móng");
+            AddCompactField(cropGrid, 1, "Đáy cọc (mm)", _cropBottomMargin, "Mở rộng đáy mặt cắt xuống dưới đài");
+            AddCompactField(cropGrid, 2, "Sâu cắt (mm)", _sectionDepth, "Chiều sâu nhìn của mặt cắt Detail");
+            techViewBody.Children.Add(cropGrid);
+            Field(techViewBody, "Mẫu tên View ({Role}, {Mark}, {Id})", _viewName);
+            advView.Children.Add(new Expander
+            {
+                Header = "Cấu hình View Type, Crop & Tên View (mặc định)",
+                IsExpanded = false,
+                Margin = new Thickness(0, 4, 0, 2),
+                Content = techViewBody
+            });
             AddTab(advTabs, "View & Cắt", advView);
 
-            // Advanced Tab 2: Dim, Tag, Breakline & Lề Sheet
+            // Advanced Tab 2: Dim, Tag & Lề (only type selectors upfront; numeric spacing collapsed)
             var advAnno = new StackPanel();
             var dtBox = new StackPanel();
-            dtBox.Children.Add(GroupTitle("Loại Dim & Tag"));
+            dtBox.Children.Add(GroupTitle("Loại Dim, Tag & Breakline"));
             Field(dtBox, "Dimension Type", _dimension);
             dtBox.Children.Add(_fourSides);
-            Field(dtBox, "Multi-Rebar Annotation Type", _rebarTag);
-            Field(dtBox, "Tag móng / cọc", _foundationTag);
+            var tagGrid = TwoColumnGrid();
+            AddLabeledColumn(tagGrid, 0, "Multi-Rebar Tag (MRA)", _rebarTag);
+            AddLabeledColumn(tagGrid, 1, "Tag móng / cọc", _foundationTag);
+            dtBox.Children.Add(tagGrid);
+            dtBox.Children.Add(_beamBreaks);
+            var brkPanel = new StackPanel { Margin = new Thickness(12, 2, 0, 0) };
+            Field(brkPanel, "Family / Type Breakline", _breakLine);
+            _breakFields = brkPanel;
+            dtBox.Children.Add(brkPanel);
             advAnno.Children.Add(SectionBox(dtBox));
 
-            var dimBreakBox = new StackPanel();
-            dimBreakBox.Children.Add(GroupTitle("Khoảng cách Dim, Ghi chú & Breakline"));
-            var dimGapGrid = TwoColumnGrid();
-            AddLabeledColumn(dimGapGrid, 0, "Lớp dim 1 (mm giấy)", _dimOffset);
-            AddLabeledColumn(dimGapGrid, 1, "Cách hai lớp (mm giấy)", _dimGap);
-            dimBreakBox.Children.Add(dimGapGrid);
-            var noteRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
-            _noteBot.Margin = new Thickness(0, 2, 14, 2);
-            noteRow.Children.Add(_noteBot); noteRow.Children.Add(_noteTop);
-            dimBreakBox.Children.Add(noteRow);
-            dimBreakBox.Children.Add(_beamBreaks);
-            var brkPanel = new StackPanel { Margin = new Thickness(12, 2, 0, 0) };
-            var brkGrid = TwoColumnGrid();
-            AddLabeledColumn(brkGrid, 0, "Family / Type Breakline", _breakLine);
-            AddLabeledColumn(brkGrid, 1, "Dư hai đầu (mm giấy)", _breakPadding);
-            brkPanel.Children.Add(brkGrid);
-            brkPanel.Children.Add(_reverseBreak);
-            _breakFields = brkPanel;
-            dimBreakBox.Children.Add(brkPanel);
-            advAnno.Children.Add(SectionBox(dimBreakBox));
-
-            var sheetDetailBox = new StackPanel();
-            sheetDetailBox.Children.Add(GroupTitle("Đặt tên View & Lề Sheet"));
-            Field(sheetDetailBox, "Mẫu tên View ({Role}, {Mark}, {Id})", _viewName);
+            var fineAnnoBody = new StackPanel { Margin = new Thickness(4, 4, 4, 2) };
+            var dimGapGrid = new Grid();
+            for (int c = 0; c < 3; c++) dimGapGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            AddCompactField(dimGapGrid, 0, "Lớp dim 1 (mm)", _dimOffset, "Khoảng cách lớp dim trong tính theo mm giấy");
+            AddCompactField(dimGapGrid, 1, "Cách 2 lớp (mm)", _dimGap, "Khoảng cách giữa 2 lớp dim tính theo mm giấy");
+            AddCompactField(dimGapGrid, 2, "Dư Breakline (mm)", _breakPadding, "Phần dư hai đầu nét cắt dầm (mm giấy)");
+            fineAnnoBody.Children.Add(dimGapGrid);
+            var noteRow = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
+            _noteBot.Margin = new Thickness(0, 2, 12, 2);
+            _noteTop.Margin = new Thickness(0, 2, 12, 2);
+            noteRow.Children.Add(_noteBot); noteRow.Children.Add(_noteTop); noteRow.Children.Add(_reverseBreak);
+            fineAnnoBody.Children.Add(noteRow);
             var marginGrid = new Grid { Margin = new Thickness(0, 4, 0, 2) };
             for (int c = 0; c < 3; c++) marginGrid.ColumnDefinitions.Add(new ColumnDefinition());
             AddCompactField(marginGrid, 0, "Lề sheet (mm)", _sheetMargin, "Lề khổ giấy (mm giấy)");
             AddCompactField(marginGrid, 1, "Chừa phải (mm)", _reserveRight, "Vùng dành cho khung tên bên phải");
             AddCompactField(marginGrid, 2, "Chừa dưới (mm)", _reserveBottom, "Vùng dành cho ghi chú phía dưới");
-            sheetDetailBox.Children.Add(marginGrid);
-            advAnno.Children.Add(SectionBox(sheetDetailBox));
+            fineAnnoBody.Children.Add(marginGrid);
+            advAnno.Children.Add(new Expander
+            {
+                Header = "Khoảng cách Dim, Ghi chú & Lề Sheet (mm)",
+                IsExpanded = false,
+                Margin = new Thickness(0, 4, 0, 2),
+                Content = fineAnnoBody
+            });
             AddTab(advTabs, "Dim, Tag & Lề", advAnno);
 
-            // Advanced Tab 3: Ký hiệu 2D & Quản lý Mẫu (Preset)
+            // Advanced Tab 3: Ký hiệu 2D & Mẫu (essential pickers upfront; formulas/filters collapsed)
             var detail2D = new StackPanel();
-            var presetBox = new StackPanel();
-            presetBox.Children.Add(GroupTitle("Quản lý mẫu cấu hình (Preset)"));
-            Field(presetBox, "Tên mẫu mới", _profileName);
-            var presetBtns = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) };
-            AddCompactButton(presetBtns, "Lưu mẫu", SaveProfile);
-            AddCompactButton(presetBtns, "Xóa mẫu", DeleteProfile);
-            AddCompactButton(presetBtns, "Nhập XML", ImportProfiles);
-            AddCompactButton(presetBtns, "Xuất XML", ExportProfiles);
-            presetBox.Children.Add(presetBtns);
-            presetBox.Children.Add(_remember);
-            detail2D.Children.Add(SectionBox(presetBox));
-
             var plan2DBox = new StackPanel();
             plan2DBox.Children.Add(_usePlanDetail);
             var plan2DPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
             var plan2DTypes = TwoColumnGrid();
-            AddLabeledColumn(plan2DTypes, 0, "Detail Item thép TOP", _planTopDetail);
+            var top2DWrap = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            Field(top2DWrap, "Detail Item thép TOP", _planTopDetail);
+            _planTopDetailWrap = top2DWrap;
+            Grid.SetColumn(top2DWrap, 0);
+            plan2DTypes.Children.Add(top2DWrap);
             AddLabeledColumn(plan2DTypes, 1, "Detail Item thép BOT", _planBotDetail);
             plan2DPanel.Children.Add(plan2DTypes);
-            plan2DPanel.Children.Add(_alignRebarCover);
-            plan2DPanel.Children.Add(_readHostCover);
-            Field(plan2DPanel, "Lớp bảo vệ dự phòng C (mm)", _planCoverMm);
+
+            var planFormulaBody = new StackPanel { Margin = new Thickness(4, 4, 4, 2) };
+            planFormulaBody.Children.Add(_alignRebarCover);
+            planFormulaBody.Children.Add(_readHostCover);
+            Field(planFormulaBody, "Lớp bảo vệ dự phòng C (mm)", _planCoverMm);
             var exprGrid = new Grid { Margin = new Thickness(0, 4, 0, 4) };
             for (int c = 0; c < 4; c++) exprGrid.ColumnDefinitions.Add(new ColumnDefinition());
             exprGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -661,9 +675,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Grid.SetRow(cell, i / 4); Grid.SetColumn(cell, i % 4);
                 exprGrid.Children.Add(cell);
             }
-            plan2DPanel.Children.Add(exprGrid);
-            var auditActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
-            AddButton(auditActions, "Kiểm tra công thức Family", AuditPlanDetailFamily);
+            planFormulaBody.Children.Add(exprGrid);
+            plan2DPanel.Children.Add(new Expander
+            {
+                Header = "Công thức ánh xạ & lớp bảo vệ (L=B, W=H, C=50mm)",
+                IsExpanded = false,
+                Margin = new Thickness(0, 6, 0, 4),
+                Content = planFormulaBody
+            });
+            var auditActions = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
+            AddCompactButton(auditActions, "Kiểm tra Family", AuditPlanDetailFamily);
             plan2DPanel.Children.Add(auditActions);
             plan2DPanel.Children.Add(_planSizeConfirmed);
             _plan2DFields = plan2DPanel;
@@ -675,16 +696,38 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var pile2DPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
             Field(pile2DPanel, "Detail Item Cọc 2D (ViewBased)", _pileSectionFamily);
             var pileMetaGrid = TwoColumnGrid();
-            AddLabeledColumn(pileMetaGrid, 0, "Tham số đường kính cọc", _pileDiameterParameter);
+            AddLabeledColumn(pileMetaGrid, 0, "Tham số đường kính", _pileDiameterParameter);
             AddLabeledColumn(pileMetaGrid, 1, "Từ khóa Family cọc", _pileFamilyFilter);
-            pile2DPanel.Children.Add(pileMetaGrid);
-            var pileAudit = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
-            AddButton(pileAudit, "Kiểm tra Family Cọc 2D", AuditPileFamily);
+            pile2DPanel.Children.Add(new Expander
+            {
+                Header = "Bộ lọc & tham số đường kính cọc (tự động)",
+                IsExpanded = false,
+                Margin = new Thickness(0, 6, 0, 4),
+                Content = pileMetaGrid
+            });
+            var pileAudit = new WrapPanel { Margin = new Thickness(0, 2, 0, 2) };
+            AddCompactButton(pileAudit, "Kiểm tra Family Cọc 2D", AuditPileFamily);
             pile2DPanel.Children.Add(pileAudit);
             pile2DPanel.Children.Add(_pileOriginConfirmed);
             _pile2DFields = pile2DPanel;
             pile2DBox.Children.Add(pile2DPanel);
             detail2D.Children.Add(SectionBox(pile2DBox));
+
+            var presetBox = new StackPanel();
+            presetBox.Children.Add(GroupTitle("Quản lý mẫu (Preset)"));
+            var presetRow = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
+            var presetBtns = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 0) };
+            AddCompactButton(presetBtns, "Lưu", SaveProfile);
+            AddCompactButton(presetBtns, "Xóa", DeleteProfile);
+            AddCompactButton(presetBtns, "Nhập", ImportProfiles);
+            AddCompactButton(presetBtns, "Xuất", ExportProfiles);
+            DockPanel.SetDock(presetBtns, Dock.Right);
+            presetRow.Children.Add(presetBtns);
+            _profileName.ToolTip = "Nhập tên mẫu mới để lưu";
+            presetRow.Children.Add(_profileName);
+            presetBox.Children.Add(presetRow);
+            presetBox.Children.Add(_remember);
+            detail2D.Children.Add(SectionBox(presetBox));
             AddTab(advTabs, "2D & Mẫu", detail2D);
 
             advTabs.Visibility = WpfVisibility.Collapsed;
@@ -705,7 +748,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             bool callout = _callouts.IsChecked == true;
             _sourcePlan.IsEnabled = callout;
-            if (_sourcePlanWrap != null) _sourcePlanWrap.Opacity = callout ? 1.0 : 0.5;
+            if (_sourcePlanWrap != null) _sourcePlanWrap.Visibility = callout ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+            if (_sectionXOffsetWrap != null)
+                _sectionXOffsetWrap.Visibility = _detailA.IsChecked == true && _autoSectionX.IsChecked != true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+            if (_sectionYOffsetWrap != null)
+                _sectionYOffsetWrap.Visibility = _detailB.IsChecked == true && _autoSectionY.IsChecked != true ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             bool newSheet = _newSheet.IsChecked == true;
             _existingSheet.IsEnabled = !newSheet;
@@ -726,7 +774,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (_breakFields != null) _breakFields.Visibility = brk ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             bool plan2D = _usePlanDetail.IsChecked == true;
-            _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = plan2D;
+            _planTopDetail.IsEnabled = plan2D && isPile;
+            _planBotDetail.IsEnabled = plan2D;
+            if (_planTopDetailWrap != null) _planTopDetailWrap.Visibility = isPile ? WpfVisibility.Visible : WpfVisibility.Collapsed;
             if (_plan2DFields != null) _plan2DFields.Visibility = plan2D ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
             bool pile2D = _pileSection2D.IsChecked == true && _pileSection2D.IsEnabled;
