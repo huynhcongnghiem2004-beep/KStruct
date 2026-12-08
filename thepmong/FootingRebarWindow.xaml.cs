@@ -195,6 +195,13 @@ namespace SDK_HD.KStruct.FootingRebar
             RenderPreview();
         }
 
+        private void OnPreviewViewChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!IsLoaded) return;
+            OnBtnZoomResetClick(sender, e);
+            RenderPreview();
+        }
+
         private void RenderPreview()
         {
             PreviewCanvas.Children.Clear();
@@ -220,6 +227,13 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 var builder = new BottomLayerBuilder();
                 RebarPlan plan = builder.Build(_model, full);
+
+                if (CboPreviewView.SelectedIndex == 1)
+                {
+                    RenderPlanPreview(plan);
+                    TxtPreviewInfo.Text = $"Mặt bằng thép (chiếu các lớp) | {_model.LengthX:0} x {_model.WidthY:0} mm";
+                    return;
+                }
 
                 CoverSettings cover = full.Cover;
 
@@ -539,6 +553,48 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 // Bỏ qua lỗi vẽ preview khi đang nhập dở
             }
+        }
+
+        private void RenderPlanPreview(RebarPlan plan)
+        {
+            double scale = Math.Min((PreviewCanvas.Width - 140) / _model.LengthX,
+                                    (PreviewCanvas.Height - 110) / _model.WidthY);
+            double left = (PreviewCanvas.Width - _model.LengthX * scale) / 2;
+            double top = (PreviewCanvas.Height - _model.WidthY * scale) / 2;
+            double X(double x) => left + x * scale;
+            double Y(double y) => top + (_model.WidthY - y) * scale;
+            var outline = new Rectangle { Width = _model.LengthX * scale, Height = _model.WidthY * scale,
+                Stroke = Brushes.Black, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromRgb(242, 244, 247)) };
+            Canvas.SetLeft(outline, left); Canvas.SetTop(outline, top); PreviewCanvas.Children.Add(outline);
+
+            foreach (var pile in _model.Piles ?? Enumerable.Empty<PileInfo>())
+            {
+                double size = pile.DiameterOrWidth * scale;
+                Shape shape = pile.IsRound ? (Shape)new Ellipse() : new Rectangle();
+                shape.Width = size; shape.Height = size; shape.Stroke = Brushes.SteelBlue;
+                shape.StrokeDashArray = new DoubleCollection { 4, 3 };
+                Canvas.SetLeft(shape, X(pile.CenterX) - size / 2); Canvas.SetTop(shape, Y(pile.CenterY) - size / 2);
+                PreviewCanvas.Children.Add(shape);
+            }
+
+            foreach (var set in plan.Sets)
+            {
+                Brush color = set.Name == "Bottom-X" ? Brushes.RoyalBlue : set.Name == "Bottom-Y" ? Brushes.Crimson :
+                              set.IsStirrup ? Brushes.Purple : Brushes.DarkOrange;
+                // Các đai có cùng hình chiếu bằng; chỉ vẽ một vòng, không chồng các cao độ.
+                var segments = set.IsStirrup ? set.Bars().Take(set.FirstBarPoints.Count - 1) : set.Bars();
+                foreach (var segment in segments)
+                {
+                    if (Math.Abs(segment.End.X - segment.Start.X) < 1e-6 && Math.Abs(segment.End.Y - segment.Start.Y) < 1e-6) continue;
+                    var line = new Line { X1 = X(segment.Start.X), Y1 = Y(segment.Start.Y),
+                        X2 = X(segment.End.X), Y2 = Y(segment.End.Y), Stroke = color,
+                        StrokeThickness = Math.Max(1, Math.Min(3, set.Diameter * scale)), Tag = set.Name };
+                    if (set.Name.StartsWith("Top-", StringComparison.Ordinal)) line.StrokeDashArray = new DoubleCollection { 5, 3 };
+                    PreviewCanvas.Children.Add(line);
+                }
+            }
+            DrawHorizontalDimension(X(0), X(_model.LengthX), top - 22, $"{_model.LengthX:0}");
+            DrawVerticalDimension(Y(0), Y(_model.WidthY), X(_model.LengthX) + 24, $"{_model.WidthY:0}");
         }
 
         private bool TryParseInputs(out FootingRebarFullSettings full)

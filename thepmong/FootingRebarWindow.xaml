@@ -293,7 +293,10 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="Xem trước bố trí thép" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="Sơ đồ mặt cắt · Kích thước Dim &amp; Ký hiệu cọc · Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
+                        <ComboBox x:Name="CboPreviewView" Width="150" HorizontalAlignment="Left" SelectedIndex="0" SelectionChanged="OnPreviewViewChanged" ToolTip="Chọn hướng xem bố trí thép">
+                            <ComboBoxItem Content="Mặt cắt"/><ComboBoxItem Content="Mặt bằng thép"/>
+                        </ComboBox>
+                        <TextBlock Text="Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                         <Button x:Name="BtnZoomOut" Content="−" Width="28" Height="28" Margin="0,0,4,0" ToolTip="Thu nhỏ (hoặc cuộn chuột lùi)" Click="OnBtnZoomOutClick" FontWeight="Bold" FontSize="14" Padding="0"/>

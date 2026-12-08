@@ -136,6 +136,36 @@ internal static class Render
             var encoder=new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using(var file=File.Create(Path.Combine(output,name+"-tab"+index+".png"))) encoder.Save(file);
         }
+        ((TabControl)window.FindName("InputTabs")).SelectedIndex = 0;
+        var view = (ComboBox)window.FindName("CboPreviewView");
+        view.SelectedIndex = 1;
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
+        var planCanvas = (Canvas)window.FindName("PreviewCanvas");
+        if (!planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-X") ||
+            !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-Y") ||
+            !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "SideTies"))
+            throw new InvalidOperationException("Plan preview must show both bottom directions and perimeter ties");
+        var planSpacingY = (TextBox)window.FindName("TxtSpacingY");
+        string savedSpacing = planSpacingY.Text;
+        int densePlan = planCanvas.Children.OfType<System.Windows.Shapes.Line>().Count(line => (string)line.Tag == "Bottom-Y");
+        planSpacingY.Text = "300";
+        int sparsePlan = planCanvas.Children.OfType<System.Windows.Shapes.Line>().Count(line => (string)line.Tag == "Bottom-Y");
+        if (sparsePlan >= densePlan) throw new InvalidOperationException("Plan must update when Y bar spacing changes");
+        planSpacingY.Text = savedSpacing;
+        if (name == "footing-create")
+        {
+            var image = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth+root.Margin.Left+root.Margin.Right),
+                (int)Math.Ceiling(root.ActualHeight+root.Margin.Top+root.Margin.Bottom),96,96,PixelFormats.Pbgra32);
+            var bg = new DrawingVisual();
+            using (DrawingContext dc = bg.RenderOpen()) dc.DrawRectangle(window.Background,null,new Rect(0,0,image.PixelWidth,image.PixelHeight));
+            image.Render(bg); image.Render(root);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var file = File.Create(Path.Combine(output,"footing-plan.png"))) encoder.Save(file);
+        }
+        view.SelectedIndex = 0;
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
+        if (!planCanvas.Children.OfType<Ellipse>().Any(shape => shape.Fill == Brushes.Crimson))
+            throw new InvalidOperationException("Switching back must restore the section preview");
         // Exercise the real ComboBox template/pop-up; no Revit document is needed for these controls.
         ((TabControl)window.FindName("InputTabs")).SelectedIndex=0;
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
