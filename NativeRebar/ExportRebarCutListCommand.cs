@@ -89,7 +89,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 };
                 if (dialog.ShowDialog() != true) return Result.Cancelled;
 
-                string[] lines = new[] { "Mark,Host Mark,Partition,Rebar Type,Shape,Bar Geometry,Diameter (mm),Bar Length (mm),Quantity,Total Length (mm)" }
+                string[] lines = new[] { "Mark,Host Mark,Partition,Rebar Type,Shape,Bar Geometry,Diameter (mm),Bar Length (mm),Quantity,Total Length (mm),Estimated mass (kg) - d2/162" }
                     .Concat(rows.Select(ToCsv)).ToArray();
                 File.WriteAllLines(dialog.FileName, lines, new UTF8Encoding(true));
 
@@ -97,7 +97,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     ? " từ Rebar của " + selectedBeamIds.Count + " dầm đã chọn"
                     : " từ " + rebars.Count + " phần tử Rebar";
                 TaskDialog.Show("KStruct - Phiếu cắt thép", "Đã xuất " + rows.Count + " dòng thống kê" + scope +
-                    ". Kiểm tra quy tắc làm tròn và nối thanh trước khi dùng để đặt cắt.");
+                    ". Khối lượng là ước tính theo d²/162 kg/m; kiểm tra đơn trọng dự án, làm tròn và nối thanh trước khi sử dụng.");
                 return Result.Succeeded;
             }
             catch (Exception ex)
@@ -151,7 +151,7 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 Csv(row.Mark), Csv(row.HostMark), Csv(row.Partition), Csv(row.BarType), Csv(row.BarShape), Csv(row.Geometry),
                 Number(row.DiameterMm), Number(row.BarLengthMm), row.Quantity.ToString(CultureInfo.InvariantCulture),
-                Number(row.TotalLengthMm)
+                Number(row.TotalLengthMm), Number(row.TotalLengthMm / 1000.0 * row.DiameterMm * row.DiameterMm / 162.0)
             });
         }
 
