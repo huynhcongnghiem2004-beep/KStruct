@@ -208,11 +208,14 @@ namespace SDK_HD.KStruct.FootingRebar
             }
 
             // 4. Thép đai cấu tạo hông đài theo TCVN 198:1997 (khi H > 700 mm)
-            if (s.SideTies.Enabled && f.Height > 400)
+            if (s.SideTies.Enabled)
             {
                 var tie = s.SideTies;
                 double zStart = c.Bottom + 120.0;
                 double zEnd = f.Height - c.Top - 120.0;
+
+                if (zEnd <= zStart)
+                    throw new ArgumentException("Không đủ chiều cao để bố trí đai chu vi với khoảng lùi 120 mm ở hai đầu và lớp bảo vệ đã chọn.");
 
                 if (zEnd > zStart)
                 {

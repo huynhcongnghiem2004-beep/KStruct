@@ -74,9 +74,11 @@ namespace SDK_HD.KStruct
                 Add(beamPanel, dll, "KStruct_BeamPlanDimension", "Dim mặt bằng dầm", typeof(global::ColumnRebarPro.V3.V3StructuralPlanDimensionCommand), "Beam");
                 var nativeRebarPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "KStruct Cốt thép")
                     ?? app.CreateRibbonPanel(tab, "KStruct Cốt thép");
-                Add(nativeRebarPanel, dll, "KStruct_RebarSchedule", "Thống kê cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
-                Add(nativeRebarPanel, dll, "KStruct_ExportRebarCutList", "Xuất phiếu cắt thép CSV", typeof(global::SDK_HD.KStruct.NativeRebar.ExportRebarCutListCommand), "Settings");
-                Add(nativeRebarPanel, dll, "KStruct_OptimizeRebarCutting", "Tối ưu cắt thép cây", typeof(global::SDK_HD.KStruct.NativeRebar.OptimizeRebarCuttingCommand), "Settings");
+                var rebarStatisticsPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "Thống kê thép")
+                    ?? app.CreateRibbonPanel(tab, "Thống kê thép");
+                Add(rebarStatisticsPanel, dll, "KStruct_RebarSchedule", "Thống kê cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
+                Add(rebarStatisticsPanel, dll, "KStruct_ExportRebarCutList", "Xuất phiếu cắt thép CSV", typeof(global::SDK_HD.KStruct.NativeRebar.ExportRebarCutListCommand), "Settings");
+                Add(rebarStatisticsPanel, dll, "KStruct_OptimizeRebarCutting", "Tối ưu cắt thép cây", typeof(global::SDK_HD.KStruct.NativeRebar.OptimizeRebarCuttingCommand), "Settings");
                 Add(nativeRebarPanel, dll, "KStruct_PreviewBeamRebarSplices", "Preview nối thép dầm", typeof(global::SDK_HD.KStruct.NativeRebar.PreviewBeamRebarSplicesCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_CheckCurvedBeamRebar", "Kiểm tra thép\ndầm cong", typeof(global::SDK_HD.KStruct.NativeRebar.CheckCurvedBeamRebarCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_DrawRebarShape2D", "Vẽ hình thép 2D", typeof(global::SDK_HD.KStruct.NativeRebar.DrawRebarShape2DCommand), "RebarColumnV3");
@@ -90,9 +92,9 @@ namespace SDK_HD.KStruct
                 Add(nativeRebarPanel, dll, "KStruct_SelectRebarByMark", "Chọn thép theo mã", typeof(global::SDK_HD.KStruct.NativeRebar.SelectRebarByMarkCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_SelectRebarByNumber", "Chọn thép theo Rebar Number", typeof(global::SDK_HD.KStruct.NativeRebar.SelectRebarByNumberCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_DeleteSelectedRebar", "Xóa thép đã chọn", typeof(global::SDK_HD.KStruct.NativeRebar.DeleteSelectedRebarCommand), "RebarColumnV3");
-                Add(nativeRebarPanel, dll, "KStruct_AssignRebarMark", "Gán mã thống kê", typeof(global::SDK_HD.KStruct.NativeRebar.AssignRebarMarkCommand), "RebarColumnV3");
-                Add(nativeRebarPanel, dll, "KStruct_ManageRebarNumbers", "Quản lý mã thép theo cấu kiện", typeof(global::SDK_HD.KStruct.NativeRebar.ManageRebarNumbersCommand), "RebarColumnV3");
-                Add(nativeRebarPanel, dll, "KStruct_CountHostMembersOnRebar", "Ghi số cấu kiện lên Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountHostMembersOnRebarCommand), "RebarColumnV3");
+                Add(rebarStatisticsPanel, dll, "KStruct_AssignRebarMark", "Gán mã thống kê", typeof(global::SDK_HD.KStruct.NativeRebar.AssignRebarMarkCommand), "RebarColumnV3");
+                Add(rebarStatisticsPanel, dll, "KStruct_ManageRebarNumbers", "Quản lý mã thép theo cấu kiện", typeof(global::SDK_HD.KStruct.NativeRebar.ManageRebarNumbersCommand), "RebarColumnV3");
+                Add(rebarStatisticsPanel, dll, "KStruct_CountHostMembersOnRebar", "Ghi số cấu kiện lên Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountHostMembersOnRebarCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_CopySelectedRebar", "Sao chép thép", typeof(global::SDK_HD.KStruct.NativeRebar.CopySelectedRebarCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_ToggleRebarVisibility", "Đổi hiển thị thép", typeof(global::SDK_HD.KStruct.NativeRebar.ToggleRebarVisibilityCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_ColorSelectedRebar", "Tô màu Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.ColorSelectedRebarCommand), "RebarColumnV3");
@@ -105,7 +107,7 @@ namespace SDK_HD.KStruct
                 Add(nativeRebarPanel, dll, "KStruct_ChangeRebarType", "Đổi loại thép", typeof(global::SDK_HD.KStruct.NativeRebar.ChangeRebarTypeCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_EditRebarParameters", "Sửa tham số Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.EditRebarParametersCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_BendStraightRebar", "Bẻ Rebar\ntheo đoạn thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.BendStraightRebarCommand), "RebarColumnV3");
-                Add(nativeRebarPanel, dll, "KStruct_CountRebar", "Thống kê Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountRebarCommand), "RebarColumnV3");
+                Add(rebarStatisticsPanel, dll, "KStruct_CountRebar", "Thống kê Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountRebarCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_TagSelectedRebar", "Gắn tag cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.TagSelectedRebarCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_DistributedRebarTag", "Dàn đều tag thép", typeof(global::SDK_HD.KStruct.NativeRebar.DistributedRebarTagCommand), "RebarColumnV3");
                 Add(nativeRebarPanel, dll, "KStruct_TagSlabRebarSets", "Tag bộ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.TagSlabRebarSetsCommand), "RebarColumnV3");

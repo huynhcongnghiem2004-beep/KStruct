@@ -81,6 +81,48 @@ namespace SDK_HD.KStruct.FootingRebar
             RenderPreview();
         }
 
+        private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!(sender is ComboBox selector)) return;
+            var palette = selector.SelectedIndex == 1
+                ? new Dictionary<string, string> {
+                { "ThemeWindow", "#111827" },
+                { "ThemeCard", "#1F2937" },
+                { "ThemeStrong", "#F1F5F9" },
+                { "ThemeText", "#E2E8F0" },
+                { "ThemeMuted", "#CBD5E1" },
+                { "ThemeSubtle", "#CBD5E1" },
+                { "ThemeBorder", "#475569" },
+                { "ThemeInputBorder", "#64748B" },
+                { "ThemeSurface", "#334155" },
+                { "ThemeReadOnly", "#334155" },
+                { "ThemeBlueSurface", "#263B59" },
+                { "ThemeBadge", "#263B59" },
+                { "ThemeInfo", "#24364F" },
+                { "ThemeInfoIcon", "#334E73" },
+                { "ThemeBlueText", "#A9C8FF" },
+                { "ThemeBlueHeading", "#A9C8FF" } }
+                : new Dictionary<string, string> {
+                { "ThemeWindow", "#F3F6FB" },
+                { "ThemeCard", "#FFFFFF" },
+                { "ThemeStrong", "#0F172A" },
+                { "ThemeText", "#334155" },
+                { "ThemeMuted", "#475569" },
+                { "ThemeSubtle", "#64748B" },
+                { "ThemeBorder", "#E2E8F0" },
+                { "ThemeInputBorder", "#CBD5E1" },
+                { "ThemeSurface", "#F8FAFC" },
+                { "ThemeReadOnly", "#F1F5F9" },
+                { "ThemeBlueSurface", "#EFF6FF" },
+                { "ThemeBadge", "#E8EFFC" },
+                { "ThemeInfo", "#EAF2FF" },
+                { "ThemeInfoIcon", "#DBE8FF" },
+                { "ThemeBlueText", "#315BA8" },
+                { "ThemeBlueHeading", "#1D4ED8" } };
+            foreach (var entry in palette)
+                Resources[entry.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.Value));
+        }
+
         private void OnFootingTypeChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!IsLoaded || _restoringPreference) return;
@@ -156,6 +198,7 @@ namespace SDK_HD.KStruct.FootingRebar
         private void RenderPreview()
         {
             PreviewCanvas.Children.Clear();
+            SectionCanvas.Children.Clear();
             bool valid = TryParseInputs(out FootingRebarFullSettings full);
             InputStatusBanner.Visibility = valid ? Visibility.Collapsed : Visibility.Visible;
             BtnAcceptRebar.IsEnabled = valid;
@@ -492,11 +535,60 @@ namespace SDK_HD.KStruct.FootingRebar
                 TxtPreviewInfo.Text = $"{(_model.FootingType == FootingType.PileCap ? "Móng cọc / Đài cọc" : "Móng đơn")} | " +
                                       $"{_model.LengthX:0} x {_model.WidthY:0} x {_model.Height:0} mm | " +
                                       $"Neo đáy X: {hookXDesc}";
+                while (PreviewCanvas.Children.Count > 0)
+                {
+                    UIElement element = PreviewCanvas.Children[0];
+                    PreviewCanvas.Children.RemoveAt(0);
+                    SectionCanvas.Children.Add(element);
+                }
+                RenderPlanPreview(plan);
             }
             catch
             {
                 // Bỏ qua lỗi vẽ preview khi đang nhập dở
             }
+        }
+
+        private void RenderPlanPreview(RebarPlan plan)
+        {
+            double scale = Math.Min((PreviewCanvas.Width - 140) / _model.LengthX,
+                                    (PreviewCanvas.Height - 110) / _model.WidthY);
+            double left = (PreviewCanvas.Width - _model.LengthX * scale) / 2;
+            double top = (PreviewCanvas.Height - _model.WidthY * scale) / 2;
+            double X(double x) => left + x * scale;
+            double Y(double y) => top + (_model.WidthY - y) * scale;
+            var outline = new Rectangle { Width = _model.LengthX * scale, Height = _model.WidthY * scale,
+                Stroke = Brushes.Black, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromRgb(242, 244, 247)) };
+            Canvas.SetLeft(outline, left); Canvas.SetTop(outline, top); PreviewCanvas.Children.Add(outline);
+
+            foreach (var pile in _model.Piles ?? Enumerable.Empty<PileInfo>())
+            {
+                double size = pile.DiameterOrWidth * scale;
+                Shape shape = pile.IsRound ? (Shape)new Ellipse() : new Rectangle();
+                shape.Width = size; shape.Height = size; shape.Stroke = Brushes.SteelBlue;
+                shape.StrokeDashArray = new DoubleCollection { 4, 3 };
+                Canvas.SetLeft(shape, X(pile.CenterX) - size / 2); Canvas.SetTop(shape, Y(pile.CenterY) - size / 2);
+                PreviewCanvas.Children.Add(shape);
+            }
+
+            foreach (var set in plan.Sets)
+            {
+                Brush color = set.Name == "Bottom-X" ? Brushes.RoyalBlue : set.Name == "Bottom-Y" ? Brushes.Crimson :
+                              set.IsStirrup ? Brushes.Purple : Brushes.DarkOrange;
+                // Các đai có cùng hình chiếu bằng; chỉ vẽ một vòng, không chồng các cao độ.
+                var segments = set.IsStirrup ? set.Bars().Take(set.FirstBarPoints.Count - 1) : set.Bars();
+                foreach (var segment in segments)
+                {
+                    if (Math.Abs(segment.End.X - segment.Start.X) < 1e-6 && Math.Abs(segment.End.Y - segment.Start.Y) < 1e-6) continue;
+                    var line = new Line { X1 = X(segment.Start.X), Y1 = Y(segment.Start.Y),
+                        X2 = X(segment.End.X), Y2 = Y(segment.End.Y), Stroke = color,
+                        StrokeThickness = Math.Max(1, Math.Min(3, set.Diameter * scale)), Tag = set.Name };
+                    if (set.Name.StartsWith("Top-", StringComparison.Ordinal)) line.StrokeDashArray = new DoubleCollection { 5, 3 };
+                    PreviewCanvas.Children.Add(line);
+                }
+            }
+            DrawHorizontalDimension(X(0), X(_model.LengthX), top - 22, $"{_model.LengthX:0}");
+            DrawVerticalDimension(Y(0), Y(_model.WidthY), X(_model.LengthX) + 24, $"{_model.WidthY:0}");
         }
 
         private bool TryParseInputs(out FootingRebarFullSettings full)
@@ -744,7 +836,10 @@ namespace SDK_HD.KStruct.FootingRebar
 
         private void OnPreviewMouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
         {
-            Point mousePos = e.GetPosition(PreviewViewport);
+            bool overSection = e.GetPosition(PreviewViewport).X < PreviewViewport.ActualWidth / 2;
+            Point canvasPoint = e.GetPosition(overSection ? SectionCanvas : PreviewCanvas);
+            var mousePos = new Point(canvasPoint.X * _zoomScale + CanvasTranslateTransform.X,
+                                     canvasPoint.Y * _zoomScale + CanvasTranslateTransform.Y);
             if (e.Delta > 0)
                 ApplyZoom(1.15, mousePos);
             else if (e.Delta < 0)
@@ -770,8 +865,12 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 Point currentPoint = e.GetPosition(PreviewViewport);
                 Vector delta = currentPoint - _lastPanPoint;
-                CanvasTranslateTransform.X += delta.X;
-                CanvasTranslateTransform.Y += delta.Y;
+                double fit = Math.Min(PreviewFit.ActualWidth / PreviewCanvas.Width, PreviewFit.ActualHeight / PreviewCanvas.Height);
+                if (fit > 0)
+                {
+                    CanvasTranslateTransform.X += delta.X / fit;
+                    CanvasTranslateTransform.Y += delta.Y / fit;
+                }
                 _lastPanPoint = currentPoint;
             }
         }

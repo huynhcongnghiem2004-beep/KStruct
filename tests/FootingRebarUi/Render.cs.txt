@@ -34,6 +34,7 @@ internal static class Render
             var diagnostics = BindingErrorListener.Start();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Capture(output, false, 1380,900,"footing-create");
+            Capture(output, false, 1380,900,"footing-dark", true);
             Capture(output, true, 1380,900,"footing-update");
             Capture(output, false, 1080,720,"footing-compact");
             CaptureRibbonIcons(output);
@@ -96,7 +97,7 @@ internal static class Render
             "Each command retains its existing ID, tool handler and Ribbon panel.\\r\\n");
     }
 
-    private static void Capture(string output, bool update, int width, int height, string name)
+    private static void Capture(string output, bool update, int width, int height, string name, bool dark = false)
     {
         var model = new FootingModel(2400,1800,900,FootingType.PileCap,"Đài DC-01 · 2400 × 1800 × 900 mm");
         var window = new FootingRebarWindow(model,new List<double>{6.000000000000001,10,12,14,16,18,20,22,25},true,null,
@@ -104,7 +105,20 @@ internal static class Render
         if (update) window.ConfigureForUpdate();
         window.Width=width; window.Height=height; window.Left=0; window.Top=0; window.ShowActivated=true;
         window.Show(); window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
+        var theme = (ComboBox)window.FindName("CboTheme");
+        theme.SelectedIndex = 1;
+        if (((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#111827"))
+            throw new InvalidOperationException("Dark theme did not apply");
+        theme.SelectedIndex = dark ? 1 : 0;
+        if (!dark && ((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#F3F6FB"))
+            throw new InvalidOperationException("Light theme did not restore");
         var root=(FrameworkElement)window.Content;
+        var viewport=(FrameworkElement)window.FindName("PreviewViewport");
+        var canvas=(FrameworkElement)window.FindName("PreviewCanvas");
+        Rect canvasBounds=canvas.TransformToAncestor(viewport).TransformBounds(new Rect(canvas.RenderSize));
+        if (canvasBounds.Width > viewport.ActualWidth + 1 || canvasBounds.Height > viewport.ActualHeight + 1 ||
+            viewport.ActualWidth > root.ActualWidth * 0.52)
+            throw new InvalidOperationException("Preview must fit within the right half at " + width + "x" + height);
         var accept=(Button)window.FindName("BtnAcceptRebar");
         Rect bounds=accept.TransformToAncestor(root).TransformBounds(new Rect(accept.RenderSize));
         if (bounds.Bottom>root.ActualHeight+1 || bounds.Right>root.ActualWidth+1 || bounds.Top<0)
@@ -121,6 +135,39 @@ internal static class Render
             bitmap.Render(background); bitmap.Render(root);
             var encoder=new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using(var file=File.Create(Path.Combine(output,name+"-tab"+index+".png"))) encoder.Save(file);
+        }
+        ((TabControl)window.FindName("InputTabs")).SelectedIndex = 0;
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
+        var planCanvas = (Canvas)window.FindName("PreviewCanvas");
+        var sectionCanvas = (Canvas)window.FindName("SectionCanvas");
+        if (!sectionCanvas.Children.OfType<Ellipse>().Any(shape => shape.Fill == Brushes.Crimson))
+            throw new InvalidOperationException("Section preview must appear together with the plan");
+        ((Button)window.FindName("BtnZoomIn")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
+        var sectionTransform = (TransformGroup)sectionCanvas.RenderTransform;
+        if (Math.Abs(((ScaleTransform)sectionTransform.Children[0]).ScaleX - 1.2) > 0.001)
+            throw new InvalidOperationException("Zoom must apply to both preview drawings");
+        ((Button)window.FindName("BtnZoomReset")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (!planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-X") ||
+            !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "Bottom-Y") ||
+            !planCanvas.Children.OfType<System.Windows.Shapes.Line>().Any(line => (string)line.Tag == "SideTies"))
+            throw new InvalidOperationException("Plan preview must show both bottom directions and perimeter ties");
+        var planSpacingY = (TextBox)window.FindName("TxtSpacingY");
+        string savedSpacing = planSpacingY.Text;
+        int densePlan = planCanvas.Children.OfType<System.Windows.Shapes.Line>().Count(line => (string)line.Tag == "Bottom-Y");
+        planSpacingY.Text = "300";
+        int sparsePlan = planCanvas.Children.OfType<System.Windows.Shapes.Line>().Count(line => (string)line.Tag == "Bottom-Y");
+        if (sparsePlan >= densePlan) throw new InvalidOperationException("Plan must update when Y bar spacing changes");
+        planSpacingY.Text = savedSpacing;
+        if (name == "footing-create")
+        {
+            var image = new RenderTargetBitmap((int)Math.Ceiling(root.ActualWidth+root.Margin.Left+root.Margin.Right),
+                (int)Math.Ceiling(root.ActualHeight+root.Margin.Top+root.Margin.Bottom),96,96,PixelFormats.Pbgra32);
+            var bg = new DrawingVisual();
+            using (DrawingContext dc = bg.RenderOpen()) dc.DrawRectangle(window.Background,null,new Rect(0,0,image.PixelWidth,image.PixelHeight));
+            image.Render(bg); image.Render(root);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+            using (var file = File.Create(Path.Combine(output,"footing-plan.png"))) encoder.Save(file);
         }
         // Exercise the real ComboBox template/pop-up; no Revit document is needed for these controls.
         ((TabControl)window.FindName("InputTabs")).SelectedIndex=0;
@@ -139,7 +186,7 @@ internal static class Render
         diameter.IsDropDownOpen=true; window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
         if (!diameter.IsDropDownOpen || diameter.Items.Count==0) throw new InvalidOperationException("Diameter dropdown is unavailable");
         diameter.IsDropDownOpen=false;
-        var preview=(Canvas)window.FindName("PreviewCanvas");
+        var preview=(Canvas)window.FindName("SectionCanvas");
         var spacingY=(TextBox)window.FindName("TxtSpacingY");
         string originalY=spacingY.Text;
         int dense=preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson);
@@ -154,7 +201,7 @@ internal static class Render
         string original=spacing.Text;
         spacing.Text="không hợp lệ";
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
-        if(accept.IsEnabled || preview.Children.Count != 0 || ((Border)window.FindName("InputStatusBanner")).Visibility!=Visibility.Visible)
+        if(accept.IsEnabled || preview.Children.Count != 0 || planCanvas.Children.Count != 0 || ((Border)window.FindName("InputStatusBanner")).Visibility!=Visibility.Visible)
             throw new InvalidOperationException("Invalid input must show an inline explanation and block submission");
         spacing.Text=original;
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();

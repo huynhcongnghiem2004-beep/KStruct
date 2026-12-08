@@ -69,7 +69,7 @@ namespace SDK_HD.KStruct.FootingRebar
                         RebarHookOrientation.Left, RebarHookOrientation.Left,
                         true, true);
                 }
-                catch
+                catch when (!set.IsStirrup)
                 {
                     // Dự phòng nếu Revit không giải được dạng đa giác trên một số family đặc biệt:
                     // Thử tạo với thanh thẳng chính giữa
