@@ -91,7 +91,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             else
             {
                 PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings);
-                FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList());
+                FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList(), warnings);
             }
             return sheet;
         }

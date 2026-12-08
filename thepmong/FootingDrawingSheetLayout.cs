@@ -70,7 +70,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     warnings.Add("View " + views[i].Name + " gần hoặc chạm nội dung khác trên sheet " + sheet.SheetNumber + "; hãy kiểm tra bố cục.");
                 occupied.Add(extent);
             }
-            ValidateNoOverlap(doc, sheet, views);
+            ValidateNoOverlap(doc, sheet, views, warnings);
         }
 
         private static XYZ FindFreeSlot(double left, double right, double bottom, double top,
@@ -95,7 +95,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return null;
         }
 
-        internal static void ValidateNoOverlap(Document doc, ViewSheet sheet, IList<View> newViews)
+        internal static void ValidateNoOverlap(Document doc, ViewSheet sheet, IList<View> newViews, IList<string> warnings = null)
         {
             doc.Regenerate();
             var newIds = new HashSet<long>(newViews.Select(v => v.Id.Value));
@@ -107,15 +107,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Outline graphic = Extent(viewport);
                 if (graphic.MinimumPoint.X < sheetBounds.Min.U || graphic.MaximumPoint.X > sheetBounds.Max.U ||
                     graphic.MinimumPoint.Y < sheetBounds.Min.V || graphic.MaximumPoint.Y > sheetBounds.Max.V)
-                    throw new InvalidOperationException("View " +
+                    warnings?.Add("View " +
                         (doc.GetElement(viewport.ViewId)?.Name ?? viewport.ViewId.Value.ToString()) +
                         " vượt ra ngoài khổ Sheet " + sheet.SheetNumber +
-                        ". Không tạo hồ sơ chồng/lấn, cần giảm tỷ lệ hoặc đổi khổ giấy.");
-                foreach (Viewport other in ports.Where(v => v.Id.Value != viewport.Id.Value))
+                        "; có thể chỉnh lại vị trí hoặc tỷ lệ trong Revit.");
+                foreach (Viewport other in ports.Where(v => v.Id.Value > viewport.Id.Value))
                     if (Intersects(graphic, Extent(other), Feet(1)))
-                        throw new InvalidOperationException("Viewport " + viewport.Id.Value +
+                        warnings?.Add("Viewport " + viewport.Id.Value +
                             " chồng lên Viewport " + other.Id.Value + " trên Sheet " +
-                            sheet.SheetNumber + ". Hãy thay tỷ lệ/khổ Sheet hoặc dùng Sheet riêng.");
+                            sheet.SheetNumber + "; có thể kéo tách vị trí trong Revit.");
             }
         }
         private static Outline Extent(Viewport viewport)
