@@ -29,9 +29,10 @@ internal static class Program
             @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
             "The straight-beam menu item must call ReinforceStraightBeamsCommand.");
         Require(buttons.Distinct(StringComparer.Ordinal).Count() == buttons.Count, "Duplicate Ribbon command IDs");
-        Require(panels.Count == 8, "Expected exactly 8 registered panels; found " + panels.Count);
+        Require(panels.Count == 9, "Expected exactly 9 registered panels; found " + panels.Count);
         Require(panels.Distinct(StringComparer.Ordinal).Count() == panels.Count, "Duplicate Ribbon panels");
 
+        Require(panels.Contains("Thống kê thép"), "Missing rebar statistics panel");
         Require(panels.Contains("Dim & Tag"), "Missing Dim & Tag panel");
         var dimTagColumns = Regex.Matches(source, @"dimTagPanel\.AddStackedItems\((?<items>[^;]+)\);");
         string[][] expectedDimTagColumns =
