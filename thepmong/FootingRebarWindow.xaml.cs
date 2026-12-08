@@ -249,7 +249,6 @@ namespace SDK_HD.KStruct.FootingRebar
                 if (SelectedLayout == SpacingMode.FixedNumber) TxtInputStatus.Text += " Fixed Number: 1–1002.";
                 TxtConfigurationSummary.Text = "Đang nhập thông số…";
                 TxtPreviewInfo.Text = "Sơ đồ sẽ xuất hiện khi dữ liệu nhập hợp lệ.";
-                RenderFallbackGeometryPreview(new CoverSettings(50, 50, 50, ChkHasLeanConcrete.IsChecked == true), "Thông số đang nhập chưa đầy đủ hoặc không hợp lệ.");
                 return;
             }
             var summary = new List<string>();
