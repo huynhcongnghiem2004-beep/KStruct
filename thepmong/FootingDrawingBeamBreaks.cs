@@ -23,8 +23,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(!symbol.IsActive){symbol.Activate();doc.Regenerate();}
             IList<CurveLoop> shapes=view.GetCropRegionShapeManager().GetCropShape();
             if(shapes.Count!=1){warnings.Add("Không đặt Breakline cho crop tách vùng: "+view.Name);return;}
-            // GetCropShape returns coordinates in the view frame; project beam geometry in model coordinates.
-            var edges=shapes[0].Select(curve=>curve.CreateTransformed(view.CropBox.Transform)).ToList();if(edges.Any(e=>!(e is Line))){warnings.Add("Breakline yêu cầu crop có cạnh thẳng: "+view.Name);return;}
+            // GetCropShape already returns curves in model/project coordinates.
+            var edges=shapes[0].ToList();if(edges.Any(e=>!(e is Line))){warnings.Add("Breakline yêu cầu crop có cạnh thẳng: "+view.Name);return;}
             FootingDrawingDetailState.Clear(view,host,"BeamBreak");
             if(view.AreAnnotationCategoriesHidden)view.AreAnnotationCategoriesHidden=false;
             if(view.AreModelCategoriesHidden)view.AreModelCategoriesHidden=false;

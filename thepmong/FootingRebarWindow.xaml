@@ -21,6 +21,8 @@
         <SolidColorBrush x:Key="ThemeInfoIcon" Color="#DBE8FF"/>
         <SolidColorBrush x:Key="ThemeBlueText" Color="#315BA8"/>
         <SolidColorBrush x:Key="ThemeBlueHeading" Color="#1D4ED8"/>
+        <SolidColorBrush x:Key="ThemeWarnSurface" Color="#FFF7E8"/>
+        <SolidColorBrush x:Key="ThemeWarnHeading" Color="#926118"/>
         <SolidColorBrush x:Key="Accent" Color="#2463EB"/>
         <Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource ThemeText}"/><Setter Property="FontSize" Value="13"/></Style>
         <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="{DynamicResource ThemeCard}"/><Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="10"/><Setter Property="Padding" Value="16"/></Style>
@@ -277,7 +279,7 @@
                             <TextBlock Text="Chỉ lưu sau khi tạo thành công. Hủy sẽ giữ nguyên cấu hình đã lưu." TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,0,16"/><Button x:Name="BtnReloadRebar" Content="Nạp lại thông số đã lưu" Click="OnReloadRebarClick" IsEnabled="False" HorizontalAlignment="Left" Padding="8,4" />
                             <TextBlock Text="Thông số kiểm tra: TCVN 5574:2018 / TCVN 198:1997" TextWrapping="Wrap" Foreground="{DynamicResource ThemeSubtle}" FontSize="11" Margin="0,18,0,0"/></StackPanel></ScrollViewer></TabItem>
                 </TabControl>
-                <Border Grid.Row="2" Background="#FFF7E8" CornerRadius="7" Padding="10" Margin="0,12,0,0"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=ChkReplaceOwned}" Value="Visible"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Visibility, ElementName=ChkAllowAlongside}" Value="Visible"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel><TextBlock Text="BỘ THÉP HIỆN CÓ" FontSize="10" FontWeight="SemiBold" Foreground="#926118"/><CheckBox x:Name="ChkReplaceOwned" Visibility="Collapsed" Margin="0,6,0,2">
+                <Border Grid.Row="2" Background="{DynamicResource ThemeWarnSurface}" CornerRadius="7" Padding="10" Margin="0,12,0,0"><Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=ChkReplaceOwned}" Value="Visible"><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Visibility, ElementName=ChkAllowAlongside}" Value="Visible"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel><TextBlock Text="BỘ THÉP HIỆN CÓ" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ThemeWarnHeading}"/><CheckBox x:Name="ChkReplaceOwned" Visibility="Collapsed" Margin="0,6,0,2" Foreground="{DynamicResource ThemeStrong}">
                                 <TextBlock Text="Cập nhật thép KStruct đã tạo" TextWrapping="Wrap" />
                             </CheckBox>
                             <CheckBox x:Name="ChkAllowAlongside" Visibility="Collapsed" Margin="0,6,0,2">
@@ -349,8 +351,8 @@
                         <TextBlock Text="CẤU HÌNH ĐANG CHỌN" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource ThemeBlueHeading}" Margin="0,0,0,5"/>
                         <TextBlock x:Name="TxtConfigurationSummary" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource ThemeBlueHeading}"/>
                     </StackPanel></Border>
-                    <Border x:Name="InputStatusBanner" Visibility="Collapsed" Background="#FFF7ED" CornerRadius="6" Padding="10" Margin="0,0,0,10">
-                        <TextBlock x:Name="TxtInputStatus" TextWrapping="Wrap" Foreground="#9A3412" FontSize="12"/>
+                    <Border x:Name="InputStatusBanner" Visibility="Collapsed" Background="{DynamicResource ThemeWarnSurface}" CornerRadius="6" Padding="10" Margin="0,0,0,10">
+                        <TextBlock x:Name="TxtInputStatus" TextWrapping="Wrap" Foreground="{DynamicResource ThemeWarnHeading}" FontSize="12"/>
                     </Border>
                     <TextBlock x:Name="TxtPreviewInfo" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,0,0,10"/>
                     <WrapPanel>

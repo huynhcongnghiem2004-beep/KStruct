@@ -26,6 +26,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 viewport.Document.Regenerate();
                 Outline finalBox=viewport.GetBoxOutline(),finalLabel=viewport.GetLabelOutline();
+                if(finalBox==null||finalLabel==null||finalLabel.MaximumPoint.DistanceTo(finalLabel.MinimumPoint)<tolerance)return;
                 double error=Math.Abs((finalBox.MinimumPoint.X+finalBox.MaximumPoint.X-finalLabel.MinimumPoint.X-finalLabel.MaximumPoint.X)/2);
                 if(error>tolerance)warnings.Add("Title Ref của view "+viewport.ViewId.Value+" chưa nhận căn giữa; kiểm tra family title/viewport trong Revit.");
             }

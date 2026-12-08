@@ -37,9 +37,10 @@ internal static class Program
                 new TopLayerSettings(false, new BarLayerSettings(false, 12, 200), new BarLayerSettings(false, 12, 200)),
                 new SideTiesSettings(true, 10, 200));
             var shallowTie = builder.Build(new FootingModel(2400, 1800, 390), shallowSettings).Sets.Single(s => s.Name == "SideTies");
-            Check(shallowTie.IsStirrup && shallowTie.FirstBarPoints.Count == 5 &&
-                shallowTie.FirstStart.X == shallowTie.FirstEnd.X && shallowTie.FirstStart.Y == shallowTie.FirstEnd.Y,
-                "Enabled perimeter ties on a shallow footing must form a closed stirrup");
+            Check(shallowTie.IsStirrup && shallowTie.FirstBarPoints.Count == 6 &&
+                Math.Abs((shallowTie.FirstEnd.X - shallowTie.FirstStart.X) - 100.0) < 1e-6 &&
+                Math.Abs((shallowTie.FirstEnd.Y - shallowTie.FirstStart.Y) - shallowTie.Diameter) < 1e-6,
+                "Enabled perimeter ties on a shallow footing must form a closed stirrup with 100mm corner anchorage lap");
             Reject(() => builder.Build(new FootingModel(2400, 1800, 330), shallowSettings),
                 "Insufficient height for enabled ties must fail instead of silently omitting them");
             var first = builder.Build(new FootingModel(2400,1800,700), read);

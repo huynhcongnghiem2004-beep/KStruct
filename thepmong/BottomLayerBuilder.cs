@@ -226,16 +226,28 @@ namespace SDK_HD.KStruct.FootingRebar
                     double x2 = f.LengthX - c.Side - tie.Diameter / 2.0;
                     double y1 = c.Side + tie.Diameter / 2.0;
                     double y2 = f.WidthY - c.Side - tie.Diameter / 2.0;
+                    double lap = Math.Min(100.0, Math.Max(0.0, (x2 - x1) * 0.5));
+                    double yLap = Math.Min(y2 - tie.Diameter, y1 + tie.Diameter);
 
-                    // Vòng đai chu vi khép kín (5 điểm)
-                    var tiePts = new[]
-                    {
-                        new Point3(x1, y1, zStart),
-                        new Point3(x2, y1, zStart),
-                        new Point3(x2, y2, zStart),
-                        new Point3(x1, y2, zStart),
-                        new Point3(x1, y1, zStart)
-                    };
+                    // Vòng đai chu vi khép kín có đoạn neo chồng 100 mm tại góc (dịch vào trong 1Ø để không trùng tâm thanh)
+                    var tiePts = lap > 1e-6 && yLap > y1 + 1e-6
+                        ? new[]
+                        {
+                            new Point3(x1, y1, zStart),
+                            new Point3(x2, y1, zStart),
+                            new Point3(x2, y2, zStart),
+                            new Point3(x1, y2, zStart),
+                            new Point3(x1, yLap, zStart),
+                            new Point3(x1 + lap, yLap, zStart)
+                        }
+                        : new[]
+                        {
+                            new Point3(x1, y1, zStart),
+                            new Point3(x2, y1, zStart),
+                            new Point3(x2, y2, zStart),
+                            new Point3(x1, y2, zStart),
+                            new Point3(x1, y1, zStart)
+                        };
 
                     sets.Add(new BarSet("SideTies", BarDirection.HorizontalTie, tie.Diameter,
                         tiePts, new Point3(0, 0, stepZ), count, true, new Point3(0, 0, 1), tie.Spacing, heightSpan, tie.Mode == SpacingMode.FixedNumber));

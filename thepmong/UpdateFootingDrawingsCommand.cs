@@ -30,10 +30,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var hostIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 // Explicit selection always takes precedence. Never also update a different
                 // footing merely because its drawing happens to be the active view.
-                if (footings.Count == 0 && ui.Selection.GetElementIds().Count == 0 &&
-                    FootingDrawingStorage.TryRead(ui.ActiveView, out string activeHost,
+                if (footings.Count == 0 && ui.Selection.GetElementIds().Count == 0)
+                {
+                    if (FootingDrawingStorage.TryRead(ui.ActiveView, out string activeHost,
                         out string activeRole, out double activeMargin))
-                    hostIds.Add(activeHost);
+                        hostIds.Add(activeHost);
+                    else if (ui.ActiveView is ViewSheet activeSheet)
+                    {
+                        foreach (ElementId vpId in activeSheet.GetAllViewports())
+                        {
+                            Viewport vp = doc.GetElement(vpId) as Viewport;
+                            View vpView = vp == null ? null : doc.GetElement(vp.ViewId) as View;
+                            if (FootingDrawingStorage.TryRead(vpView, out string vpHost, out string vpRole, out double vpMargin))
+                                hostIds.Add(vpHost);
+                        }
+                    }
+                }
                 foreach (ElementId selectedId in ui.Selection.GetElementIds())
                 {
                     Element selected = doc.GetElement(selectedId);
@@ -110,7 +122,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             .Where(section => FootingDrawingStorage.TryRead(section, out string targetHost, out string targetRole, out double targetMargin) &&
                                                 targetHost == footing.UniqueId && section.ViewType == ViewType.Detail &&
                                                 (targetRole.StartsWith("Detail-", StringComparison.Ordinal) || targetRole.StartsWith("Section-", StringComparison.Ordinal))).ToList();
-                                        if (targets.Count == 0 || targets.Count != targetIds.Count) throw new InvalidOperationException("Thiếu Detail View liên kết hoặc bộ cũ dùng Section View; hãy tạo lại hồ sơ bằng Detail.");
+                                        if (targets.Count == 0) throw new InvalidOperationException("Thiếu Detail View liên kết hoặc bộ cũ dùng Section View; hãy tạo lại hồ sơ bằng Detail.");
+                                        if (targets.Count < targetIds.Count)
+                                            warnings.Add(callout.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
                                         FootingDrawingDetailLinks.Refresh(doc, footing, callout, targets, warnings);
                                     }
                                     FootingDrawingStorage.TryRead(view, out string tagHost, out string tagRole, out double tagMargin);

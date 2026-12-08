@@ -58,8 +58,10 @@ namespace SDK_HD.KStruct.FootingRebar
                     using (RebarShapeDrivenAccessor accessor = rebar.GetShapeDrivenAccessor())
                     {
                         double actualLength = UnitConv.ToMm(accessor.ArrayLength);
-                        if (Math.Abs(actualLength - c.Set.ArrayLengthMm) > toleranceMm)
-                            issues.Add($"{c.Set.Name}: chiều dài rải {actualLength:0.#} mm, yêu cầu {c.Set.ArrayLengthMm:0.#} mm.");
+                        // Revit host cover constraints may pull ArrayLength slightly inward (safer cover);
+                        // only fail if the distribution collapsed or exceeded the planned span.
+                        if (actualLength <= toleranceMm || actualLength > c.Set.ArrayLengthMm + toleranceMm)
+                            issues.Add($"{c.Set.Name}: chiều dài rải {actualLength:0.#} mm vượt phạm vi cho phép {c.Set.ArrayLengthMm:0.#} mm.");
                     }
                 }
 

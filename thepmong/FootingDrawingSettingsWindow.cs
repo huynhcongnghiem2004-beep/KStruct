@@ -55,7 +55,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly CheckBox _pileOriginConfirmed = new CheckBox
             { Content = "Đã kiểm tra tim nét vẽ tại gốc Family 2D trong Family Editor", IsChecked = false };
         private readonly CheckBox _planSizeConfirmed = new CheckBox { Content = "Tôi đã kiểm tra ánh xạ với Family Types (bắt buộc)", IsChecked = false };
-        private readonly TextBox _planCoverMm = new TextBox { Text = "0" };
+        private readonly TextBox _planCoverMm = new TextBox { Text = "50" };
         private readonly CheckBox _alignRebarCover = new CheckBox
             { Content = "Căn thép 2D theo lớp bảo vệ móng và tim thanh (L/W = B/H trừ 2 × (C + Ø/2))", IsChecked = true };
         private readonly CheckBox _readHostCover = new CheckBox
@@ -92,6 +92,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly TextBox _viewName = new TextBox { Text = FootingDrawingViewNameFormatter.DefaultPattern, MinWidth = 240 };
         private readonly TextBox _profileName = new TextBox { MinWidth = 180 };
 
+        private readonly ComboBox _themeSelector = new ComboBox { Width = 78, MinWidth = 0, ToolTip = "Chuyển giao diện Sáng / Tối" };
+        private bool _isDarkTheme;
+        private bool _initializingTheme;
+
         internal FootingDrawingConfiguration Configuration { get; private set; }
 
         private static bool IsPileCap(FamilyInstance fi) =>
@@ -112,8 +116,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ResizeMode = ResizeMode.CanResize;
             FontFamily = new FontFamily("Segoe UI");
             FontSize = 13;
-            Background = Brush("#F4F4F4");
-            Foreground = Brushes.Black;
+            SetResourceReference(BackgroundProperty, "ThemeWindow");
+            SetResourceReference(ForegroundProperty, "ThemeText");
+            _isDarkTheme = FootingDrawingTheme.LoadIsDark();
             ApplyTheme();
             if (owner != IntPtr.Zero) new WindowInteropHelper(this).Owner = owner;
 
@@ -232,32 +237,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch (Exception ex) { _status.Text = "Không xem trước được móng: " + ex.Message; }
         }
 
-        private static void AddPreviewNote(Canvas canvas, string text)
-        {
-            var note = new TextBlock { Text = text, FontSize = 10.5, Foreground = Brushes.Black, Background = Brushes.White };
-            Canvas.SetLeft(note, 5); Canvas.SetTop(note, 2 + canvas.Children.Count * 14); canvas.Children.Add(note);
-        }
-
-        private static void DrawDimension(Canvas canvas, double x1, double y1, double x2, double y2, string value, string styleName)
-        {
-            DrawLine(canvas, x1, y1, x2, y2, Brushes.Black, false);
-            DrawLine(canvas, x1 - 4, y1 - 4, x1 + 4, y1 + 4, Brushes.Black, false);
-            DrawLine(canvas, x2 - 4, y2 - 4, x2 + 4, y2 + 4, Brushes.Black, false);
-            bool horizontal = Math.Abs(y2 - y1) < Math.Abs(x2 - x1);
-            var label = new TextBlock { Text = value, FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = Brushes.Black, Background = Brushes.White };
-            if (horizontal)
-            {
-                Canvas.SetLeft(label, (x1 + x2) / 2 - 13);
-                Canvas.SetTop(label, y1 - 19);
-            }
-            else
-            {
-                Canvas.SetLeft(label, x1 + 6);
-                Canvas.SetTop(label, (y1 + y2) / 2 - 9);
-            }
-            canvas.Children.Add(label);
-        }
-
         private static void DrawLine(Canvas canvas, double x1, double y1, double x2, double y2, Brush brush, bool dashed)
         {
             var line = new System.Windows.Shapes.Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = brush, StrokeThickness = 1.4 };
@@ -267,41 +246,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private void ApplyTheme()
         {
-            var buttonStyle = new Style(typeof(Button));
-            buttonStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, Brush("#FFFFFF")));
-            buttonStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, Brush("#174A75")));
-            buttonStyle.Setters.Add(new Setter(WpfControl.BorderBrushProperty, Brush("#B7D0E5")));
-            buttonStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
-            buttonStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(10, 5, 10, 5)));
-            buttonStyle.Setters.Add(new Setter(WpfControl.MarginProperty, new Thickness(0, 0, 7, 0)));
-            buttonStyle.Setters.Add(new Setter(WpfControl.CursorProperty, System.Windows.Input.Cursors.Hand));
-            buttonStyle.Triggers.Add(new Trigger { Property = UIElement.IsMouseOverProperty, Value = true, Setters = { new Setter(WpfControl.BackgroundProperty, Brush("#E7F2FC")), new Setter(WpfControl.BorderBrushProperty, Brush("#6FA7D4")) } });
-            buttonStyle.Triggers.Add(new Trigger { Property = Button.IsPressedProperty, Value = true, Setters = { new Setter(WpfControl.BackgroundProperty, Brush("#CFE4F6")) } });
-            Resources.Add(typeof(Button), buttonStyle);
-
-            var comboStyle = new Style(typeof(ComboBox));
-            comboStyle.Setters.Add(new Setter(WpfControl.MinHeightProperty, 30.0));
-            comboStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(7, 3, 7, 3)));
-            comboStyle.Setters.Add(new Setter(WpfControl.BorderBrushProperty, Brush("#B7D0E5")));
-            comboStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
-            comboStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, Brushes.White));
-            Resources.Add(typeof(ComboBox), comboStyle);
-
-            var textStyle = new Style(typeof(TextBox));
-            textStyle.Setters.Add(new Setter(WpfControl.MinHeightProperty, 30.0));
-            textStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(7, 4, 7, 4)));
-            textStyle.Setters.Add(new Setter(WpfControl.BorderBrushProperty, Brush("#B7D0E5")));
-            textStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
-            textStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, Brushes.White));
-            Resources.Add(typeof(TextBox), textStyle);
-
-            var checkStyle = new Style(typeof(CheckBox));
-            checkStyle.Setters.Add(new Setter(WpfControl.MarginProperty, new Thickness(2, 5, 0, 5)));
-            checkStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, Brushes.Black));
-            Resources.Add(typeof(CheckBox), checkStyle);
+            FootingDrawingTheme.ApplyPalette(Resources, _isDarkTheme);
+            FootingDrawingTheme.RegisterStyles(Resources);
         }
 
-        private static SolidColorBrush Brush(string color) => new SolidColorBrush((MediaColor)ColorConverter.ConvertFromString(color));
+        private void ApplyThemeMode(bool dark, bool persist)
+        {
+            _isDarkTheme = dark;
+            FootingDrawingTheme.ApplyPalette(Resources, dark);
+            if (persist) FootingDrawingTheme.SaveIsDark(dark);
+            UpdateModeButtonStyles();
+            UpdateAdvancedToggleStyle();
+            UpdatePreviewFrameTheme();
+            if (_revitCanvas != null) RefreshPreviews();
+        }
+
+        private static SolidColorBrush Brush(string color) => FootingDrawingTheme.Brush(color);
 
         private static Border CreateCard(string title, string description, UIElement content)
         {
@@ -309,13 +269,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            panel.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.Bold, Foreground = Brush("#135B96") });
-            var note = new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 11,
-                Foreground = Brush("#6A7F93"), Margin = new Thickness(0, 4, 0, 10) };
+            var heading = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.Bold };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            panel.Children.Add(heading);
+            var note = new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 10) };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
             System.Windows.Controls.Grid.SetRow(note, 1); panel.Children.Add(note);
             System.Windows.Controls.Grid.SetRow(content, 2); panel.Children.Add(content);
-            return new Border { Background = Brushes.White, BorderBrush = Brush("#D5E3EF"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5), Padding = new Thickness(12), Child = panel };
+            var border = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(12), Child = panel };
+            border.SetResourceReference(Border.BackgroundProperty, "ThemeCard");
+            border.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+            return border;
         }
 
         private static IEnumerable<View> Templates(Document doc) => new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Where(x => x.IsTemplate).OrderBy(x => x.Name);
@@ -352,6 +316,37 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (_profiles.SelectedIndex < 0 && items.Count > 0) _profiles.SelectedIndex = 0;
         }
 
+        private void ShowThemedAuditDialog(string title, string report)
+        {
+            var output = new TextBox
+            {
+                Text = report,
+                IsReadOnly = true,
+                AcceptsReturn = true,
+                AcceptsTab = true,
+                TextWrapping = TextWrapping.NoWrap,
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12,
+                Padding = new Thickness(10),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            var dialog = new Window
+            {
+                Title = title,
+                Owner = this,
+                Width = Math.Min(980, SystemParameters.WorkArea.Width - 60),
+                Height = Math.Min(760, SystemParameters.WorkArea.Height - 60),
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Content = output
+            };
+            FootingDrawingTheme.ApplyPalette(dialog.Resources, _isDarkTheme);
+            FootingDrawingTheme.RegisterStyles(dialog.Resources);
+            dialog.SetResourceReference(BackgroundProperty, "ThemeWindow");
+            dialog.SetResourceReference(ForegroundProperty, "ThemeText");
+            dialog.ShowDialog();
+        }
+
         private void AuditPlanDetailFamily()
         {
             FamilySymbol symbol = Selected(_planTopDetail) as FamilySymbol ??
@@ -364,19 +359,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 string report = FootingPlanFamilyAudit.Inspect(_doc, symbol);
-                var output = new TextBox { Text = report, IsReadOnly = true, AcceptsReturn = true,
-                    AcceptsTab = true, TextWrapping = TextWrapping.NoWrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-                var dialog = new Window
-                {
-                    Title = "KStruct - Kiểm tra công thức Family (chỉ đọc)",
-                    Owner = this, Width = Math.Min(980, SystemParameters.WorkArea.Width - 60),
-                    Height = Math.Min(760, SystemParameters.WorkArea.Height - 60),
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    Content = output
-                };
-                dialog.ShowDialog();
+                ShowThemedAuditDialog("KStruct - Kiểm tra công thức Family mặt bằng 2D (chỉ đọc)", report);
             }
             catch (Exception ex)
             {
@@ -393,15 +376,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Chưa chọn Family Cọc 2D.", "Kiểm tra Family"); return; }
             try
             {
-                string report = FootingPlanFamilyAudit.Inspect(_doc, symbol);
-                var output = new TextBox { Text = report + "\nGHI CHÚ: Đây là báo cáo thông số, không phải chứng nhận nét tim đồ họa nằm đúng tại gốc Family. Hãy kiểm tra Reference Planes và hình vẽ trong Family Editor.", IsReadOnly = true,
-                    AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
-                new Window { Title = "KStruct - Kiểm tra Family Cọc 2D", Owner = this,
-                    Width = Math.Min(980, SystemParameters.WorkArea.Width - 60),
-                    Height = Math.Min(760, SystemParameters.WorkArea.Height - 60),
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = output }.ShowDialog();
+                string report = FootingPlanFamilyAudit.InspectPile(_doc, symbol);
+                ShowThemedAuditDialog("KStruct - Kiểm tra Family Cọc 2D (chỉ đọc)", report);
             }
             catch (Exception ex)
             { MessageBox.Show(this, "Không thể đọc Family Cọc 2D: " + ex.Message,
@@ -589,7 +565,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Hãy chọn ít nhất một mặt bằng hoặc mặt cắt.", "Thiếu view"); return; }
             if (AnyDetailSelected && (_callouts.IsChecked != true || (_topLayer.IsChecked != true && _bottomLayer.IsChecked != true)))
             { MessageBox.Show(this, "Mặt cắt cần callout móng. Hãy bật Callout và chọn thép trên hoặc dưới.", "Thiếu callout"); return; }
-            if (_tags.IsChecked == true && _usePlanDetail.IsChecked != true && !(Selected(_rebarTag) is MultiReferenceAnnotationType))
+            if (_tags.IsChecked == true && (_usePlanDetail.IsChecked != true || AnyDetailSelected) && !(Selected(_rebarTag) is MultiReferenceAnnotationType))
             { MessageBox.Show(this, "Hãy chọn Multi-Rebar Annotation Type có Rebar Tag và Dimension Type, hoặc tắt tạo tag. Tag thép đơn không dùng cho MultiTag.", "Thiếu MultiTag"); return; }
             if (_usePlanDetail.IsChecked == true && _planSizeConfirmed.IsChecked != true)
             { MessageBox.Show(this, "Hãy đối chiếu L/W/L1/L2/X/Y với Family Types rồi xác nhận ánh xạ kích thước.", "Chưa xác nhận kích thước"); return; }
@@ -604,6 +580,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double cover = ParseDouble(_planCoverMm.Text, -1);
                 if (cover < 0 || double.IsNaN(cover) || double.IsInfinity(cover))
                 { MessageBox.Show(this, "Lớp bảo vệ phải là số mm không âm.", "Sai lớp bảo vệ"); return; }
+                if (_alignRebarCover.IsChecked == true && _readHostCover.IsChecked != true && cover <= 0)
+                { MessageBox.Show(this, "Khi căn thép 2D theo lớp bảo vệ thủ công, lớp bảo vệ phải lớn hơn 0 mm.", "Sai lớp bảo vệ"); return; }
                 try {
                     foreach (string expression in _planExpressions.Select(t => t.Text))
                         if (!string.IsNullOrWhiteSpace(expression) && !expression.Trim().Equals("KEEP", StringComparison.OrdinalIgnoreCase))

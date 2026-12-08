@@ -32,11 +32,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 List<FamilyInstance> footings = ui.Selection.GetElementIds().Select(doc.GetElement).OfType<FamilyInstance>()
-                    .Where(IsFoundation).Distinct().ToList();
+                    .Where(IsFoundation).GroupBy(f => f.Id.Value).Select(g => g.First()).ToList();
                 if (footings.Count == 0)
                 {
                     IList<Reference> picked = ui.Selection.PickObjects(ObjectType.Element, new FoundationFilter(), "Chọn móng đơn hoặc đài cọc cần triển khai bản vẽ");
-                    footings = picked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFoundation).Distinct().ToList();
+                    footings = picked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFoundation).GroupBy(f => f.Id.Value).Select(g => g.First()).ToList();
                 }
                 if (footings.Count == 0) return Result.Cancelled;
 
@@ -47,7 +47,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (window.ShowDialog() == true && window.Configuration != null) break;
                     if (!window.RequestSelection) return Result.Cancelled;
                     IList<Reference> repicked = ui.Selection.PickObjects(ObjectType.Element, new FoundationFilter(), "Chọn móng cần tạo hồ sơ");
-                    footings = repicked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFoundation).Distinct().ToList();
+                    footings = repicked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFoundation).GroupBy(f => f.Id.Value).Select(g => g.First()).ToList();
                 } while (true);
                 FootingDrawingConfiguration config = window.Configuration;
                 footings = config.SelectedFootings.ToList();

@@ -60,7 +60,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Đường kính cọc không hợp lệ.");
             Parameter current = One(requested, "D Coc");
             if (current == null)
-                throw new InvalidOperationException("Family Cọc 2D thiếu Type Parameter 'D Coc'.");
+            {
+                // Family may expose 'D Coc' as an Instance parameter instead of a Type parameter.
+                // Return requested symbol; ApplyInstanceDiameterIfPresent + Verify will enforce it on the placed instance.
+                return requested;
+            }
             if (current.StorageType != StorageType.Double ||
                 !current.Definition.GetDataType().Equals(SpecTypeId.Length))
                 throw new InvalidOperationException("'D Coc' của Family Cọc 2D phải là tham số Length.");
@@ -88,6 +92,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Type " + target.Name +
                     " không khớp đường kính cọc thực. Không thể đặt ký hiệu.");
             return target;
+        }
+
+        internal static void ApplyInstanceDiameterIfPresent(FamilyInstance instance, double diameter)
+        {
+            Parameter instParam = One(instance, "D Coc");
+            if (instParam == null) return;
+            if (instParam.StorageType != StorageType.Double ||
+                !instParam.Definition.GetDataType().Equals(SpecTypeId.Length))
+                throw new InvalidOperationException("Instance Parameter 'D Coc' của Family Cọc 2D phải là Length.");
+            if (!Near(instParam.AsDouble(), diameter))
+            {
+                if (instParam.IsReadOnly || !instParam.Set(diameter))
+                    throw new InvalidOperationException("Không thể gán Instance Parameter 'D Coc' trên ký hiệu Cọc 2D " + instance.Id.Value + ".");
+            }
         }
 
         internal static void Verify(FamilyInstance instance, double diameter)

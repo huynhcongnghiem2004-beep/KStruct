@@ -43,11 +43,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(type==null)
             {warnings.Add(view.Name+": chưa chọn Multi-Rebar Annotation Type có Rebar Tag và Dimension Type. Không dùng tag thép đơn thay thế.");return;}
             profile.RebarMultiTagTypeName=type.Name;profile.RebarMultiTagTypeUniqueId=type.UniqueId;
-            if(view.AreAnnotationCategoriesHidden)view.AreAnnotationCategoriesHidden=false;
+            if(view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden=false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings.Add(view.Name+": View Template đang khóa ẩn Annotation Categories."); }
+            }
             var categories=new List<ElementId>{new ElementId(BuiltInCategory.OST_RebarTags),new ElementId(BuiltInCategory.OST_Dimensions)};
             if(type.Category!=null)categories.Add(type.Category.Id);
             foreach(ElementId category in categories.Distinct())
-                if(view.CanCategoryBeHidden(category)&&view.GetCategoryHidden(category))view.SetCategoryHidden(category,false);
+                if(view.CanCategoryBeHidden(category)&&view.GetCategoryHidden(category))
+                {
+                    try { view.SetCategoryHidden(category,false); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings.Add(view.Name+": View Template đang khóa category MultiTag."); }
+                }
             doc.Regenerate();
             bool top=role!=null&&role.EndsWith("Top",StringComparison.OrdinalIgnoreCase);
             bool bot=role!=null&&role.EndsWith("Bot",StringComparison.OrdinalIgnoreCase);
@@ -55,8 +65,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var bars=new FilteredElementCollector(doc,view.Id).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(bar=>bar.GetHostId()==host.Id&&!bar.IsHidden(view)&&(!top&&!bot||FootingDrawingVisibility.InLayer(bar,hostBox,top)))
                 .OrderBy(bar=>bar.Id.Value).ToList();
-            if(bars.Count==0){warnings.Add(view.Name+": không có thép móng hiển thị để đặt MultiTag.");return;}
-            ExpandAnnotationCrop(view,bars.Count);
+            var activeBarIds = new HashSet<string>(bars.Select(b => b.UniqueId), StringComparer.Ordinal);
+            foreach (string staleSource in FootingDrawingDetailState.Annotations(view, host, Kind)
+                .Select(FootingDrawingDetailState.SourceId)
+                .Where(id => !string.IsNullOrWhiteSpace(id) && !activeBarIds.Contains(id))
+                .Distinct(StringComparer.Ordinal).ToList())
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind, staleSource);
+            }
+            if(bars.Count==0){FootingDrawingDetailState.Clear(view, host, Kind);warnings.Add(view.Name+": không có thép móng hiển thị để đặt MultiTag.");return;}
+            double baseOffsetMm = profile.CreateDimensions
+                ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
+                : 8.0;
+            ExpandAnnotationCrop(view,bars.Count,baseOffsetMm);
             var hostVertices=FootingDrawingGeometry.WorldVertices(host);
             for(int index=0;index<bars.Count;index++)
             {
@@ -81,7 +102,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     XYZ outward=normal.CrossProduct(direction).Normalize();
                                     if(outward.DotProduct(view.RightDirection)>.01 ||
                                         Math.Abs(outward.DotProduct(view.RightDirection))<=.01&&outward.DotProduct(view.UpDirection)>0)outward=-outward;
-                                    double padding=UnitUtils.ConvertToInternalUnits((8+index*6)*view.Scale,UnitTypeId.Millimeters);
+                                    double padding=UnitUtils.ConvertToInternalUnits((baseOffsetMm+index*6)*view.Scale,UnitTypeId.Millimeters);
                                     XYZ origin=mid+outward*(hostVertices.Max(p=>p.DotProduct(outward))-mid.DotProduct(outward)+padding);
                                     using(var options=new MultiReferenceAnnotationOptions(type))
                                     {
@@ -124,7 +145,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static XYZ Project(View view,XYZ point)=>point-view.ViewDirection*(point-view.Origin).DotProduct(view.ViewDirection);
         private static IList<XYZ> BarPoints(Rebar bar)
         {
-            int position=Enumerable.Range(0,bar.NumberOfBarPositions).First(i=>bar.DoesBarExistAtPosition(i));
+            int position=Enumerable.Range(0,bar.NumberOfBarPositions).Where(i=>bar.DoesBarExistAtPosition(i)).DefaultIfEmpty(-1).First();
+            if(position<0)throw new InvalidOperationException("Không có thanh thép hoạt động trong tập Rebar.");
             var points=bar.GetTransformedCenterlineCurves(false,false,true,MultiplanarOption.IncludeAllMultiplanarCurves,position)
                 .SelectMany(curve=>curve.Tessellate()).ToList();
             if(points.Count==0)throw new InvalidOperationException("Không đọc được đường tâm thép.");return points;
@@ -137,9 +159,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if(vector.GetLength()<1e-7)return;vector=vector.Normalize();
                 if(result.All(prior=>Math.Abs(prior.DotProduct(vector))<.9999))result.Add(vector);
             };
-            int last=Enumerable.Range(0,bar.NumberOfBarPositions).Last(i=>bar.DoesBarExistAtPosition(i));
-            var curves=bar.GetTransformedCenterlineCurves(false,false,true,MultiplanarOption.IncludeAllMultiplanarCurves,last);
-            if(curves.Count>0)add(curves[0].GetEndPoint(0)-first[0]);
+            int last=Enumerable.Range(0,bar.NumberOfBarPositions).Where(i=>bar.DoesBarExistAtPosition(i)).DefaultIfEmpty(-1).Last();
+            if(last>=0)
+            {
+                var curves=bar.GetTransformedCenterlineCurves(false,false,true,MultiplanarOption.IncludeAllMultiplanarCurves,last);
+                if(curves.Count>0)add(curves[0].GetEndPoint(0)-first[0]);
+            }
             XYZ longest=XYZ.Zero;
             for(int i=1;i<first.Count;i++)
             {
@@ -149,12 +174,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(longest.GetLength()>1e-7)add(view.ViewDirection.CrossProduct(longest));
             add(view.RightDirection);add(view.UpDirection);return result;
         }
-        private static void ExpandAnnotationCrop(View view,int groups)
+        private static void ExpandAnnotationCrop(View view,int groups,double baseOffsetMm=8.0)
         {
             var manager=view.GetCropRegionShapeManager();if(!manager.CanHaveAnnotationCrop)return;
             Parameter active=view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
             if(active!=null&&!active.IsReadOnly)active.Set(1);
-            double space=UnitUtils.ConvertToInternalUnits(8+Math.Max(0,groups-1)*6+10,UnitTypeId.Millimeters);
+            double space=UnitUtils.ConvertToInternalUnits(baseOffsetMm+Math.Max(0,groups-1)*6+10,UnitTypeId.Millimeters);
             manager.LeftAnnotationCropOffset=Math.Max(manager.LeftAnnotationCropOffset,space);
             manager.RightAnnotationCropOffset=Math.Max(manager.RightAnnotationCropOffset,space);
             manager.TopAnnotationCropOffset=Math.Max(manager.TopAnnotationCropOffset,space);

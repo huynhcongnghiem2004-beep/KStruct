@@ -7,13 +7,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
     internal static class FootingDrawingStorage
     {
         private static readonly Guid SchemaGuid = new Guid("5798295B-9EF3-41CE-9A09-1A36563FCD3B");
-        private static Schema schema;
 
         private static Schema GetSchema()
         {
-            if (schema != null) return schema;
-            schema = Schema.Lookup(SchemaGuid);
-            if (schema != null) return schema;
+            Schema existing = Schema.Lookup(SchemaGuid);
+            if (existing != null) return existing;
             var builder = new SchemaBuilder(SchemaGuid);
             builder.SetSchemaName("KStructFoundationDrawing");
             builder.SetReadAccessLevel(AccessLevel.Public);
@@ -23,8 +21,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             builder.AddSimpleField("Version", typeof(int));
             FieldBuilder cropMarginField = builder.AddSimpleField("CropMarginMm", typeof(double));
             cropMarginField.SetSpec(SpecTypeId.Length);
-            schema = builder.Finish();
-            return schema;
+            return builder.Finish();
         }
 
         internal static void Mark(Element element, string hostUniqueId, string role, double cropMarginMm = 300, int version = 1)

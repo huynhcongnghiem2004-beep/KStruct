@@ -44,6 +44,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             Schema schema=Schema.Lookup(OptionsId);return schema!=null&&Matches(view.GetEntity(schema),schema,view,host,view);
         }
+        internal static bool OwnsViewByHostId(View view,string hostUniqueId)
+        {
+            if(view==null||string.IsNullOrWhiteSpace(hostUniqueId))return false;
+            Schema schema=Schema.Lookup(OptionsId);if(schema==null)return false;
+            Entity e=view.GetEntity(schema);
+            return e.IsValid()&&e.Get<int>(schema.GetField("Version"))==1&&
+                e.Get<string>(schema.GetField("ElementUniqueId"))==view.UniqueId&&
+                e.Get<string>(schema.GetField("HostUniqueId"))==hostUniqueId&&
+                e.Get<string>(schema.GetField("OwnerViewUniqueId"))==view.UniqueId;
+        }
         internal static FootingDrawingProfile Read(View view,FamilyInstance host,out IList<string> sections)
         {
             sections=new List<string>();Schema schema=Schema.Lookup(OptionsId);if(schema==null)return null;
@@ -62,7 +72,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         internal static IList<Element> Annotations(View view,FamilyInstance host,string kind)
         {
             Schema schema=Schema.Lookup(AnnotationId);if(schema==null)return new List<Element>();
-            return new FilteredElementCollector(view.Document).WherePasses(new ExtensibleStorageFilter(AnnotationId))
+            return new FilteredElementCollector(view.Document, view.Id).WherePasses(new ExtensibleStorageFilter(AnnotationId))
                 .WhereElementIsNotElementType().Where(e=>{Entity data=e.GetEntity(schema);return Matches(data,schema,e,host,view)&&data.Get<string>(schema.GetField("Kind"))==kind;}).ToList();
         }
         internal static void Clear(View view,FamilyInstance host,string kind,string source=null)

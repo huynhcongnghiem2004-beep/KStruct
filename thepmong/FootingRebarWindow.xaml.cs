@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,12 +19,44 @@ namespace SDK_HD.KStruct.FootingRebar
         private double _zoomScale = 1.0;
         private Point _lastPanPoint;
         private bool _isPanning = false;
+        private bool _initializingTheme;
+
+        private static string ThemePreferencePath => System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "KStruct", "FootingDrawingTheme.txt");
+
+        private static bool LoadSavedThemeIsDark()
+        {
+            try
+            {
+                if (!File.Exists(ThemePreferencePath)) return false;
+                return File.ReadAllText(ThemePreferencePath).Trim()
+                    .Equals("Dark", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static void SaveThemeIsDark(bool dark)
+        {
+            try
+            {
+                string dir = System.IO.Path.GetDirectoryName(ThemePreferencePath);
+                if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(ThemePreferencePath, dark ? "Dark" : "Light");
+            }
+            catch { /* Ignore non-critical UI theme persistence errors. */ }
+        }
 
         public FootingRebarWindow(FootingModel model, List<double> availableDiameters, bool hasLeanConcrete,
             FootingRebarPreference saved = null, string historySummary = null, bool remember = true,
             int ownedCount = 0, int otherCount = 0, bool restoreSavedLean = false)
         {
             InitializeComponent();
+            _initializingTheme = true;
+            bool savedDark = LoadSavedThemeIsDark();
+            if (CboTheme != null) CboTheme.SelectedIndex = savedDark ? 1 : 0;
+            ApplyThemePalette(savedDark);
+            _initializingTheme = false;
             _model = model;
             Rect workArea = SystemParameters.WorkArea;
             Width = workArea.Width > 320 ? Math.Min(1380, workArea.Width - 32) : 1380;
@@ -84,7 +117,15 @@ namespace SDK_HD.KStruct.FootingRebar
         private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!(sender is ComboBox selector)) return;
-            var palette = selector.SelectedIndex == 1
+            bool dark = selector.SelectedIndex == 1;
+            ApplyThemePalette(dark);
+            if (!_initializingTheme && IsLoaded)
+                SaveThemeIsDark(dark);
+        }
+
+        private void ApplyThemePalette(bool dark)
+        {
+            var palette = dark
                 ? new Dictionary<string, string> {
                 { "ThemeWindow", "#111827" },
                 { "ThemeCard", "#1F2937" },
@@ -101,7 +142,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 { "ThemeInfo", "#24364F" },
                 { "ThemeInfoIcon", "#334E73" },
                 { "ThemeBlueText", "#A9C8FF" },
-                { "ThemeBlueHeading", "#A9C8FF" } }
+                { "ThemeBlueHeading", "#A9C8FF" },
+                { "ThemeWarnSurface", "#3B2F1E" },
+                { "ThemeWarnHeading", "#FBBF24" } }
                 : new Dictionary<string, string> {
                 { "ThemeWindow", "#F3F6FB" },
                 { "ThemeCard", "#FFFFFF" },
@@ -118,7 +161,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 { "ThemeInfo", "#EAF2FF" },
                 { "ThemeInfoIcon", "#DBE8FF" },
                 { "ThemeBlueText", "#315BA8" },
-                { "ThemeBlueHeading", "#1D4ED8" } };
+                { "ThemeBlueHeading", "#1D4ED8" },
+                { "ThemeWarnSurface", "#FFF7E8" },
+                { "ThemeWarnHeading", "#926118" } };
             foreach (var entry in palette)
                 Resources[entry.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.Value));
         }
@@ -543,10 +588,97 @@ namespace SDK_HD.KStruct.FootingRebar
                 }
                 RenderPlanPreview(plan);
             }
-            catch
+            catch (Exception ex)
             {
-                // Bỏ qua lỗi vẽ preview khi đang nhập dở
+                // Không để khung xem trước trắng xóa khi thông số vượt hình học móng:
+                // vẽ lại khung bê tông + cọc + kích thước và hiển thị rõ lý do để người dùng điều chỉnh.
+                PreviewCanvas.Children.Clear();
+                SectionCanvas.Children.Clear();
+                RenderFallbackGeometryPreview(full.Cover, ex.Message);
+                InputStatusBanner.Visibility = Visibility.Visible;
+                TxtInputStatus.Text = "Thông số vượt giới hạn hình học móng: " + ex.Message;
+                TxtPreviewInfo.Text = "Điều chỉnh thông số (đoạn neo, lớp bảo vệ hoặc đai hông) để hiện lại bố trí thép.";
+                BtnAcceptRebar.IsEnabled = false;
             }
+        }
+
+        private void RenderFallbackGeometryPreview(CoverSettings cover, string errorMessage)
+        {
+            try
+            {
+                // Section fallback outline
+                double marginLeft = 70, marginRight = 70, marginTop = 45, marginBottom = 70;
+                double drawWidth = PreviewCanvas.Width - marginLeft - marginRight;
+                double drawHeight = PreviewCanvas.Height - marginTop - marginBottom;
+                double totalH = _model.Height + (cover.HasLeanConcrete ? 100 : 0);
+                double scale = Math.Min(drawWidth / _model.LengthX, drawHeight / totalH);
+                double offsetX = marginLeft + (drawWidth - _model.LengthX * scale) / 2.0;
+                double offsetZ = marginBottom + (drawHeight - totalH * scale) / 2.0;
+                double ToCanvasX(double mmX) => offsetX + mmX * scale;
+                double ToCanvasZ(double mmZ) => PreviewCanvas.Height - (offsetZ + mmZ * scale);
+
+                var footingRect = new Rectangle
+                {
+                    Width = _model.LengthX * scale,
+                    Height = _model.Height * scale,
+                    Stroke = new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+                    StrokeThickness = 2,
+                    Fill = new SolidColorBrush(Color.FromRgb(254, 242, 242))
+                };
+                Canvas.SetLeft(footingRect, ToCanvasX(0));
+                Canvas.SetTop(footingRect, ToCanvasZ(_model.Height));
+                PreviewCanvas.Children.Add(footingRect);
+                DrawHorizontalDimension(ToCanvasX(0), ToCanvasX(_model.LengthX), ToCanvasZ(_model.Height) - 22, $"{_model.LengthX:0}");
+                DrawVerticalDimension(ToCanvasZ(_model.Height), ToCanvasZ(0), ToCanvasX(_model.LengthX) + 22, $"{_model.Height:0}");
+
+                var warn = new Border
+                {
+                    Background = new SolidColorBrush(Color.FromRgb(255, 247, 237)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(234, 88, 12)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(8, 5, 8, 5),
+                    MaxWidth = 520,
+                    Child = new TextBlock
+                    {
+                        Text = "⚠ " + errorMessage,
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 11.5,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(154, 52, 18))
+                    }
+                };
+                Canvas.SetLeft(warn, 50);
+                Canvas.SetTop(warn, PreviewCanvas.Height - 54);
+                PreviewCanvas.Children.Add(warn);
+
+                while (PreviewCanvas.Children.Count > 0)
+                {
+                    UIElement element = PreviewCanvas.Children[0];
+                    PreviewCanvas.Children.RemoveAt(0);
+                    SectionCanvas.Children.Add(element);
+                }
+
+                // Plan fallback outline
+                double pScale = Math.Min((PreviewCanvas.Width - 140) / _model.LengthX,
+                                         (PreviewCanvas.Height - 110) / _model.WidthY);
+                double pLeft = (PreviewCanvas.Width - _model.LengthX * pScale) / 2;
+                double pTop = (PreviewCanvas.Height - _model.WidthY * pScale) / 2;
+                var outline = new Rectangle
+                {
+                    Width = _model.LengthX * pScale,
+                    Height = _model.WidthY * pScale,
+                    Stroke = new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+                    StrokeThickness = 2,
+                    Fill = new SolidColorBrush(Color.FromRgb(254, 242, 242))
+                };
+                Canvas.SetLeft(outline, pLeft);
+                Canvas.SetTop(outline, pTop);
+                PreviewCanvas.Children.Add(outline);
+                DrawHorizontalDimension(pLeft, pLeft + _model.LengthX * pScale, pTop - 22, $"{_model.LengthX:0}");
+                DrawVerticalDimension(pTop, pTop + _model.WidthY * pScale, pLeft + _model.LengthX * pScale + 24, $"{_model.WidthY:0}");
+            }
+            catch { /* Ignore secondary fallback rendering errors. */ }
         }
 
         private void RenderPlanPreview(RebarPlan plan)
@@ -892,11 +1024,30 @@ namespace SDK_HD.KStruct.FootingRebar
         private void OnBtnAcceptClick(object sender, RoutedEventArgs e)
         {
             if (ChkReplaceOwned.Visibility == Visibility.Visible && !ReplaceOwnedRebar)
-            { MessageBox.Show(this, "Móng đã có thép của lệnh này. Hãy bật Cập nhật để thay bộ đó; lệnh không tự tạo bộ trùng.", "KStruct"); return; }
+            {
+                if (MessageBox.Show(this,
+                    "Móng đã có bộ thép do KStruct tạo trước đó.\n\nBạn có muốn cập nhật (thay thế) bộ thép KStruct cũ này không?",
+                    "KStruct — Bộ thép hiện có", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    ChkReplaceOwned.IsChecked = true;
+                else return;
+            }
             if (ChkAllowAlongside.Visibility == Visibility.Visible && !AllowAlongsideOtherRebar)
-            { MessageBox.Show(this, "Móng có thép chưa nhận diện, có thể là thép tạo bằng phiên bản cũ hoặc thép thủ công. Chỉ bật Cho phép tạo cạnh nếu bạn chủ động muốn giữ thép đó và tạo thêm bộ mới.", "KStruct"); return; }
+            {
+                if (MessageBox.Show(this,
+                    "Móng đang có thép chưa nhận diện (có thể là thép tạo bằng phiên bản cũ hoặc thép thủ công).\n\nBạn có muốn giữ nguyên thép đó và tạo thêm bộ thép mới không?",
+                    "KStruct — Thép chưa nhận diện", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                    ChkAllowAlongside.IsChecked = true;
+                else return;
+            }
             if (TryParseInputs(out FootingRebarFullSettings full))
             {
+                try { new BottomLayerBuilder().Build(_model, full); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Thông số vượt giới hạn hình học móng:\n" + ex.Message,
+                        "KStruct — Kiểm tra thông số", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 OutputFull = full;
                 OutputCover = full.Cover;
                 OutputBottom = full.Bottom;
