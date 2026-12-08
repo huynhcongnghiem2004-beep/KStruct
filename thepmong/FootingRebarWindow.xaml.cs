@@ -81,6 +81,48 @@ namespace SDK_HD.KStruct.FootingRebar
             RenderPreview();
         }
 
+        private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!(sender is ComboBox selector)) return;
+            var palette = selector.SelectedIndex == 1
+                ? new Dictionary<string, string> {
+                { "ThemeWindow", "#111827" },
+                { "ThemeCard", "#1F2937" },
+                { "ThemeStrong", "#F1F5F9" },
+                { "ThemeText", "#E2E8F0" },
+                { "ThemeMuted", "#CBD5E1" },
+                { "ThemeSubtle", "#CBD5E1" },
+                { "ThemeBorder", "#475569" },
+                { "ThemeInputBorder", "#64748B" },
+                { "ThemeSurface", "#334155" },
+                { "ThemeReadOnly", "#334155" },
+                { "ThemeBlueSurface", "#263B59" },
+                { "ThemeBadge", "#263B59" },
+                { "ThemeInfo", "#24364F" },
+                { "ThemeInfoIcon", "#334E73" },
+                { "ThemeBlueText", "#A9C8FF" },
+                { "ThemeBlueHeading", "#A9C8FF" } }
+                : new Dictionary<string, string> {
+                { "ThemeWindow", "#F3F6FB" },
+                { "ThemeCard", "#FFFFFF" },
+                { "ThemeStrong", "#0F172A" },
+                { "ThemeText", "#334155" },
+                { "ThemeMuted", "#475569" },
+                { "ThemeSubtle", "#64748B" },
+                { "ThemeBorder", "#E2E8F0" },
+                { "ThemeInputBorder", "#CBD5E1" },
+                { "ThemeSurface", "#F8FAFC" },
+                { "ThemeReadOnly", "#F1F5F9" },
+                { "ThemeBlueSurface", "#EFF6FF" },
+                { "ThemeBadge", "#E8EFFC" },
+                { "ThemeInfo", "#EAF2FF" },
+                { "ThemeInfoIcon", "#DBE8FF" },
+                { "ThemeBlueText", "#315BA8" },
+                { "ThemeBlueHeading", "#1D4ED8" } };
+            foreach (var entry in palette)
+                Resources[entry.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.Value));
+        }
+
         private void OnFootingTypeChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!IsLoaded || _restoringPreference) return;

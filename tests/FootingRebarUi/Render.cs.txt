@@ -34,6 +34,7 @@ internal static class Render
             var diagnostics = BindingErrorListener.Start();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Capture(output, false, 1380,900,"footing-create");
+            Capture(output, false, 1380,900,"footing-dark", true);
             Capture(output, true, 1380,900,"footing-update");
             Capture(output, false, 1080,720,"footing-compact");
             CaptureRibbonIcons(output);
@@ -96,7 +97,7 @@ internal static class Render
             "Each command retains its existing ID, tool handler and Ribbon panel.\\r\\n");
     }
 
-    private static void Capture(string output, bool update, int width, int height, string name)
+    private static void Capture(string output, bool update, int width, int height, string name, bool dark = false)
     {
         var model = new FootingModel(2400,1800,900,FootingType.PileCap,"Đài DC-01 · 2400 × 1800 × 900 mm");
         var window = new FootingRebarWindow(model,new List<double>{6.000000000000001,10,12,14,16,18,20,22,25},true,null,
@@ -104,6 +105,13 @@ internal static class Render
         if (update) window.ConfigureForUpdate();
         window.Width=width; window.Height=height; window.Left=0; window.Top=0; window.ShowActivated=true;
         window.Show(); window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
+        var theme = (ComboBox)window.FindName("CboTheme");
+        theme.SelectedIndex = 1;
+        if (((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#111827"))
+            throw new InvalidOperationException("Dark theme did not apply");
+        theme.SelectedIndex = dark ? 1 : 0;
+        if (!dark && ((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#F3F6FB"))
+            throw new InvalidOperationException("Light theme did not restore");
         var root=(FrameworkElement)window.Content;
         var accept=(Button)window.FindName("BtnAcceptRebar");
         Rect bounds=accept.TransformToAncestor(root).TransformBounds(new Rect(accept.RenderSize));
