@@ -15,7 +15,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // An explicit mapping is authoritative. Auto mode accepts only unambiguous,
             // clearly named diameter Length parameters; never accepts a generic "D".
             string[] names = string.IsNullOrWhiteSpace(configuredName)
-                ? new[] { "D Coc", "D Cọc", "Đường kính cọc", "Duong kinh coc",
+                ? new[] { "D Coc", "D Cọc", "D cọc", "D coc", "Đường kính cọc", "Duong kinh coc",
                     "Pile Diameter", "Diameter", "Đường kính", "Duong Kinh" }
                 : new[] { configuredName.Trim() };
             var matches = new System.Collections.Generic.List<Tuple<string, double>>();
@@ -25,6 +25,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 foreach (string name in names)
                 {
                     var parameters = source.GetParameters(name);
+                    if (parameters.Count == 0)
+                    {
+                        parameters = source.Parameters.Cast<Parameter>()
+                            .Where(x => x.Definition != null &&
+                                string.Equals(x.Definition.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                    }
                     if (parameters.Count > 1)
                         throw new InvalidOperationException("Cọc " + pile.Id.Value +
                             " có nhiều tham số cùng tên '" + name + "'. Hãy dùng tham số duy nhất.");
@@ -42,8 +49,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
             if (matches.Count == 0)
-                throw new InvalidOperationException("Không tìm thấy tham số đường kính Length của cọc " +
-                    pile.Id.Value + ". Chọn tên tham số đường kính thật trong giao diện KStruct; không dùng BoundingBox.");
+                throw new InvalidOperationException(
+                    (string.IsNullOrWhiteSpace(configuredName)
+                        ? "Không tìm thấy tham số đường kính cọa " + pile.Id.Value + " theo tên mặc định."
+                        : "Cọc " + pile.Id.Value + " không có tham số tên '" + configuredName.Trim() + "' (ô ‘Tham số đường kính’ phải là TÊN tham số, không phải kiểu dữ liệu Length).") +
+                    " Các tham số Length có sẵn trên cọc/Type: " + LengthCandidates(doc, pile) +
+                    ". Nhập đúng một tên vào ô 'Tham số đường kính'; không dùng BoundingBox.");
             double first = matches[0].Item2;
             foreach (var candidate in matches.Skip(1))
                 if (!Near(first, candidate.Item2))
@@ -52,6 +63,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         string.Join(", ", matches.Select(x => x.Item1)) +
                         "). Hãy chỉ định một tên tham số chính xác.");
             return first;
+        }
+
+        private static string LengthCandidates(Document doc, FamilyInstance pile)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            foreach (Element source in new Element[] { pile, doc.GetElement(pile.GetTypeId()) })
+            {
+                if (source == null) continue;
+                foreach (Parameter p in source.Parameters)
+                {
+                    try
+                    {
+                        if (p.StorageType != StorageType.Double || !p.HasValue || p.Definition == null ||
+                            !p.Definition.GetDataType().Equals(SpecTypeId.Length)) continue;
+                        double mm = UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Millimeters);
+                        string item = p.Definition.Name + " = " + mm.ToString("0.#", CultureInfo.InvariantCulture) + " mm";
+                        if (!names.Contains(item)) names.Add(item);
+                    }
+                    catch (Exception) { }
+                }
+            }
+            if (names.Count == 0) return "(không có)";
+            names.Sort(StringComparer.OrdinalIgnoreCase);
+            return string.Join("; ", names.Take(25));
         }
 
         internal static FamilySymbol ResolveSymbol(Document doc, FamilySymbol requested, double diameter)

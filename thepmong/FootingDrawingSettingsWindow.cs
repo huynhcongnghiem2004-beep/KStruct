@@ -8,6 +8,7 @@ using System.Windows.Media;
 using WpfControl = System.Windows.Controls.Control;
 using MediaColor = System.Windows.Media.Color;
 using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
@@ -19,7 +20,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
         internal FamilySymbol TitleBlock { get; set; }
         internal View PlanTemplate { get; set; }
         internal View SectionTemplate { get; set; }
+        internal RebarBendingDetailType PlanBendingDetailType { get; set; }
         internal MultiReferenceAnnotationType RebarMultiTagType { get; set; }
+        internal ElementType RebarTagType { get; set; }
         internal ElementType FoundationTagType { get; set; }
         internal DimensionType DimensionType { get; set; }
         internal ViewSheet ExistingSheet { get; set; }
@@ -48,11 +51,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly ComboBox _planTemplate = new ComboBox { MinWidth = 150 };
         private readonly ComboBox _sectionTemplate = new ComboBox { MinWidth = 260 };
         private readonly CheckBox _usePlanBendingDetail = new CheckBox
-            { Content = "Mặt bằng minh họa bằng Bending Detail (Revit 2024 — liên kết sống với Rebar)", IsChecked = false };
-        private readonly ComboBox _bendingDetailType = new ComboBox { MinWidth = 220 };
+            { Content = "Mặt bằng sử dụng Bending Detail Revit 2024 (ẩn Rebar 3D, gắn Rebar Tag sát bên)", IsChecked = true };
+        private readonly ComboBox _bendingDetailType = new ComboBox { MinWidth = 260 };
         private readonly CheckBox _bendingDetailShowDims = new CheckBox
-            { Content = "Hiện kích thước từng đoạn uốn (khi dùng Type tự tạo)", IsChecked = true };
-        private readonly CheckBox _usePlanDetail = new CheckBox { Content = "Mặt bằng sử dụng Detail Component 2D (ẩn Rebar thật)", IsChecked = false };
+            { Content = "Hiện kích thước từng đoạn uốn (khi dùng Type tự tạo)", IsChecked = false };
+        private readonly CheckBox _usePlanDetail = new CheckBox { Content = "Mặt bằng sử dụng Detail Component Family 2D (ẩn Rebar thật)", IsChecked = false };
         private readonly ComboBox _planTopDetail = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _planBotDetail = new ComboBox { MinWidth = 260 };
         private readonly CheckBox _pileSection2D = new CheckBox
@@ -130,16 +133,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ApplyTheme();
             if (owner != IntPtr.Zero) new WindowInteropHelper(this).Owner = owner;
 
-            ViewFamilyType parentType = _parent == null ? null : doc.GetElement(_parent.GetTypeId()) as ViewFamilyType;
-            Populate(_planType, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
-                .Where(x => (x.ViewFamily == ViewFamily.StructuralPlan || x.ViewFamily == ViewFamily.FloorPlan))
-                .Select(x => new Item { Text = x.Name + " | " + x.ViewFamily, Element = x }), "StructuralPlan");
+            PopulatePlanTypes();
             Populate(_detailType, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
                 .Where(x => x.ViewFamily == ViewFamily.Detail).Select(x => new Item { Text = x.Name, Element = x }), null);
             Populate(_titleBlock, new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null);
-            Populate(_planTemplate, Templates(doc).Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
-            Populate(_sectionTemplate, Templates(doc).Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
+            PopulatePlanTemplates();
+            Populate(_sectionTemplate, Templates(doc)
+                .Where(x => FootingDrawingVisibility.IsDetailTemplateType(x.ViewType))
+                .Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
             var detailItems = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_DetailComponents)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
             var viewBasedDetailItems = detailItems
@@ -158,10 +160,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ?? (_planTopDetail.Items.Count > 0 ? _planTopDetail.Items[0] : null);
             _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Bot")?.Id)
                 ?? (_planBotDetail.Items.Count > 0 ? _planBotDetail.Items[0] : null);
-            Populate(_bendingDetailType, FootingPlanBendingDetailBuilder.AvailableTypes(doc)
+            var availableBendingTypes = FootingPlanBendingDetailBuilder.AvailableTypes(doc);
+            Populate(_bendingDetailType, availableBendingTypes
                 .Select(x => new Item { Text = x.Name, Element = x }), null, true);
             if (_bendingDetailType.Items.Count > 0 && _bendingDetailType.Items[0] is Item firstBd && firstBd.Element == null)
                 firstBd.Text = "(Tự tạo chuẩn KStruct)";
+            if (availableBendingTypes.Count > 0 && _bendingDetailType.Items.Count > 1)
+                _bendingDetailType.SelectedIndex = 1;
             _usePlanBendingDetail.Checked += (s, e) =>
             {
                 if (_usePlanDetail.IsChecked == true) _usePlanDetail.IsChecked = false;
@@ -181,8 +186,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _pileSection2D.Checked += (s, e) => RefreshPreviews();
             _pileSection2D.Unchecked += (s, e) => RefreshPreviews();
             _pileSectionFamily.IsEnabled = _pileSection2D.IsChecked == true;
-            Populate(_rebarTag, FootingDrawingRebarMultiTags.Types(doc)
-                .Select(x => new Item { Text = x.Name, Element = x }), null, true);
+            var rebarTagItems = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
+                .WhereElementIsElementType().Cast<ElementType>()
+                .OrderBy(x => x.FamilyName).ThenBy(x => x.Name)
+                .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x })
+                .Concat(FootingDrawingRebarMultiTags.Types(doc)
+                    .Select(x => new Item { Text = "[MultiTag] " + x.Name, Element = x }));
+            Populate(_rebarTag, rebarTagItems, "RT_MID", true);
+            if (Selected(_rebarTag) == null && _rebarTag.Items.Count > 1) _rebarTag.SelectedIndex = 1;
             Populate(_foundationTag, new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFoundationTags).WhereElementIsElementType().Cast<ElementType>()
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
             Populate(_dimension, new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>().Where(x => x.StyleType == DimensionStyleType.Linear)
@@ -202,6 +213,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _existingSheet.SelectionChanged += (s, e) => { if (_existingSheet.SelectedItem is Item i && i.Element is ViewSheet) _newSheet.IsChecked = false; };
             _newSheet.Checked += (s, e) => RefreshPreviews();
             _newSheet.Unchecked += (s, e) => RefreshPreviews();
+            _callouts.Checked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
+            _callouts.Unchecked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
             foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _callouts, _detailA, _detailB, _dimensions, _tags })
             { check.Checked += (s, e) => RefreshPreviews(); check.Unchecked += (s, e) => RefreshPreviews(); }
             foreach (ComboBox combo in new[] { _planType, _detailType, _planTemplate, _sectionTemplate, _dimension, _rebarTag, _foundationTag })
@@ -223,6 +236,43 @@ namespace SDK_HD.KStruct.NativeDocumentation
             RestoreSession();
             _initializingWindow = false;
             RefreshPreviews();
+        }
+
+        private void PopulatePlanTypes()
+        {
+            string currentName = TypeName(Selected(_planType));
+            _planType.Items.Clear();
+            bool callout = _callouts.IsChecked == true;
+            IEnumerable<ViewFamilyType> types = new FilteredElementCollector(_doc)
+                .OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                .Where(x => callout
+                    ? x.ViewFamily == ViewFamily.Detail
+                    : (x.ViewFamily == ViewFamily.StructuralPlan || x.ViewFamily == ViewFamily.FloorPlan))
+                .OrderBy(x => x.Name);
+            Populate(_planType, types.Select(x => new Item { Text = x.Name + " | " + x.ViewFamily, Element = x }),
+                callout ? null : "StructuralPlan");
+            if (!string.IsNullOrWhiteSpace(currentName))
+            {
+                Item match = _planType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && x.Element.Name == currentName);
+                if (match != null) _planType.SelectedItem = match;
+            }
+        }
+
+        private void PopulatePlanTemplates()
+        {
+            string currentName = TypeName(Selected(_planTemplate));
+            _planTemplate.Items.Clear();
+            bool callout = _callouts.IsChecked == true;
+            IEnumerable<View> templates = Templates(_doc)
+                .Where(x => callout
+                    ? FootingDrawingVisibility.IsDetailTemplateType(x.ViewType)
+                    : FootingDrawingVisibility.IsPlanTemplateType(x.ViewType));
+            Populate(_planTemplate, templates.Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
+            if (!string.IsNullOrWhiteSpace(currentName))
+            {
+                Item match = _planTemplate.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && x.Element.Name == currentName);
+                if (match != null) _planTemplate.SelectedItem = match;
+            }
         }
 
         private string SelectedFootingKindMode() =>
@@ -440,7 +490,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             PileFamilyFilter = _pileFamilyFilter.Text?.Trim() ?? "",
             PileSectionDetailTypeUniqueId = Selected(_pileSectionFamily)?.UniqueId,
             PileSymbolOffsetXmm = 0, PileSymbolOffsetYmm = 0,
-            RebarMultiTagTypeName = TypeName(Selected(_rebarTag)), RebarMultiTagTypeUniqueId = Selected(_rebarTag)?.UniqueId,
+            RebarMultiTagTypeName = Selected(_rebarTag) is MultiReferenceAnnotationType mra ? mra.Name : null,
+            RebarMultiTagTypeUniqueId = Selected(_rebarTag) is MultiReferenceAnnotationType mraId ? mraId.UniqueId : null,
+            RebarTagFamily = Selected(_rebarTag) is ElementType rt && !(rt is MultiReferenceAnnotationType) ? FamilyName(rt) : null,
+            RebarTagType = Selected(_rebarTag) is ElementType rt2 && !(rt2 is MultiReferenceAnnotationType) ? TypeName(rt2) : null,
             FoundationTagFamily = FamilyName(Selected(_foundationTag)), FoundationTagType = TypeName(Selected(_foundationTag)),
             DimensionTypeName = TypeName(Selected(_dimension)), OutputLayers = _topLayer.IsChecked == true ? (_bottomLayer.IsChecked == true ? "Both" : "Top") : (_bottomLayer.IsChecked == true ? "Bot" : "None"),
             SheetPrefix = _sheetPrefix.Text.Trim(), SheetNamePattern = _sheetName.Text.Trim(), ViewNamePattern = _viewName.Text.Trim(),
@@ -473,9 +526,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _usePlanBendingDetail.IsChecked = p.UsePlanBendingDetails;
             _bendingDetailShowDims.IsChecked = p.BendingDetailShowSegmentLengths;
             _bendingDetailType.SelectedItem =
-                _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.BendingDetailTypeUniqueId)
-                ?? _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && string.Equals(x.Element.Name, p.BendingDetailTypeName, StringComparison.OrdinalIgnoreCase))
-                ?? (_bendingDetailType.Items.Count > 0 ? _bendingDetailType.Items[0] : null);
+                _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => !string.IsNullOrWhiteSpace(p.BendingDetailTypeUniqueId) && x.Element?.UniqueId == p.BendingDetailTypeUniqueId)
+                ?? _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && !string.IsNullOrWhiteSpace(p.BendingDetailTypeName) && string.Equals(x.Element.Name, p.BendingDetailTypeName, StringComparison.OrdinalIgnoreCase))
+                ?? (_bendingDetailType.Items.Count > 1 ? _bendingDetailType.Items[1] : (_bendingDetailType.Items.Count > 0 ? _bendingDetailType.Items[0] : null));
             _usePlanDetail.IsChecked = p.UsePlanDetailComponents && !p.UsePlanBendingDetails;
             _planSizeConfirmed.IsChecked = p.PlanDetailSizingConfirmed;
             _planCoverMm.Text = p.PlanDetailCoverMm.ToString(System.Globalization.CultureInfo.CurrentCulture);
@@ -519,11 +572,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .FirstOrDefault(x => x.Element?.Id.Value == _parent?.Id.Value);
                 if (current != null) _sourcePlan.SelectedItem = current;
             }
+            _callouts.IsChecked = p.CreateCallouts;
+            PopulatePlanTypes();
+            PopulatePlanTemplates();
             SelectBy(_planType, p.PlanTypeName); SelectBy(_detailType, p.DetailTypeName);
             if (string.IsNullOrWhiteSpace(p.DetailTypeName) && !string.IsNullOrWhiteSpace(p.SectionTypeName)) _detailType.SelectedIndex = -1;
             SelectByPair(_titleBlock, p.TitleBlockFamily, p.TitleBlockType);
             SelectBy(_planTemplate, p.PlanTemplateName); SelectBy(_sectionTemplate, p.SectionTemplateName);
-            SelectBy(_rebarTag, p.RebarMultiTagTypeName); SelectByPair(_foundationTag, p.FoundationTagFamily, p.FoundationTagType);
+            if (!string.IsNullOrWhiteSpace(p.RebarMultiTagTypeUniqueId) || !string.IsNullOrWhiteSpace(p.RebarMultiTagTypeName))
+            {
+                _rebarTag.SelectedItem = _rebarTag.Items.Cast<Item>().FirstOrDefault(x =>
+                    x.Element is MultiReferenceAnnotationType m &&
+                    (m.UniqueId == p.RebarMultiTagTypeUniqueId || m.Name == p.RebarMultiTagTypeName));
+            }
+            else if (!string.IsNullOrWhiteSpace(p.RebarTagType))
+            {
+                SelectByPair(_rebarTag, p.RebarTagFamily, p.RebarTagType);
+            }
+            else if (_rebarTag.Items.Count > 0)
+            {
+                Item preferredTag = _rebarTag.Items.Cast<Item>().FirstOrDefault(x =>
+                    x.Element != null && !(x.Element is MultiReferenceAnnotationType) &&
+                    x.Text.IndexOf("RT_MID", StringComparison.OrdinalIgnoreCase) >= 0)
+                    ?? _rebarTag.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && !(x.Element is MultiReferenceAnnotationType));
+                if (preferredTag != null) _rebarTag.SelectedItem = preferredTag;
+                else _rebarTag.SelectedIndex = 0;
+            } SelectByPair(_foundationTag, p.FoundationTagFamily, p.FoundationTagType);
             SelectBy(_dimension, p.DimensionTypeName);
             _topLayer.IsChecked = p.OutputLayers == "Top" || p.OutputLayers == "Both";
             _bottomLayer.IsChecked = p.OutputLayers == "Bot" || p.OutputLayers == "Both";
@@ -538,11 +612,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _newSheet.IsChecked = p.PlaceOnNewSheet;
             _existingSheet.IsEnabled = !p.PlaceOnNewSheet;
             var missing = new List<string>();
-            if (!string.IsNullOrWhiteSpace(p.PlanTypeName) && Selected(_planType) == null) missing.Add("View Type mặt bằng");
+            if (!string.IsNullOrWhiteSpace(p.PlanTypeName) && Selected(_planType) == null)
+                missing.Add(p.CreateCallouts ? "View Type mặt bằng (Detail)" : "View Type mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.DetailTypeName ?? p.SectionTypeName) && Selected(_detailType) == null) missing.Add("Detail Type");
-            if (!string.IsNullOrWhiteSpace(p.PlanTemplateName) && Selected(_planTemplate) == null) missing.Add("Template mặt bằng");
+            if (!string.IsNullOrWhiteSpace(p.PlanTemplateName) && Selected(_planTemplate) == null)
+                missing.Add(p.CreateCallouts ? "Template mặt bằng (cần loại Detail / Section / Elevation)" : "Template mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.SectionTemplateName) && Selected(_sectionTemplate) == null) missing.Add("Template mặt cắt");
-            if (!string.IsNullOrWhiteSpace(p.RebarMultiTagTypeName ?? p.RebarTagType) && Selected(_rebarTag) == null) missing.Add("Multi-Rebar Annotation Type (tag đơn cũ cần chọn lại)");
+            if (!string.IsNullOrWhiteSpace(p.RebarMultiTagTypeName ?? p.RebarTagType) && Selected(_rebarTag) == null) missing.Add("Tag thép (Rebar Tag / MultiTag)");
             if (!string.IsNullOrWhiteSpace(p.FoundationTagType) && Selected(_foundationTag) == null) missing.Add("Tag móng");
             if (!string.IsNullOrWhiteSpace(p.BreakLineType) && Selected(_breakLine) == null) missing.Add("Family Breakline");
             if (!string.IsNullOrWhiteSpace(p.DimensionTypeName) && Selected(_dimension) == null) missing.Add("Dimension Type");
@@ -632,8 +708,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Hãy chọn ít nhất một mặt bằng hoặc mặt cắt.", "Thiếu view"); return; }
             if (AnyDetailSelected && (_callouts.IsChecked != true || (_topLayer.IsChecked != true && _bottomLayer.IsChecked != true)))
             { MessageBox.Show(this, "Mặt cắt cần callout móng. Hãy bật Callout và chọn thép trên hoặc dưới.", "Thiếu callout"); return; }
-            if (_tags.IsChecked == true && (_usePlanDetail.IsChecked != true || AnyDetailSelected) && !(Selected(_rebarTag) is MultiReferenceAnnotationType))
-            { MessageBox.Show(this, "Hãy chọn Multi-Rebar Annotation Type có Rebar Tag và Dimension Type, hoặc tắt tạo tag. Tag thép đơn không dùng cho MultiTag.", "Thiếu MultiTag"); return; }
+            if (_tags.IsChecked == true && (_usePlanBendingDetail.IsChecked == true || _usePlanDetail.IsChecked != true || AnyDetailSelected) && Selected(_rebarTag) == null)
+            { MessageBox.Show(this, "Hãy chọn kiểu Tag thép (Structural Rebar Tag hoặc Multi-Rebar Annotation Type), hoặc tắt tạo tag.", "Thiếu Tag thép"); return; }
+            if (_tags.IsChecked == true && _usePlanBendingDetail.IsChecked == true && Selected(_rebarTag) is MultiReferenceAnnotationType)
+            { MessageBox.Show(this, "Khi mặt bằng dùng Bending Detail, hãy chọn Structural Rebar Tag (ví dụ @BSA3-RT_MID) thay vì [MultiTag] để gắn tag sát bên Bending Detail trên cả mặt bằng và mặt cắt.", "Chọn Structural Rebar Tag"); return; }
             if (_usePlanDetail.IsChecked == true && _planSizeConfirmed.IsChecked != true)
             { MessageBox.Show(this, "Hãy đối chiếu L/W/L1/L2/X/Y với Family Types rồi xác nhận ánh xạ kích thước.", "Chưa xác nhận kích thước"); return; }
             bool anyPileCap = CheckedFootings.Any(f =>
@@ -680,8 +758,25 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Cần chọn View Type mặt bằng, Detail Type và Title Block khi tạo sheet mới.", "Thiếu cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (AnyDetailSelected && detail.ViewFamily != ViewFamily.Detail)
             { MessageBox.Show(this, "Cần chọn Detail Type, không dùng Section Type.", "Sai loại view"); return; }
-            if (_callouts.IsChecked == true && source != null && plan.ViewFamily != (_doc.GetElement(source.GetTypeId()) as ViewFamilyType)?.ViewFamily)
-            { MessageBox.Show(this, "Callout phải dùng View Type cùng họ với mặt bằng nguồn.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (_callouts.IsChecked == true && plan.ViewFamily != ViewFamily.Detail)
+            { MessageBox.Show(this, "Callout mặt bằng phải dùng View Family Type thuộc Detail.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (_callouts.IsChecked != true && plan.ViewFamily != ViewFamily.StructuralPlan && plan.ViewFamily != ViewFamily.FloorPlan)
+            { MessageBox.Show(this, "Mặt bằng độc lập phải dùng View Family Type thuộc StructuralPlan hoặc FloorPlan.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            View selectedPlanTemplate = Selected(_planTemplate) as View;
+            if (selectedPlanTemplate != null)
+            {
+                bool compatible = _callouts.IsChecked == true
+                    ? FootingDrawingVisibility.IsDetailTemplateType(selectedPlanTemplate.ViewType)
+                    : FootingDrawingVisibility.IsPlanTemplateType(selectedPlanTemplate.ViewType);
+                if (!compatible)
+                {
+                    MessageBox.Show(this, _callouts.IsChecked == true
+                        ? "Callout mặt bằng tạo ra Detail View nên Template mặt bằng phải thuộc nhóm Detail / Section / Elevation."
+                        : "Mặt bằng độc lập cần Template mặt bằng thuộc nhóm FloorPlan / EngineeringPlan.",
+                        "View Template không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
             int planScale = ParseInt(_planScale.Text, -1), sectionScale = ParseInt(_sectionScale.Text, -1);
             double margin = ParseDouble(_cropMargin.Text, -1);
             double cropBottom = ParseDouble(_cropBottomMargin.Text, -1);
@@ -704,7 +799,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 Profile = profile, PlanType = plan, DetailType = detail, TitleBlock = Selected(_titleBlock) as FamilySymbol,
                 PlanTemplate = Selected(_planTemplate) as View, SectionTemplate = Selected(_sectionTemplate) as View,
-                RebarMultiTagType = Selected(_rebarTag) as MultiReferenceAnnotationType, FoundationTagType = Selected(_foundationTag) as ElementType,
+                PlanBendingDetailType = Selected(_bendingDetailType) as RebarBendingDetailType,
+                RebarMultiTagType = Selected(_rebarTag) as MultiReferenceAnnotationType,
+                RebarTagType = Selected(_rebarTag) is MultiReferenceAnnotationType ? null : Selected(_rebarTag) as ElementType, FoundationTagType = Selected(_foundationTag) as ElementType,
                 DimensionType = Selected(_dimension) as DimensionType, ExistingSheet = Selected(_existingSheet) as ViewSheet,
                 SourcePlan = source, SelectedFootings = CheckedFootings
             };

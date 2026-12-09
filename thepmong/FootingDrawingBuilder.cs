@@ -15,6 +15,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             internal string Role;
         }
 
+        internal static bool IsPlanRole(string role) => role == "Plan-Top" || role == "Plan-Bot";
+
         internal static ViewSheet CreateForFooting(Document doc, ViewPlan parent, FamilyInstance footing,
             FootingDrawingConfiguration config, HashSet<string> names, HashSet<string> sheetNumbers,
             int batchIndex, IList<string> warnings)
@@ -28,10 +30,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // Isolated footing: BOT only. Pile cap: two physically separate plan views.
             bool top = FootingDrawingLayerPolicy.CreatePlan(pileCap, true);
             bool bot = FootingDrawingLayerPolicy.CreatePlan(pileCap, false);
-            if (!p.CreateCallouts && (top || bot))
+            if (top || bot)
             {
-                if (config.PlanType == null || (config.PlanType.ViewFamily != ViewFamily.StructuralPlan && config.PlanType.ViewFamily != ViewFamily.FloorPlan))
+                if (p.CreateCallouts)
+                {
+                    if (config.PlanType == null || config.PlanType.ViewFamily != ViewFamily.Detail)
+                        throw new InvalidOperationException("Callout mặt bằng phải dùng View Family Type thuộc Detail.");
+                }
+                else if (config.PlanType == null || (config.PlanType.ViewFamily != ViewFamily.StructuralPlan && config.PlanType.ViewFamily != ViewFamily.FloorPlan))
+                {
                     throw new InvalidOperationException("View Type mặt bằng không hợp lệ.");
+                }
             }
             if (p.CreateCallouts && parent == null) throw new InvalidOperationException("Callout cần chạy từ mặt bằng Revit.");
             if (!top && !bot && !p.HasDetails) throw new InvalidOperationException("Cần bật callout hoặc mặt cắt.");
@@ -43,7 +52,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var linkedDetails = new List<ViewSection>();
             if (p.HasDetails)
             {
-                if (!p.CreateCallouts || !outputs.Any(o => o.View is ViewPlan plan && plan.IsCallout))
+                if (!p.CreateCallouts || !outputs.Any(o => IsPlanRole(o.Role) && o.View != null && o.View.IsCallout))
                     throw new InvalidOperationException("Mặt cắt cần callout móng để hiển thị ký hiệu gốc.");
                 List<ViewSection> details = CreateDetails(doc, footing, config, names, warnings);
                 linkedDetails.AddRange(details);
@@ -78,7 +87,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
                 FootingDrawingBeamBreaks.Refresh(doc, footing, view, p, warnings);
-                FootingDrawingDetailState.Save(view, footing, p, view is ViewPlan ? linkedDetails : null);
+                FootingDrawingDetailState.Save(view, footing, p, IsPlanRole(output.Role) ? linkedDetails : null);
                 FootingDrawingStorage.Mark(view, footing.UniqueId, output.Role, p.CropMarginMm, 3);
                 if (!names.Contains(view.Name)) names.Add(view.Name);
                 index++;
@@ -86,7 +95,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // Save every view/link first so Top and Bot callouts can share the native Detail markers.
             if (linkedDetails.Count > 0)
             {
-                List<ViewPlan> callouts = outputs.Select(output => output.View).OfType<ViewPlan>().ToList();
+                List<View> callouts = outputs.Where(output => IsPlanRole(output.Role) && output.View != null && output.View.IsCallout)
+                    .Select(output => output.View).ToList();
                 FootingDrawingDetailLinks.Refresh(doc, footing, callouts, linkedDetails, warnings);
             }
             if (p.UseDetailedLayout) FootingDrawingSheetLayout.Place(doc, sheet, outputs.Select(x => x.View).ToList(), p, warnings);
@@ -102,7 +112,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingConfiguration config, HashSet<string> names, bool topLayer, IList<string> warnings)
         {
             FootingDrawingProfile p = config.Profile;
-            ViewPlan view;
+            View view;
             if (p.CreateCallouts)
             {
                 List<XYZ> corners = WorldCorners(box);
@@ -118,16 +128,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 XYZ b = origin + right * maxX + up * maxY;
                 a = new XYZ(a.X, a.Y, z); b = new XYZ(b.X, b.Y, z);
                 View created = ViewSection.CreateCallout(doc, parent.Id, config.PlanType.Id, a, b);
-                view = created as ViewPlan;
-                if (view == null) throw new InvalidOperationException("Revit không tạo được callout mặt bằng.");
+                if (created == null || !created.IsCallout || created.ViewType != ViewType.Detail)
+                    throw new InvalidOperationException("Revit không tạo được callout mặt bằng dạng Detail.");
+                view = created;
             }
             else
             {
                 Level level = doc.GetElement(footing.LevelId) as Level ?? new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                     .OrderBy(x => Math.Abs(x.Elevation - locationZ(footing))).FirstOrDefault();
                 if (level == null) throw new InvalidOperationException("Không tìm được Level để tạo mặt bằng.");
-                view = ViewPlan.Create(doc, config.PlanType.Id, level.Id);
-                SetPlanCrop(view, box, p.CropMarginMm);
+                ViewPlan createdPlan = ViewPlan.Create(doc, config.PlanType.Id, level.Id);
+                SetPlanCrop(createdPlan, box, p.CropMarginMm);
+                view = createdPlan;
             }
             string layer = topLayer ? "Top" : "Bot";
             view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-" + layer), names);
@@ -138,7 +150,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (p.UsePlanBendingDetails)
             {
                 FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
-                FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
+                FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, p, topLayer, warnings,
+                    config.PlanBendingDetailType, config.RebarTagType);
             }
             else if (p.UsePlanDetailComponents)
             {
@@ -337,7 +350,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             if (config.Profile.CreateDimensions && config.DimensionType != null)
             {
-                if (config.Profile.UseDetailedLayout && view is ViewPlan && config.Profile.DimensionFourSides)
+                if (config.Profile.UseDetailedLayout && IsPlanRole(role) && config.Profile.DimensionFourSides)
                     FootingDrawingDimensions.Create(doc, footing, view, config.DimensionType, config.Profile, warnings);
                 else CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
             }
@@ -350,7 +363,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 FootingDrawingDetailState.Clear(view, footing, "FoundationTag");
                 TryTag(doc, config.FoundationTagType, view, footing, footing, SafeCenter(hostBox), warnings);
-                if (FootingDrawingLayerPolicy.IsPileCap(config.Profile.FootingKindMode, IsPileCap(footing)) && (view is ViewPlan))
+                if (FootingDrawingLayerPolicy.IsPileCap(config.Profile.FootingKindMode, IsPileCap(footing)) && IsPlanRole(role))
                 {
                     IList<FamilyInstance> piles = FootingPileResolver.Resolve(doc, footing, config.Profile.PileFamilyFilter, warnings);
                     foreach (var pile in piles)
@@ -363,11 +376,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            if ((config.Profile.UsePlanBendingDetails || config.Profile.UsePlanDetailComponents) && view is ViewPlan plan &&
-                (role == "Plan-Top" || role == "Plan-Bot"))
-                FootingPlanRebarAnnotationBuilder.Refresh(doc, plan, footing, role == "Plan-Top", config.Profile, warnings);
+            if (config.Profile.UsePlanBendingDetails && IsPlanRole(role))
+            {
+                // Native Bending Details and their adjacent Structural Rebar Tags are placed in CreatePlanOutput.
+            }
+            else if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
+                FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, role == "Plan-Top", config.Profile, warnings);
             else
-                FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType);
+                FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType, config.RebarTagType);
         }
 
         private sealed class HostPlanarFace
@@ -384,7 +400,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 XYZ x = view.RightDirection.Normalize(), y = view.UpDirection.Normalize();
                 List<HostPlanarFace> faces = GetPlanarFaces(footing);
                 TryDimensionAxis(doc, view, type, box, faces, x, y, warnings, "X");
-                if (view.ViewType == ViewType.FloorPlan || view.ViewType == ViewType.EngineeringPlan || view.ViewType == ViewType.CeilingPlan)
+                if (view.ViewType == ViewType.FloorPlan || view.ViewType == ViewType.EngineeringPlan || view.ViewType == ViewType.CeilingPlan ||
+                    Math.Abs(view.ViewDirection.Normalize().DotProduct(XYZ.BasisZ)) > 0.99)
                     TryDimensionAxis(doc, view, type, box, faces, y, x, warnings, "Y");
                 else
                 {
@@ -510,7 +527,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         internal static void FollowHostPose(View view,FamilyInstance host,FootingDrawingProfile saved)
         {
-            if(!(view is ViewSection detail) || detail.ViewType!=ViewType.Detail)return;
+            if(!(view is ViewSection detail) || detail.ViewType!=ViewType.Detail || detail.IsCallout)return;
             if(!saved.HostPoseRecorded)
                 throw new InvalidOperationException("Detail cũ chưa lưu vị trí móng; hãy tạo lại hồ sơ để cập nhật tuyến cắt an toàn.");
             var location=host.Location as LocationPoint;
@@ -598,10 +615,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             List<XYZ> corners = FootingDrawingStorage.Version(view) >= 2 ? FootingDrawingGeometry.WorldVertices(footing) : WorldCorners(source);
             XYZ x = transform.BasisX.Normalize(), y = transform.BasisY.Normalize(), z = transform.BasisZ.Normalize(), origin = transform.Origin;
             FootingDrawingProfile saved = FootingDrawingDetailState.Read(view, footing, out IList<string> ignoredSections);
-            if (view is ViewPlan exactPlan && FootingDrawingStorage.Version(view) >= 2)
+            if ((view is ViewPlan || (IsPlanRole(role) && view.IsCallout)) && FootingDrawingStorage.Version(view) >= 2)
             {
                 // Non-rectangular/rotated plan callouts use SetCropShape directly; assigning view.CropBox first throws in Revit.
-                FootingDrawingGeometry.SetPlanCrop(exactPlan, footing, marginMm, warnings);
+                FootingDrawingGeometry.SetPlanCrop(view, footing, marginMm, warnings);
             }
             else
             {
@@ -621,16 +638,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 };
                 view.CropBoxActive = true;
             }
-            if (view is ViewPlan plan && role != null &&
+            if ((view is ViewPlan || view.IsCallout) && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                // The Detail Item / Bending Detail mode deliberately hides the native Rebar only in generated plan views.
+                // The Detail Item / Bending Detail mode deliberately hides native 3D Rebars in generated plan views.
                 // Do not re-enable Rebar or alter view filters when recomputing the crop.
-                if (saved == null || (!saved.UsePlanDetailComponents && !saved.UsePlanBendingDetails))
-                    FootingDrawingVisibility.Configure(plan, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
+                if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
+                    FootingDrawingVisibility.Configure(view, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
                         saved?.ApplyViewTemplatesOnce ?? true, warnings ?? new List<string>());
                 else
-                    FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(plan, footing, saved.ApplyViewTemplatesOnce, null, warnings);
+                    FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, saved.ApplyViewTemplatesOnce, null, warnings);
             }
         }
         private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex, IList<string> warnings)

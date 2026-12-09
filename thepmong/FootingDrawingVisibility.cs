@@ -8,15 +8,36 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingVisibility
     {
+        internal static bool IsDetailTemplateType(ViewType type) =>
+            type == ViewType.Detail || type == ViewType.Section || type == ViewType.Elevation;
+
+        internal static bool IsPlanTemplateType(ViewType type) =>
+            type == ViewType.FloorPlan || type == ViewType.EngineeringPlan ||
+            type == ViewType.CeilingPlan || type == ViewType.AreaPlan;
+
+        internal static bool IsTemplateCompatible(View view, View template)
+        {
+            if (view == null || template == null) return true;
+            if (view.ViewType == ViewType.Detail || view.ViewType == ViewType.Section || view.ViewType == ViewType.Elevation)
+                return IsDetailTemplateType(template.ViewType);
+            if (view is ViewPlan)
+                return IsPlanTemplateType(template.ViewType);
+            return view.ViewType == template.ViewType;
+        }
+
         // Copy formatting once so range/visibility can be adjusted locally, without editing the project template.
         internal static void ApplyTemplate(View view, View template, bool snapshot)
         {
-            if(snapshot)
+            if (template != null && !IsTemplateCompatible(view, template))
+                throw new InvalidOperationException("View Template '" + template.Name + "' (" + template.ViewType +
+                    ") không tương thích với view '" + view.Name + "' (" + view.ViewType +
+                    "). Callout mặt bằng dạng Detail cần chọn View Template thuộc nhóm Detail / Section / Elevation.");
+            if (snapshot)
             {
-                view.ViewTemplateId=ElementId.InvalidElementId;
-                if(template!=null) view.ApplyViewTemplateParameters(template);
+                view.ViewTemplateId = ElementId.InvalidElementId;
+                if (template != null) view.ApplyViewTemplateParameters(template);
             }
-            else if(template!=null) view.ViewTemplateId=template.Id;
+            else if (template != null) view.ViewTemplateId = template.Id;
         }
         internal static bool InLayer(Rebar bar, BoundingBoxXYZ host, bool top)
         {
@@ -108,7 +129,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var field = schema.GetField("Group");
             return field == null ? null : entity.Get<string>(field);
         }
-        internal static DrawingViewRange ConfigurePlanRangeAndDisplay(ViewPlan view, FamilyInstance host, bool snapshotTemplate,
+        internal static DrawingViewRange ConfigurePlanRangeAndDisplay(View view, FamilyInstance host, bool snapshotTemplate,
             IList<BoundingBoxXYZ> extraBoxes = null, IList<string> warnings = null)
         {
             Document doc = view.Document;
@@ -117,31 +138,57 @@ namespace SDK_HD.KStruct.NativeDocumentation
             BoundingBoxXYZ hostBox = host.get_BoundingBox(null);
             if (hostBox == null) throw new InvalidOperationException("Không đọc được cao độ móng.");
             Level level = view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
-            if (level == null) throw new InvalidOperationException("Không tìm được level cho view range.");
+            if (level == null && view is ViewPlan) throw new InvalidOperationException("Không tìm được level cho view range.");
             var boxes = extraBoxes != null && extraBoxes.Count > 0 ? extraBoxes : null;
             double min = boxes != null ? boxes.Min(b => b.Min.Z) : hostBox.Min.Z;
             double max = boxes != null ? boxes.Max(b => b.Max.Z) : hostBox.Max.Z;
-            var limits = FootingDrawingMath.Range(hostBox.Min.Z, hostBox.Max.Z, min, max, level.Elevation,
-                UnitUtils.ConvertToInternalUnits(50, UnitTypeId.Millimeters));
-            using (PlanViewRange range = view.GetViewRange())
+            double marginFt = UnitUtils.ConvertToInternalUnits(50, UnitTypeId.Millimeters);
+            DrawingViewRange limits = FootingDrawingMath.Range(hostBox.Min.Z, hostBox.Max.Z, min, max,
+                level != null ? level.Elevation : 0, marginFt);
+            if (view is ViewPlan planView)
             {
-                PlanViewPlane[] planes = { PlanViewPlane.TopClipPlane, PlanViewPlane.CutPlane, PlanViewPlane.BottomClipPlane, PlanViewPlane.ViewDepthPlane };
-                double[] offsets = { limits.Top, limits.Cut, limits.Bottom, limits.Depth };
-                bool changed = false;
-                for (int i = 0; i < planes.Length; i++)
+                using (PlanViewRange range = planView.GetViewRange())
                 {
-                    ElementId priorLevel = range.GetLevelId(planes[i]);
-                    if (priorLevel == PlanViewRange.Current && view.GenLevel != null) priorLevel = view.GenLevel.Id;
-                    changed |= priorLevel != level.Id || Math.Abs(range.GetOffset(planes[i]) - offsets[i]) > 1e-6;
-                    range.SetLevelId(planes[i], level.Id); range.SetOffset(planes[i], offsets[i]);
+                    PlanViewPlane[] planes = { PlanViewPlane.TopClipPlane, PlanViewPlane.CutPlane, PlanViewPlane.BottomClipPlane, PlanViewPlane.ViewDepthPlane };
+                    double[] offsets = { limits.Top, limits.Cut, limits.Bottom, limits.Depth };
+                    bool changed = false;
+                    for (int i = 0; i < planes.Length; i++)
+                    {
+                        ElementId priorLevel = range.GetLevelId(planes[i]);
+                        if (priorLevel == PlanViewRange.Current && planView.GenLevel != null) priorLevel = planView.GenLevel.Id;
+                        changed |= priorLevel != level.Id || Math.Abs(range.GetOffset(planes[i]) - offsets[i]) > 1e-6;
+                        range.SetLevelId(planes[i], level.Id); range.SetOffset(planes[i], offsets[i]);
+                    }
+                    var errors = planView.CheckPlanViewRangeValidity(range);
+                    if (errors.Count > 0) throw new InvalidOperationException("View range không hợp lệ: " + string.Join(", ", errors));
+                    if (changed)
+                    {
+                        try { planView.SetViewRange(range); }
+                        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                        { warnings?.Add(view.Name + ": View Template đang khóa View Range; giữ theo template."); }
+                    }
                 }
-                var errors = view.CheckPlanViewRangeValidity(range);
-                if (errors.Count > 0) throw new InvalidOperationException("View range không hợp lệ: " + string.Join(", ", errors));
-                if (changed)
+            }
+            else if (view is ViewSection && view.IsCallout)
+            {
+                double minZ = Math.Min(hostBox.Min.Z, min) - marginFt;
+                double requiredDepth = view.Origin.Z - minZ;
+                if (requiredDepth > 1e-6)
                 {
-                    try { view.SetViewRange(range); }
+                    try
+                    {
+                        Parameter farClip = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING);
+                        Parameter farOffset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
+                        if (farOffset != null && farOffset.StorageType == StorageType.Double && farOffset.AsDouble() + 1e-6 < requiredDepth)
+                        {
+                            if (farClip != null && !farClip.IsReadOnly && farClip.AsInteger() != 1)
+                                farClip.Set(1);
+                            if (!farOffset.IsReadOnly)
+                                farOffset.Set(requiredDepth);
+                        }
+                    }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException)
-                    { warnings?.Add(view.Name + ": View Template đang khóa View Range; giữ theo template."); }
+                    { warnings?.Add(view.Name + ": View Template đang khóa Far Clip Offset; giữ theo template."); }
                 }
             }
             if (view.Discipline != ViewDiscipline.Structural)
@@ -164,7 +211,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             return limits;
         }
-        internal static void Configure(ViewPlan view, FamilyInstance host, bool top, bool snapshotTemplate, IList<string> warnings)
+        internal static void Configure(View view, FamilyInstance host, bool top, bool snapshotTemplate, IList<string> warnings)
         {
             Document doc=view.Document;
             var bars=new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(r=>r.GetHostId()==host.Id).ToList();
@@ -212,23 +259,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var excluded=bars.Except(selected).Where(r=>r.CanBeHidden(view)).Select(r=>r.Id).ToList();
             if(excluded.Count>0) view.HideElements(excluded);
             doc.Regenerate();
-            bool hasActiveTemplate = view.ViewTemplateId != ElementId.InvalidElementId;
-            using(PlanViewRange actual=view.GetViewRange())
+            if (view is ViewPlan planView)
             {
-                PlanViewPlane[] planes={PlanViewPlane.TopClipPlane,PlanViewPlane.CutPlane,PlanViewPlane.BottomClipPlane,PlanViewPlane.ViewDepthPlane};
-                double[] offsets={limits.Top,limits.Cut,limits.Bottom,limits.Depth};
-                for(int i=0;i<planes.Length;i++)
+                bool hasActiveTemplate = planView.ViewTemplateId != ElementId.InvalidElementId;
+                using(PlanViewRange actual=planView.GetViewRange())
                 {
-                    ElementId actualLevel=actual.GetLevelId(planes[i]);
-                    if(actualLevel==PlanViewRange.Current && view.GenLevel!=null)actualLevel=view.GenLevel.Id;
-                    if(actualLevel!=level.Id || Math.Abs(actual.GetOffset(planes[i])-offsets[i])>1e-6)
+                    PlanViewPlane[] planes={PlanViewPlane.TopClipPlane,PlanViewPlane.CutPlane,PlanViewPlane.BottomClipPlane,PlanViewPlane.ViewDepthPlane};
+                    double[] offsets={limits.Top,limits.Cut,limits.Bottom,limits.Depth};
+                    for(int i=0;i<planes.Length;i++)
                     {
-                        if(hasActiveTemplate)
+                        ElementId actualLevel=actual.GetLevelId(planes[i]);
+                        if(actualLevel==PlanViewRange.Current && planView.GenLevel!=null)actualLevel=planView.GenLevel.Id;
+                        if(actualLevel!=level.Id || Math.Abs(actual.GetOffset(planes[i])-offsets[i])>1e-6)
                         {
-                            warnings?.Add(view.Name + ": View Template đang khóa View Range; giữ theo template (có thể cần bật 'Áp template một lần' nếu lớp thép chưa hiện đúng).");
-                            break;
+                            if(hasActiveTemplate)
+                            {
+                                warnings?.Add(planView.Name + ": View Template đang khóa View Range; giữ theo template (có thể cần bật 'Áp template một lần' nếu lớp thép chưa hiện đúng).");
+                                break;
+                            }
+                            throw new InvalidOperationException("Callout/template không nhận view range riêng. Hãy chọn áp template một lần hoặc template khác.");
                         }
-                        throw new InvalidOperationException("Callout/template không nhận view range riêng. Hãy chọn áp template một lần hoặc template khác.");
                     }
                 }
             }

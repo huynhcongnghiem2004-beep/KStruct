@@ -9,12 +9,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
     internal static class FootingDrawingRebarMultiTags
     {
         private const string Kind="RebarMultiTag";
+        private const string TagKind="RebarIndependentTag";
         internal static IList<MultiReferenceAnnotationType> Types(Document doc)=>new FilteredElementCollector(doc)
             .OfClass(typeof(MultiReferenceAnnotationType)).Cast<MultiReferenceAnnotationType>()
             .Where(type=>type.ReferenceCategoryId==new ElementId(BuiltInCategory.OST_Rebar) &&
                 doc.GetElement(type.TagTypeId) is ElementType && doc.GetElement(type.DimensionStyleId) is DimensionType dimension &&
                 (dimension.StyleType==DimensionStyleType.Linear || dimension.StyleType==DimensionStyleType.LinearFixed))
             .OrderBy(type=>type.Name).ToList();
+
+        private static ElementType ResolveRebarTagType(Document doc, FootingDrawingProfile profile)
+        {
+            if (string.IsNullOrWhiteSpace(profile.RebarTagType)) return null;
+            return new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
+                .WhereElementIsElementType().Cast<ElementType>()
+                .FirstOrDefault(t => t.Name == profile.RebarTagType &&
+                    (string.IsNullOrWhiteSpace(profile.RebarTagFamily) || t.FamilyName == profile.RebarTagFamily));
+        }
 
         private static MultiReferenceAnnotationType Resolve(Document doc,FootingDrawingProfile profile)
         {
@@ -27,7 +37,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return types.Count==1?types[0]:null;
         }
         internal static void Refresh(Document doc,FamilyInstance host,View view,string role,FootingDrawingProfile profile,
-            IList<string> warnings,MultiReferenceAnnotationType chosen=null)
+            IList<string> warnings,MultiReferenceAnnotationType chosen=null,ElementType chosenRebarTag=null)
         {
             bool topPlan = role == "Plan-Top", botPlan = role == "Plan-Bot";
             bool pileCap = FootingDrawingLayerPolicy.IsPileCap(profile.FootingKindMode,
@@ -37,11 +47,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     profile.AnnotateTop, profile.AnnotateBot, topPlan, pileCap)))
             {
                 FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, TagKind);
                 return;
             }
+            ElementType rebarTagType = chosenRebarTag ?? (chosen == null && string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeUniqueId) &&
+                string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeName) ? ResolveRebarTagType(doc, profile) : null);
+            if (rebarTagType != null)
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                RefreshIndependentTags(doc, host, view, role, profile, rebarTagType, warnings);
+                return;
+            }
+            FootingDrawingDetailState.Clear(view, host, TagKind);
             MultiReferenceAnnotationType type=chosen??Resolve(doc,profile);
             if(type==null)
-            {warnings.Add(view.Name+": chưa chọn Multi-Rebar Annotation Type có Rebar Tag và Dimension Type. Không dùng tag thép đơn thay thế.");return;}
+            {warnings.Add(view.Name+": chưa chọn Tag thép (Structural Rebar Tag hoặc Multi-Rebar Annotation Type).");return;}
             profile.RebarMultiTagTypeName=type.Name;profile.RebarMultiTagTypeUniqueId=type.UniqueId;
             if(view.AreAnnotationCategoriesHidden)
             {
@@ -142,6 +162,137 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
         }
+        private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
+            FootingDrawingProfile profile, ElementType tagType, IList<string> warnings)
+        {
+            profile.RebarTagFamily = tagType.FamilyName;
+            profile.RebarTagType = tagType.Name;
+            profile.RebarMultiTagTypeName = null;
+            profile.RebarMultiTagTypeUniqueId = null;
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings.Add(view.Name + ": View Template đang khóa ẩn Annotation Categories."); }
+            }
+            ElementId rebarTagCat = new ElementId(BuiltInCategory.OST_RebarTags);
+            if (view.CanCategoryBeHidden(rebarTagCat) && view.GetCategoryHidden(rebarTagCat))
+            {
+                try { view.SetCategoryHidden(rebarTagCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings.Add(view.Name + ": View Template đang khóa category Structural Rebar Tags."); }
+            }
+            doc.Regenerate();
+            bool top = role != null && role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
+            bool bot = role != null && role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase);
+            var hostBox = host.get_BoundingBox(null);
+            var bars = new FilteredElementCollector(doc, view.Id).OfClass(typeof(Rebar)).Cast<Rebar>()
+                .Where(bar => bar.GetHostId() == host.Id && !bar.IsHidden(view) && (!top && !bot || FootingDrawingVisibility.InLayer(bar, hostBox, top)))
+                .OrderBy(bar => bar.Id.Value).ToList();
+            var activeBarIds = new HashSet<string>(bars.Select(b => b.UniqueId), StringComparer.Ordinal);
+            foreach (string stale in FootingDrawingDetailState.Annotations(view, host, TagKind)
+                .Select(FootingDrawingDetailState.SourceId)
+                .Where(id => !string.IsNullOrWhiteSpace(id) && !activeBarIds.Contains(id))
+                .Distinct(StringComparer.Ordinal).ToList())
+            {
+                FootingDrawingDetailState.Clear(view, host, TagKind, stale);
+            }
+            if (bars.Count == 0)
+            {
+                FootingDrawingDetailState.Clear(view, host, TagKind);
+                warnings.Add(view.Name + ": không có thép móng hiển thị để gắn Rebar Tag.");
+                return;
+            }
+            ExpandAnnotationCrop(view, bars.Count, 8.0);
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ hostCenter = Project(view, (hostBox.Min + hostBox.Max) * 0.5);
+            double offsetFt = UnitUtils.ConvertToInternalUnits(3.2 * view.Scale, UnitTypeId.Millimeters);
+            double minSepRight = UnitUtils.ConvertToInternalUnits(14.0 * view.Scale, UnitTypeId.Millimeters);
+            double minSepUp = UnitUtils.ConvertToInternalUnits(4.5 * view.Scale, UnitTypeId.Millimeters);
+            var occupiedHeads = new List<XYZ>();
+            for (int i = 0; i < bars.Count; i++)
+            {
+                Rebar bar = bars[i];
+                using (var sub = new SubTransaction(doc))
+                {
+                    sub.Start();
+                    try
+                    {
+                        bar.SetUnobscuredInView(view, true);
+                        FootingDrawingDetailState.Clear(view, host, TagKind, bar.UniqueId);
+                        var points = RepresentativeBarPoints(bar);
+                        XYZ mid = Project(view, points.Aggregate(XYZ.Zero, (s, p) => s + p) / points.Count);
+                        XYZ mainDir = VisualDirectionInView(view, bar, points);
+                        bool horizontal = Math.Abs(mainDir.DotProduct(right)) >= Math.Abs(mainDir.DotProduct(up));
+                        TagOrientation orientation = horizontal ? TagOrientation.Horizontal : TagOrientation.Vertical;
+                        XYZ perp = normal.CrossProduct(mainDir).Normalize();
+                        if (perp.DotProduct(mid - hostCenter) < 0) perp = -perp;
+                        XYZ head = Project(view, mid + perp * offsetFt);
+                        for (int attemptShift = 1; attemptShift <= 4 && occupiedHeads.Any(h =>
+                            Math.Abs((h - head).DotProduct(right)) < minSepRight &&
+                            Math.Abs((h - head).DotProduct(up)) < minSepUp); attemptShift++)
+                        {
+                            double sign = (attemptShift % 2 == 1) ? 1.0 : -1.0;
+                            int mult = (attemptShift + 1) / 2;
+                            head = Project(view, mid + perp * offsetFt + (horizontal ? right : up) * (sign * mult * minSepRight));
+                        }
+                        IndependentTag tag = IndependentTag.Create(doc, tagType.Id, view.Id, new Reference(bar), false, orientation, head);
+                        if (tag == null) throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+                        FootingDrawingDetailState.Mark(tag, host, view, TagKind, bar.UniqueId);
+                        if (sub.Commit() != TransactionStatus.Committed)
+                            throw new InvalidOperationException("Không commit được Rebar Tag.");
+                        occupiedHeads.Add(head);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                        warnings.Add(view.Name + " / thép " + bar.Id.Value + ": chưa gắn được Rebar Tag (" + ex.Message + ").");
+                    }
+                }
+            }
+        }
+
+        private static IList<XYZ> RepresentativeBarPoints(Rebar bar)
+        {
+            var active = Enumerable.Range(0, bar.NumberOfBarPositions).Where(i => bar.DoesBarExistAtPosition(i)).ToList();
+            if (active.Count == 0) throw new InvalidOperationException("Không có thanh thép hoạt động trong tập Rebar.");
+            int midPos = active[active.Count / 2];
+            var points = bar.GetTransformedCenterlineCurves(false, false, true, MultiplanarOption.IncludeAllMultiplanarCurves, midPos)
+                .SelectMany(curve => curve.Tessellate()).ToList();
+            if (points.Count == 0) throw new InvalidOperationException("Không đọc được đường tâm thép.");
+            return points;
+        }
+
+        private static XYZ VisualDirectionInView(View view, Rebar bar, IList<XYZ> points)
+        {
+            XYZ longest = XYZ.Zero;
+            for (int i = 1; i < points.Count; i++)
+            {
+                XYZ delta = points[i] - points[i - 1];
+                delta -= view.ViewDirection * delta.DotProduct(view.ViewDirection);
+                if (delta.GetLength() > longest.GetLength()) longest = delta;
+            }
+            double minVisualBarFt = UnitUtils.ConvertToInternalUnits(250.0, UnitTypeId.Millimeters);
+            if (longest.GetLength() >= minVisualBarFt) return longest.Normalize();
+
+            // Bar runs perpendicular to the section view (row of dots): orient along the set distribution direction.
+            var active = Enumerable.Range(0, bar.NumberOfBarPositions).Where(i => bar.DoesBarExistAtPosition(i)).ToList();
+            if (active.Count >= 2)
+            {
+                var c0 = bar.GetTransformedCenterlineCurves(false, false, true, MultiplanarOption.IncludeAllMultiplanarCurves, active.First());
+                var c1 = bar.GetTransformedCenterlineCurves(false, false, true, MultiplanarOption.IncludeAllMultiplanarCurves, active.Last());
+                if (c0.Count > 0 && c1.Count > 0)
+                {
+                    XYZ dist = c1[0].GetEndPoint(0) - c0[0].GetEndPoint(0);
+                    dist -= view.ViewDirection * dist.DotProduct(view.ViewDirection);
+                    if (dist.GetLength() > 1e-7) return dist.Normalize();
+                }
+            }
+            return longest.GetLength() > 1e-7 ? longest.Normalize() : view.RightDirection.Normalize();
+        }
+
         private static XYZ Project(View view,XYZ point)=>point-view.ViewDirection*(point-view.Origin).DotProduct(view.ViewDirection);
         private static IList<XYZ> BarPoints(Rebar bar)
         {

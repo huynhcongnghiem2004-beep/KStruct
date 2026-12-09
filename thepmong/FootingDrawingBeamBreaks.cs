@@ -122,7 +122,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
         private static IList<XYZ> ClipToViewDepth(View view,XYZ[] triangle)
         {
-            if(!(view is ViewSection))return triangle;
+            if(!(view is ViewSection) || view.IsCallout)return triangle;
             BoundingBoxXYZ crop=view.CropBox;Transform inv=crop.Transform.Inverse;
             var polygon=FootingDrawingMath.ClipDepth(triangle.Select(p=>{XYZ q=inv.OfPoint(p);return new DrawingPoint3(q.X,q.Y,q.Z);}),crop.Min.Z,crop.Max.Z);
             return polygon.Select(p=>crop.Transform.OfPoint(new XYZ(p.X,p.Y,p.Z))).ToList();
@@ -137,7 +137,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if(item is Solid solid&&solid.Volume>1e-9)
                 {
                     Solid visible=solid;
-                    if(view is ViewSection)
+                    if(view is ViewSection && !view.IsCallout)
                     {
                         // Clip the solid first, retaining cap faces when both original beam ends lie outside the slab.
                         BoundingBoxXYZ crop=view.CropBox;XYZ z=crop.Transform.BasisZ.Normalize();

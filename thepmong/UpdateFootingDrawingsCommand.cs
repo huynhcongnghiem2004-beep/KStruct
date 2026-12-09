@@ -94,7 +94,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     double margin = 300;
                                     FootingDrawingStorage.TryRead(view, out string ignoredHost, out string role, out margin);
                                     FootingDrawingProfile pose=FootingDrawingDetailState.Read(view,footing,out IList<string> linked);
-                                    if(pose!=null)FootingDrawingBuilder.FollowHostPose(view,footing,pose);
+                                    if(pose!=null && !view.IsCallout)FootingDrawingBuilder.FollowHostPose(view,footing,pose);
                                     if (view is ViewSection detailAxis && detailAxis.ViewType == ViewType.Detail &&
                                         (role == "Detail-X" || role == "Detail-Y"))
                                     {
@@ -116,7 +116,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     FootingDrawingProfile options = FootingDrawingDetailState.Read(view, footing, out IList<string> targetIds);
                                     if (options == null) continue;
-                                    if (view is ViewPlan callout && options.HasDetails)
+                                    FootingDrawingStorage.TryRead(view, out string tagHost, out string tagRole, out double tagMargin);
+                                    bool isPlanView = view is ViewPlan || (view.IsCallout && FootingDrawingBuilder.IsPlanRole(tagRole));
+                                    if (isPlanView && view.IsCallout && options.HasDetails)
                                     {
                                         var targets = targetIds.Select(id => doc.GetElement(id)).OfType<ViewSection>()
                                             .Where(section => FootingDrawingStorage.TryRead(section, out string targetHost, out string targetRole, out double targetMargin) &&
@@ -124,21 +126,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                                 (targetRole.StartsWith("Detail-", StringComparison.Ordinal) || targetRole.StartsWith("Section-", StringComparison.Ordinal))).ToList();
                                         if (targets.Count == 0) throw new InvalidOperationException("Thiếu Detail View liên kết hoặc bộ cũ dùng Section View; hãy tạo lại hồ sơ bằng Detail.");
                                         if (targets.Count < targetIds.Count)
-                                            warnings.Add(callout.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
-                                        FootingDrawingDetailLinks.Refresh(doc, footing, callout, targets, warnings);
+                                            warnings.Add(view.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
+                                        FootingDrawingDetailLinks.Refresh(doc, footing, view, targets, warnings);
                                     }
-                                    FootingDrawingStorage.TryRead(view, out string tagHost, out string tagRole, out double tagMargin);
-                                    if (options.UsePlanBendingDetails && view is ViewPlan bendingPlan && (tagRole == "Plan-Top" || tagRole == "Plan-Bot"))
+                                    if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
-                                        FootingPlanBendingDetailBuilder.Refresh(doc, bendingPlan, footing, options, tagRole == "Plan-Top", warnings);
-                                        FootingPlanRebarAnnotationBuilder.Refresh(doc, bendingPlan, footing, tagRole == "Plan-Top", options, warnings);
+                                        FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                     }
-                                    else if (options.UsePlanDetailComponents && view is ViewPlan plan && (tagRole == "Plan-Top" || tagRole == "Plan-Bot"))
+                                    else if (options.UsePlanDetailComponents && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
-                                        FootingPlanDetailComponentBuilder.Refresh(doc, plan, footing, options, tagRole == "Plan-Top", warnings);
-                                        FootingPlanRebarAnnotationBuilder.Refresh(doc, plan, footing, tagRole == "Plan-Top", options, warnings);
+                                        FootingPlanBendingDetailBuilder.ClearAll(view, footing);
+                                        FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
+                                        FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, tagRole == "Plan-Top", options, warnings);
                                     }
-                                    else FootingDrawingRebarMultiTags.Refresh(doc, footing, view, tagRole, options, warnings);
+                                    else
+                                    {
+                                        if (isPlanView) FootingPlanBendingDetailBuilder.ClearAll(view, footing);
+                                        FootingDrawingRebarMultiTags.Refresh(doc, footing, view, tagRole, options, warnings);
+                                    }
                                     if (view is ViewSection pileSection &&
                                         (tagRole == "Detail-X" || tagRole == "Detail-Y"))
                                         FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, options, warnings);

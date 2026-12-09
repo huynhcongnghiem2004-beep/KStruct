@@ -7,12 +7,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingDetailLinks
     {
-        internal static void Refresh(Document doc,FamilyInstance host,ViewPlan callout,IList<ViewSection> details,IList<string> warnings)
+        internal static void Refresh(Document doc,FamilyInstance host,View callout,IList<ViewSection> details,IList<string> warnings)
         {
             Refresh(doc,host,new[]{callout},details,warnings);
         }
 
-        internal static void Refresh(Document doc,FamilyInstance host,IList<ViewPlan> callouts,IList<ViewSection> details,IList<string> warnings)
+        internal static void Refresh(Document doc,FamilyInstance host,IList<View> callouts,IList<ViewSection> details,IList<string> warnings)
         {
             if(callouts==null||callouts.Count==0||callouts.Any(callout=>callout==null||!callout.IsCallout))
                 throw new InvalidOperationException("Ký hiệu Detail gốc cần hiển thị trên callout móng.");
@@ -20,7 +20,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Cần Detail View do KStruct tạo cho đúng móng.");
 
             var category=new ElementId(BuiltInCategory.OST_Sections);
-            foreach(ViewPlan callout in callouts)
+            foreach(View callout in callouts)
             {
                 // Migrate old drawings: delete only the extra reference markers owned by this command.
                 // Never delete a Detail view or a manually created reference marker.
@@ -39,10 +39,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
 
-            var plans=new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
-                .Where(plan=>!plan.IsTemplate).ToList();
+            var plans=new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                .Where(v=>!v.IsTemplate && (v is ViewPlan || (v is ViewSection && v.ViewType==ViewType.Detail && v.IsCallout)))
+                .ToList();
             var savedLinks=new Dictionary<long,HashSet<string>>();
-            foreach(ViewPlan plan in plans.Where(plan=>plan.IsCallout))
+            foreach(View plan in plans.Where(plan=>plan.IsCallout))
             {
                 FootingDrawingProfile options=FootingDrawingDetailState.Read(plan,host,out IList<string> targets);
                 if(options!=null && targets.Count>0)
@@ -61,12 +62,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
 
             var ownedCalloutIds = new HashSet<long>(callouts.Select(c => c.Id.Value));
-            foreach(ViewPlan plan in plans)
+            foreach(View plan in plans)
             {
                 var toUnhide=new List<ElementId>();
                 var toHide=new List<ElementId>();
                 foreach(ViewSection detail in details)
                 {
+                    if(plan.Id==detail.Id)continue;
                     bool hidden=detail.IsHidden(plan);
                     if(allowedByDetail[detail.Id.Value].Contains(plan.Id.Value))
                     {
@@ -110,12 +112,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         else if(!scale.Set(required))warnings.Add(detail.Name+": Revit chưa nhận ngưỡng hiển thị ký hiệu theo tỷ lệ.");
                     }
                 }
-                foreach(ViewPlan callout in callouts)
+                foreach(View callout in callouts)
                     if(callout.GetReferenceSections().Any(id=>ReferenceableViewUtils.GetReferencedViewId(doc,id)==detail.Id))
                         warnings.Add(callout.Name+": còn reference thủ công tới "+detail.Name+"; lệnh giữ nguyên, hãy kiểm tra ký hiệu trùng.");
             }
             doc.Regenerate();
-            foreach(ViewPlan callout in callouts)
+            foreach(View callout in callouts)
             {
                 var visible=new HashSet<ElementId>(new FilteredElementCollector(doc,callout.Id).ToElementIds());
                 var visibleViewerNames=new HashSet<string>(

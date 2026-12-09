@@ -96,7 +96,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 else if (obj is GeometryInstance instance) CollectHorizontalLoops(instance.GetInstanceGeometry(), loops);
             }
         }
-        internal static void SetPlanCrop(ViewPlan view, FamilyInstance host, double marginMm, IList<string> warnings = null)
+        internal static void SetPlanCrop(View view, FamilyInstance host, double marginMm, IList<string> warnings = null)
         {
             List<XYZ> points = Rectangle(host, marginMm, warnings);
             XYZ normal = view.ViewDirection.Normalize();

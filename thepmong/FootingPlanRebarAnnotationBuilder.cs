@@ -41,7 +41,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch { return bar.UniqueId; }
         }
-        internal static void Refresh(Document doc, ViewPlan view, FamilyInstance host, bool top,
+        internal static void Refresh(Document doc, View view, FamilyInstance host, bool top,
             FootingDrawingProfile profile, IList<string> warnings)
         {
             var previous = FootingDrawingDetailState.Annotations(view, host, Kind).OfType<TextNote>().ToList();
@@ -102,20 +102,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
             TextNoteType textType = SelectTextNoteType(doc);
             if (textType == null) throw new InvalidOperationException("Không có TextNoteType để ghi chú thép trên mặt bằng.");
             var vertices = FootingDrawingGeometry.Rectangle(host, 0);
+            double minRight = vertices.Min(p => p.DotProduct(view.RightDirection));
             double maxRight = vertices.Max(p => p.DotProduct(view.RightDirection));
+            double minUp = vertices.Min(p => p.DotProduct(view.UpDirection));
             double maxUp = vertices.Max(p => p.DotProduct(view.UpDirection));
+            double centerRight = (minRight + maxRight) * 0.5;
+            double centerUp = (minUp + maxUp) * 0.5;
             XYZ origin = view.Origin;
             // TextNote position is in model units, scaled from a paper annotation offset.
-            double step = UnitUtils.ConvertToInternalUnits(5.5 * view.Scale, UnitTypeId.Millimeters);
-            double offset = UnitUtils.ConvertToInternalUnits(8.0 * view.Scale, UnitTypeId.Millimeters);
+            double step = UnitUtils.ConvertToInternalUnits(4.5 * view.Scale, UnitTypeId.Millimeters);
+            double offset = UnitUtils.ConvertToInternalUnits(3.5 * view.Scale, UnitTypeId.Millimeters);
             if (view.AreAnnotationCategoriesHidden)
                 throw new InvalidOperationException("View/template đang ẩn toàn bộ Annotation; không thể ghi chú thép.");
             var newly = new List<TextNote>();
+            int xIndex = 0, yIndex = 0;
             for (int i = 0; i < notes.Count; i++)
             {
-                // Use viewport directions so note text remains horizontal after footing rotation.
-                XYZ p = origin + view.RightDirection * (maxRight + offset - origin.DotProduct(view.RightDirection)) +
-                    view.UpDirection * (maxUp - i * step - origin.DotProduct(view.UpDirection));
+                // Place X-bar notes near the bottom edge and Y-bar notes near the right edge, right beside the 2D detail.
+                bool isY = notes[i].Direction == "Y";
+                double rCoord = isY ? (maxRight + offset) : centerRight;
+                double uCoord = isY ? (centerUp - yIndex++ * step) : (minUp - offset - xIndex++ * step);
+                XYZ p = origin + view.RightDirection * (rCoord - origin.DotProduct(view.RightDirection)) +
+                    view.UpDirection * (uCoord - origin.DotProduct(view.UpDirection));
                 p = p - view.ViewDirection * (p - origin).DotProduct(view.ViewDirection);
                 TextNote existing = previous.FirstOrDefault(t => FootingDrawingDetailState.SourceId(t) == notes[i].Source);
                 if (existing != null)
