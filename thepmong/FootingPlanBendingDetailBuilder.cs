@@ -365,23 +365,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
 
-            double headU = 0, headV = 0;
+            double anchorU = 0, anchorV = 0;
+            double headU = 0, headV = -tagGapFt;
             if (TryGetRelativeSpan(item.BendingDetail, view, footCenter, uAxis, out double bdMinU, out double bdMaxU) &&
                 TryGetRelativeSpan(item.BendingDetail, view, footCenter, vAxis, out double bdMinV, out double bdMaxV))
             {
                 if (item.AlongU)
                 {
                     double shiftLeft = Math.Min(halfU * 0.22, UnitUtils.ConvertToInternalUnits(8.0 * view.Scale, UnitTypeId.Millimeters));
-                    headU = 0.5 * (bdMinU + bdMaxU) - shiftLeft;
-                    headV = bdMinV + tagGapFt;
+                    anchorU = 0.5 * (bdMinU + bdMaxU) - shiftLeft;
+                    anchorV = bdMinV;
+                    headU = anchorU;
+                    headV = anchorV - tagGapFt;
                 }
                 else
                 {
-                    headU = bdMaxU - tagGapFt;
-                    headV = 0.5 * (bdMinV + bdMaxV);
+                    anchorU = bdMaxU;
+                    anchorV = 0.5 * (bdMinV + bdMaxV);
+                    headU = anchorU + tagGapFt;
+                    headV = anchorV;
                 }
             }
 
+            XYZ anchor = Project(view, footCenter + uAxis * anchorU + vAxis * anchorV);
             XYZ head = Project(view, footCenter + uAxis * headU + vAxis * headV);
             TagOrientation orientation = item.AlongU
                 ? (Math.Abs(uAxis.DotProduct(right)) >= Math.Abs(uAxis.DotProduct(up)) ? TagOrientation.Horizontal : TagOrientation.Vertical)
@@ -405,12 +411,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     sub.Start();
                     try
                     {
-                        IndependentTag tag = IndependentTag.Create(doc, tagType.Id, view.Id, candidate, false, orientation, head);
-                        if (tag == null)
-                        {
-                            sub.RollBack();
-                            continue;
-                        }
+                        IndependentTag tag = FootingDrawingRebarMultiTags.CreateTagWithLeader(doc, view, tagType,
+                            candidate, orientation, anchor, head);
                         doc.Regenerate();
                         var visibleTags = new FilteredElementCollector(doc, view.Id)
                             .OfCategory(BuiltInCategory.OST_RebarTags).ToElementIds();

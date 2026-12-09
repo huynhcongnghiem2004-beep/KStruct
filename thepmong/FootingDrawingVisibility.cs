@@ -15,23 +15,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             type == ViewType.FloorPlan || type == ViewType.EngineeringPlan ||
             type == ViewType.CeilingPlan || type == ViewType.AreaPlan;
 
-        internal static bool IsTemplateCompatible(View view, View template)
-        {
-            if (view == null || template == null) return true;
-            if (view.ViewType == ViewType.Detail || view.ViewType == ViewType.Section || view.ViewType == ViewType.Elevation)
-                return IsDetailTemplateType(template.ViewType);
-            if (view is ViewPlan)
-                return IsPlanTemplateType(template.ViewType);
-            return view.ViewType == template.ViewType;
-        }
-
-        // Copy formatting once so range/visibility can be adjusted locally, without editing the project template.
         internal static void ApplyTemplate(View view, View template, bool snapshot)
         {
-            if (template != null && !IsTemplateCompatible(view, template))
+            if (template != null && !view.IsValidViewTemplate(template.Id))
                 throw new InvalidOperationException("View Template '" + template.Name + "' (" + template.ViewType +
-                    ") không tương thích với view '" + view.Name + "' (" + view.ViewType +
-                    "). Callout mặt bằng dạng Detail cần chọn View Template thuộc nhóm Detail / Section / Elevation.");
+                    ") không tương thích với view '" + view.Name + "' (" + view.ViewType + ").");
             if (snapshot)
             {
                 view.ViewTemplateId = ElementId.InvalidElementId;
@@ -129,12 +117,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var field = schema.GetField("Group");
             return field == null ? null : entity.Get<string>(field);
         }
-        internal static DrawingViewRange ConfigurePlanRangeAndDisplay(View view, FamilyInstance host, bool snapshotTemplate,
+        internal static DrawingViewRange ConfigurePlanRangeAndDisplay(View view, FamilyInstance host,
             IList<BoundingBoxXYZ> extraBoxes = null, IList<string> warnings = null)
         {
             Document doc = view.Document;
-            if (snapshotTemplate && view.ViewTemplateId != ElementId.InvalidElementId)
-                view.ViewTemplateId = ElementId.InvalidElementId;
             BoundingBoxXYZ hostBox = host.get_BoundingBox(null);
             if (hostBox == null) throw new InvalidOperationException("Không đọc được cao độ móng.");
             Level level = view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
@@ -211,7 +197,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             return limits;
         }
-        internal static void Configure(View view, FamilyInstance host, bool top, bool snapshotTemplate, IList<string> warnings)
+        internal static void Configure(View view, FamilyInstance host, bool top, IList<string> warnings)
         {
             Document doc=view.Document;
             var bars=new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(r=>r.GetHostId()==host.Id).ToList();
@@ -219,7 +205,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(hostBox==null) throw new InvalidOperationException("Không đọc được cao độ móng.");
             var selected=bars.Where(r=>InLayer(r,hostBox,top)).ToList();
             var boxes=selected.Select(r=>r.get_BoundingBox(null)).Where(b=>b!=null).ToList();
-            DrawingViewRange limits = ConfigurePlanRangeAndDisplay(view, host, snapshotTemplate, boxes, warnings);
+            DrawingViewRange limits = ConfigurePlanRangeAndDisplay(view, host, boxes, warnings);
             Level level=view.GenLevel ?? doc.GetElement(host.LevelId) as Level;
             if(view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
             {

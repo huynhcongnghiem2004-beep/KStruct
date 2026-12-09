@@ -1,14 +1,14 @@
 # Callout, hiển thị thép và Breakline dầm — Revit 2024
 
-## Callout mặt bằng → ký hiệu gốc của Detail A–A/B–B
+## Callout mặt bằng → ký hiệu cắt Detail A–A/B–B
 
-Tạo callout mặt bằng trước, rồi tạo Detail View thuộc `ViewFamily.Detail` bằng `ViewSection.CreateDetail`. Hiển thị ký hiệu gốc của các Detail trên callout, không gọi `CreateReferenceSection` hoặc tạo Reference Other View. Revit API dùng lớp `ViewSection` cho cả Detail và Section; view đích vẫn được kiểm tra là `ViewType.Detail`.
+Tạo callout mặt bằng trước, rồi tạo Detail View thuộc `ViewFamily.Detail` bằng `ViewSection.CreateDetail`. Ưu tiên ký hiệu gốc. Nếu Revit không trả về ký hiệu gốc trên callout và chưa có tham chiếu, tạo ký hiệu tham chiếu tới chính Detail đã có, không tạo thêm mặt cắt. Revit API dùng lớp `ViewSection` cho cả Detail và Section; view đích vẫn được kiểm tra là `ViewType.Detail`.
 
 Lưu đầy đủ metadata và liên kết trước khi điều chỉnh ký hiệu. Hai callout thép trên/dưới cùng bộ hồ sơ có thể hiển thị cùng ký hiệu gốc. Ký hiệu gốc của Detail do lệnh sở hữu được ẩn trong các ViewPlan khác để không xuất hiện dư trên mặt bằng tổng hoặc callout khác. Không ẩn/xóa reference thủ công, không sửa các ký hiệu của view ngoài bộ hồ sơ.
 
-Khi cập nhật hồ sơ cũ, gỡ các reference phụ được đánh dấu DetailReference của KStruct trên callout và bỏ ẩn ký hiệu gốc; giữ Detail, viewport, dim/tag và reference thủ công. Nếu xóa reference gây cascade sang đối tượng không thuộc lệnh, rollback như cơ chế bảo vệ sẵn có.
+Khi cập nhật, dùng lại ký hiệu tham chiếu đã có để tránh tạo trùng. Chỉ gỡ ký hiệu tham chiếu do KStruct tạo cho cùng Detail khi ký hiệu gốc đã hiện; giữ Detail, viewport và reference thủ công. Nếu xóa reference gây cascade sang đối tượng không thuộc lệnh, rollback như cơ chế bảo vệ sẵn có.
 
-Lệnh bật category ký hiệu trên callout và điều chỉnh ngưỡng ẩn theo tỷ lệ của Detail khi tham số cho phép. Không giả lập Parent View bằng cách ghi tên/giá trị enum suy đoán. `CreateDetail` không nhận parent view ID; vì vậy cần kiểm tra Show in/Parent View, crop và template trực tiếp trong Revit 2024. Nếu collector chưa trả về ký hiệu gốc, lệnh báo cảnh báo và không tạo reference phụ để che lỗi.
+Lệnh bật category ký hiệu trên callout và điều chỉnh ngưỡng ẩn theo tỷ lệ của Detail khi tham số cho phép. Không giả lập Parent View bằng cách ghi tên/giá trị enum suy đoán. `CreateDetail` không nhận parent view ID; vì vậy cần kiểm tra Show in/Parent View, crop và template trực tiếp trong Revit 2024. Nếu không xác minh được ký hiệu dự phòng hiện sau khi tạo, lệnh báo kiểm tra crop và View Template.
 
 UI chỉ liệt kê Detail Type, lưu riêng DetailTypeName. SectionTypeName cũ chỉ dùng đọc XML; không tự đổi Section Type thành Detail. Lựa chọn A–A/B–B độc lập vẫn được giữ.
 
@@ -19,7 +19,7 @@ UI chỉ liệt kê Detail Type, lưu riêng DetailTypeName. SectionTypeName cũ
 - Chuyển Structural/Fine, bật category Rebar, bỏ ẩn riêng những thanh thuộc lớp cần xem, bật `SetUnobscuredInView` để không bị bê tông che, bật các filter đang ẩn nhóm thép trong chính view đó.
 - Khi có metadata của lệnh thép móng, phân lớp theo tên nhóm Bottom/Top/SideTies; nếu không, xét các đoạn ngang của centerline thay cho tâm bounding box có thể bị lệch bởi móc neo. Thanh không phân loại rõ được giữ hiển thị thay vì đoán rồi ẩn.
 - Thép lớp còn lại được ẩn riêng trong view. Chạy cập nhật sẽ bỏ ẩn lại đúng thanh mới thuộc lớp chọn, không chỉ thêm danh sách ẩn.
-- Tùy chọn **Áp template một lần, chỉnh view riêng** mặc định bật: `ApplyViewTemplateParameters` sao chép định dạng rồi không giữ liên kết template, để range/visibility của hồ sơ được điều chỉnh độc lập. Template gốc và view khác không bị sửa. Nếu tắt, giữ liên kết và báo lỗi khi template ngăn thay đổi cần thiết.
+- Mặc định view giữ liên kết với View Template đã chọn. Nếu template quản lý tỷ lệ, lệnh giữ tỷ lệ template và báo khi nó khác tỷ lệ đã nhập. Bật **Chỉ sao chép template (không liên kết)** để lấy định dạng một lần và chỉnh riêng từng view. Thiết lập đã lưu trước đó được giữ nguyên; template gốc không bị chỉnh sửa.
 
 Phạm vi là Rebar có host đúng móng; không tạo thêm thép hoặc xác nhận thiết kế chỉ để làm view nhìn thấy thép. Filter đồ họa đặc biệt, phase/design option, family hoặc workset có thể cần đối chiếu thêm trên mô hình thực.
 
@@ -68,7 +68,7 @@ View hoặc tiêu đề vượt ô bố trí, hoặc có khả năng chồng n�
 
 ## Chọn riêng Detail A–A và B–B
 
-Hai checkbox độc lập cho phép tạo chỉ A–A, chỉ B–B, cả hai hoặc chỉ mặt bằng khi tắt cả hai. Mỗi Detail được chọn vẫn dùng ký hiệu gốc trên callout; chọn một Detail sẽ bật callout và ít nhất một mặt bằng. Offset và đảo hướng của mặt cắt bị tắt sẽ khóa nhập. Preview mặt bằng/sheet, tạo view, mã vai trò X/Y và danh sách liên kết chỉ dùng những Detail được chọn; chỉ B–B vẫn mang vai trò Detail-Y.
+Hai checkbox độc lập cho phép tạo chỉ A–A, chỉ B–B, cả hai hoặc chỉ mặt bằng khi tắt cả hai. Mỗi Detail được chọn có ký hiệu cắt trên callout; chọn một Detail sẽ bật callout và ít nhất một mặt bằng. Offset và đảo hướng của mặt cắt bị tắt sẽ khóa nhập. Preview mặt bằng/sheet, tạo view, mã vai trò X/Y và danh sách liên kết chỉ dùng những Detail được chọn; chỉ B–B vẫn mang vai trò Detail-Y.
 
 Lựa chọn A/B được lưu trong preset và lựa chọn lần trước. Preset cũ chưa có hai trường mới dùng công tắc CreateSections cũ: bật tạo cả hai, tắt không tạo Detail nào. Type, template, tỷ lệ và chiều sâu nhìn hiện vẫn dùng chung cho các Detail được bật.
 

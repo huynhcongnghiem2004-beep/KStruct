@@ -162,6 +162,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
         }
+        internal static IndependentTag CreateTagWithLeader(Document doc, View view, ElementType type,
+            Reference reference, TagOrientation orientation, XYZ anchor, XYZ head)
+        {
+            IndependentTag tag = IndependentTag.Create(doc, type.Id, view.Id, reference, true, orientation, anchor);
+            if (tag == null) throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+            if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+            {
+                tag.LeaderEndCondition = LeaderEndCondition.Free;
+                tag.SetLeaderEnd(tag.GetTaggedReferences().FirstOrDefault() ?? reference, anchor);
+            }
+            tag.TagHeadPosition = head;
+            return tag;
+        }
+
         private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
             FootingDrawingProfile profile, ElementType tagType, IList<string> warnings)
         {
@@ -238,8 +252,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             int mult = (attemptShift + 1) / 2;
                             head = Project(view, mid + perp * offsetFt + (horizontal ? right : up) * (sign * mult * minSepRight));
                         }
-                        IndependentTag tag = IndependentTag.Create(doc, tagType.Id, view.Id, new Reference(bar), false, orientation, head);
-                        if (tag == null) throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+                        IndependentTag tag = CreateTagWithLeader(doc, view, tagType, new Reference(bar), orientation, mid, head);
+                        doc.Regenerate();
+                        if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
+                            .ToElementIds().Contains(tag.Id))
+                            throw new InvalidOperationException("Tag đã tạo nhưng chưa hiển thị; kiểm tra crop và View Template.");
                         FootingDrawingDetailState.Mark(tag, host, view, TagKind, bar.UniqueId);
                         if (sub.Commit() != TransactionStatus.Committed)
                             throw new InvalidOperationException("Không commit được Rebar Tag.");

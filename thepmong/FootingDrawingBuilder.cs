@@ -92,18 +92,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (!names.Contains(view.Name)) names.Add(view.Name);
                 index++;
             }
-            // Save every view/link first so Top and Bot callouts can share the native Detail markers.
-            if (linkedDetails.Count > 0)
-            {
-                List<View> callouts = outputs.Where(output => IsPlanRole(output.Role) && output.View != null && output.View.IsCallout)
-                    .Select(output => output.View).ToList();
-                FootingDrawingDetailLinks.Refresh(doc, footing, callouts, linkedDetails, warnings);
-            }
             if (p.UseDetailedLayout) FootingDrawingSheetLayout.Place(doc, sheet, outputs.Select(x => x.View).ToList(), p, warnings);
             else
             {
                 PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings);
                 FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList(), warnings);
+            }
+            // Use the final viewport scales when checking marker visibility.
+            if (linkedDetails.Count > 0)
+            {
+                List<View> callouts = outputs.Where(output => IsPlanRole(output.Role) && output.View != null && output.View.IsCallout)
+                    .Select(output => output.View).ToList();
+                FootingDrawingDetailLinks.Refresh(doc, footing, callouts, linkedDetails, warnings);
             }
             return sheet;
         }
@@ -145,21 +145,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-" + layer), names);
             names.Add(view.Name);
             FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
-            SetViewScaleOrThrow(view, p.PlanScale, "mặt bằng");
+            SetViewScale(view, p.PlanScale, warnings);
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
+            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
             if (p.UsePlanBendingDetails)
             {
-                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
+                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
                 FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, p, topLayer, warnings,
                     config.PlanBendingDetailType, config.RebarTagType);
             }
             else if (p.UsePlanDetailComponents)
             {
-                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
+                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
             }
-            else FootingDrawingVisibility.Configure(view, footing, topLayer, p.ApplyViewTemplatesOnce, warnings);
-            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
+            else FootingDrawingVisibility.Configure(view, footing, topLayer, warnings);
             return view;
         }
 
@@ -235,7 +235,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
-                SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
+                SetViewScale(view, p.SectionScale, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 result.Add(view);
             }
@@ -303,7 +303,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
-                SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
+                SetViewScale(view, p.SectionScale, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
@@ -476,18 +476,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch (Exception ex) { warnings.Add("Bỏ qua tag cho " + target.Id.Value + " trong " + view.Name + ": " + ex.Message); }
         }
 
-        private static void SetViewScaleOrThrow(View view, int targetScale, string label)
+        private static void SetViewScale(View view, int targetScale, IList<string> warnings)
         {
             if (view.Scale == targetScale) return;
-            try { view.Scale = targetScale; }
-            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            View template = view.Document.GetElement(view.ViewTemplateId) as View;
+            if (template != null)
             {
-                throw new InvalidOperationException("Template " + label + " đang khóa tỷ lệ 1:" + view.Scale +
-                    " (khác 1:" + targetScale + "). Hãy bật 'Áp template một lần' hoặc chọn template phù hợp.", ex);
+                var controlled = template.GetTemplateParameterIds()
+                    .Except(template.GetNonControlledTemplateParameterIds());
+                var scaleParameters = new[] { BuiltInParameter.VIEW_SCALE, BuiltInParameter.VIEW_SCALE_PULLDOWN_METRIC,
+                    BuiltInParameter.VIEW_SCALE_PULLDOWN_IMPERIAL };
+                if (scaleParameters.Select(id => new ElementId(id)).Intersect(controlled).Any())
+                {
+                    warnings.Add(view.Name + ": giữ tỷ lệ 1:" + view.Scale +
+                        " theo View Template thay cho 1:" + targetScale + " đã chọn.");
+                    return;
+                }
             }
-            if (view.Scale != targetScale)
-                throw new InvalidOperationException("Template " + label + " khóa tỷ lệ 1:" + view.Scale +
-                    " khác tỷ lệ đã chọn 1:" + targetScale + ".");
+            view.Scale = targetScale;
         }
 
         private static void TrySetSectionDisplay(ViewSection view, IList<string> warnings)
@@ -645,9 +651,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 // Do not re-enable Rebar or alter view filters when recomputing the crop.
                 if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
                     FootingDrawingVisibility.Configure(view, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
-                        saved?.ApplyViewTemplatesOnce ?? true, warnings ?? new List<string>());
+                        warnings ?? new List<string>());
                 else
-                    FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, saved.ApplyViewTemplatesOnce, null, warnings);
+                    FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
             }
         }
         private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex, IList<string> warnings)

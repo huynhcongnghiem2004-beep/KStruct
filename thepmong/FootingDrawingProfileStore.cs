@@ -47,7 +47,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public string FoundationTagFamily { get; set; }
         public string FoundationTagType { get; set; }
         public string DimensionTypeName { get; set; }
-        public bool ApplyViewTemplatesOnce { get; set; } = true;
+        public bool ApplyViewTemplatesOnce { get; set; }
         public bool CreateBeamBreakLines { get; set; } = true;
         public string BreakLineFamily { get; set; }
         public string BreakLineType { get; set; }
