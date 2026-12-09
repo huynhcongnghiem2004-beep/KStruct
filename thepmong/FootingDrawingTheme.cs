@@ -263,6 +263,40 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     </ControlTemplate.Triggers>
                 </ControlTemplate>")));
             resources[typeof(TabItem)] = tabItemStyle;
+
+            var listBoxStyle = new Style(typeof(ListBox));
+            listBoxStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeCard")));
+            listBoxStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeStrong")));
+            listBoxStyle.Setters.Add(new Setter(WpfControl.BorderBrushProperty, new DynamicResourceExtension("ThemeInputBorder")));
+            listBoxStyle.Setters.Add(new Setter(WpfControl.BorderThicknessProperty, new Thickness(1)));
+            resources[typeof(ListBox)] = listBoxStyle;
+
+            var listBoxItemStyle = new Style(typeof(ListBoxItem));
+            listBoxItemStyle.Setters.Add(new Setter(WpfControl.BackgroundProperty, Brushes.Transparent));
+            listBoxItemStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeText")));
+            listBoxItemStyle.Setters.Add(new Setter(WpfControl.PaddingProperty, new Thickness(8, 5, 8, 5)));
+            listBoxItemStyle.Triggers.Add(new Trigger
+            {
+                Property = ListBoxItem.IsSelectedProperty,
+                Value = true,
+                Setters =
+                {
+                    new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeBlueSurface")),
+                    new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeBlueHeading")),
+                    new Setter(WpfControl.FontWeightProperty, FontWeights.SemiBold)
+                }
+            });
+            listBoxItemStyle.Triggers.Add(new Trigger
+            {
+                Property = UIElement.IsMouseOverProperty,
+                Value = true,
+                Setters = { new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeHover")) }
+            });
+            resources[typeof(ListBoxItem)] = listBoxItemStyle;
+
+            var radioStyle = new Style(typeof(RadioButton));
+            radioStyle.Setters.Add(new Setter(WpfControl.ForegroundProperty, new DynamicResourceExtension("ThemeText")));
+            resources[typeof(RadioButton)] = radioStyle;
         }
 
         internal static FootingPreviewPalette GetPreviewPalette(bool dark)

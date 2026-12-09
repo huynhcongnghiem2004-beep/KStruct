@@ -54,6 +54,7 @@ namespace SDK_HD.KStruct.RevitPreview
         public List<double[]> BreakLineSegments { get; set; }
         public List<BeamRebarSimSupport> Supports { get; set; } = new List<BeamRebarSimSupport>();
         public List<BeamRebarSimBar> Bars { get; set; } = new List<BeamRebarSimBar>();
+        public bool IsDark { get; set; }
     }
 
     /// <summary>
@@ -66,6 +67,7 @@ namespace SDK_HD.KStruct.RevitPreview
         {
             if (canvas == null || input == null) return;
             canvas.Children.Clear();
+            canvas.Background = input.IsDark ? RevitDraftingPrimitives.Brush("#0F172A") : RevitDraftingPrimitives.Brush("#E2E8F0");
 
             double w = Math.Max(680, canvas.ActualWidth > 10 ? canvas.ActualWidth : 860);
             double h = Math.Max(520, canvas.ActualHeight > 10 ? canvas.ActualHeight : 560);
