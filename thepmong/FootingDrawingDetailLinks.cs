@@ -7,6 +7,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingDetailLinks
     {
+        private const string ReferenceKind = "DetailReference";
+
         internal static void Refresh(Document doc,FamilyInstance host,View callout,IList<ViewSection> details,IList<string> warnings)
         {
             Refresh(doc,host,new[]{callout},details,warnings);
@@ -19,23 +21,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(details.Count==0 || details.Any(detail=>detail.ViewType!=ViewType.Detail || !FootingDrawingDetailState.OwnsView(detail,host)))
                 throw new InvalidOperationException("Cần Detail View do KStruct tạo cho đúng móng.");
 
-            var category=new ElementId(BuiltInCategory.OST_Sections);
+            var categories = new[] { new ElementId(BuiltInCategory.OST_Sections),
+                new ElementId(BuiltInCategory.OST_Viewers) };
             foreach(View callout in callouts)
             {
-                // Migrate old drawings: delete only the extra reference markers owned by this command.
-                // Never delete a Detail view or a manually created reference marker.
-                FootingDrawingDetailState.Clear(callout,host,"DetailReference");
                 if(callout.AreAnnotationCategoriesHidden)
                 {
                     try { callout.AreAnnotationCategoriesHidden=false; }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException)
                     { warnings?.Add(callout.Name+": View Template đang khóa ẩn Annotation Categories."); }
                 }
-                if(callout.CanCategoryBeHidden(category) && callout.GetCategoryHidden(category))
+                foreach (ElementId category in categories.Where(callout.CanCategoryBeHidden))
                 {
-                    try { callout.SetCategoryHidden(category,false); }
+                    if (!callout.GetCategoryHidden(category)) continue;
+                    try { callout.SetCategoryHidden(category, false); }
                     catch (Autodesk.Revit.Exceptions.InvalidOperationException)
-                    { warnings?.Add(callout.Name+": View Template đang khóa ẩn category Sections (ký hiệu mặt cắt)."); }
+                    { warnings?.Add(callout.Name+": View Template đang khóa ẩn ký hiệu mặt cắt."); }
                 }
             }
 
@@ -112,23 +113,72 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         else if(!scale.Set(required))warnings.Add(detail.Name+": Revit chưa nhận ngưỡng hiển thị ký hiệu theo tỷ lệ.");
                     }
                 }
-                foreach(View callout in callouts)
-                    if(callout.GetReferenceSections().Any(id=>ReferenceableViewUtils.GetReferencedViewId(doc,id)==detail.Id))
-                        warnings.Add(callout.Name+": còn reference thủ công tới "+detail.Name+"; lệnh giữ nguyên, hãy kiểm tra ký hiệu trùng.");
             }
             doc.Regenerate();
             foreach(View callout in callouts)
             {
                 var visible=new HashSet<ElementId>(new FilteredElementCollector(doc,callout.Id).ToElementIds());
-                var visibleViewerNames=new HashSet<string>(
-                    new FilteredElementCollector(doc,callout.Id).OfCategory(BuiltInCategory.OST_Viewers)
-                        .WhereElementIsNotElementType()
-                        .Select(e=>e.Name)
-                        .Where(name=>!string.IsNullOrWhiteSpace(name)),
-                    StringComparer.OrdinalIgnoreCase);
-                foreach(ViewSection detail in details.Where(detail=>!visible.Contains(detail.Id) && !visibleViewerNames.Contains(detail.Name)))
-                    warnings.Add(callout.Name+": chưa xác minh được ký hiệu gốc của "+detail.Name+
-                        "; kiểm tra Show in/Parent View, crop, template và tỷ lệ trong Revit. Không tạo Reference Other View thay thế.");
+                var references = callout.GetReferenceSections();
+                var visibleViewerNames = new HashSet<string>(
+                    new FilteredElementCollector(doc, callout.Id).OfCategory(BuiltInCategory.OST_Viewers)
+                        .WhereElementIsNotElementType().Where(element => !references.Contains(element.Id))
+                        .Select(element => element.Name), StringComparer.OrdinalIgnoreCase);
+                foreach (ViewSection detail in details)
+                {
+                    bool nativeVisible = visible.Contains(detail.Id) || visibleViewerNames.Contains(detail.Name);
+                    if (nativeVisible)
+                    {
+                        FootingDrawingDetailState.Clear(callout, host, ReferenceKind, detail.UniqueId);
+                        continue;
+                    }
+
+                    var existing = references.Where(id =>
+                        ReferenceableViewUtils.GetReferencedViewId(doc, id) == detail.Id).ToList();
+                    if (existing.Any(visible.Contains)) continue;
+                    if (existing.Count > 0)
+                    {
+                        warnings?.Add(callout.Name + ": ký hiệu tham chiếu tới " + detail.Name +
+                            " đã có nhưng chưa hiển thị; kiểm tra crop và View Template.");
+                        continue;
+                    }
+
+                    TryCreateReference(doc, callout, host, detail, warnings);
+                }
+            }
+        }
+
+        private static void TryCreateReference(Document doc, View callout, FamilyInstance host,
+            ViewSection detail, IList<string> warnings)
+        {
+            using (var attempt = new SubTransaction(doc))
+            {
+                attempt.Start();
+                try
+                {
+                    // Use the actual cut orientation/location, including any automatic pile-row offset.
+                    XYZ axis = detail.RightDirection.Normalize();
+                    XYZ origin = detail.Origin;
+                    var span = FootingDrawingGeometry.WorldVertices(host)
+                        .Select(point => (point - origin).DotProduct(axis)).ToList();
+                    XYZ head = global::KStruct.Core.RebarTagPlacement.ProjectToView(callout, origin + axis * span.Min());
+                    XYZ tail = global::KStruct.Core.RebarTagPlacement.ProjectToView(callout, origin + axis * span.Max());
+                    var before = new HashSet<ElementId>(callout.GetReferenceSections());
+                    ViewSection.CreateReferenceSection(doc, callout.Id, detail.Id, head, tail);
+                    doc.Regenerate();
+                    ElementId markerId = callout.GetReferenceSections().Single(id => !before.Contains(id) &&
+                        ReferenceableViewUtils.GetReferencedViewId(doc, id) == detail.Id);
+                    FootingDrawingDetailState.Mark(doc.GetElement(markerId), host, callout, ReferenceKind, detail.UniqueId);
+                    if (attempt.Commit() != TransactionStatus.Committed)
+                        throw new InvalidOperationException("Revit không lưu ký hiệu tham chiếu.");
+                    if (!new FilteredElementCollector(doc, callout.Id).ToElementIds().Contains(markerId))
+                        warnings?.Add(callout.Name + ": ký hiệu của " + detail.Name +
+                            " đã tạo nhưng chưa xác minh hiển thị; kiểm tra crop và View Template.");
+                }
+                catch (Exception ex)
+                {
+                    if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                    warnings?.Add(callout.Name + ": không tạo được ký hiệu của " + detail.Name + ": " + ex.Message);
+                }
             }
         }
     }

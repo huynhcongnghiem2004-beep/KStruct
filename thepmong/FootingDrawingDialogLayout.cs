@@ -22,7 +22,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly List<Tuple<CheckBox, FamilyInstance, bool>> _hostChoices = new List<Tuple<CheckBox, FamilyInstance, bool>>();
         private readonly ComboBox _sourcePlan = new ComboBox();
         private readonly CheckBox _remember = new CheckBox { Content = "Tự nhớ cho project này", IsChecked = true, VerticalAlignment = VerticalAlignment.Center };
-        private readonly CheckBox _templateOnce = new CheckBox { Content = "Áp template một lần, chỉnh view riêng", IsChecked = true };
+        private readonly CheckBox _templateOnce = new CheckBox { Content = "Chỉ sao chép template (không liên kết)" };
         private readonly CheckBox _beamBreaks = new CheckBox { Content = "Đặt Breakline tại dầm cắt biên crop", IsChecked = true };
         private readonly CheckBox _reverseBreak = new CheckBox { Content = "Đảo phía che của Breakline" };
         private readonly ComboBox _breakLine = new ComboBox();
