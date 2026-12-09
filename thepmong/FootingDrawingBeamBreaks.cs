@@ -26,9 +26,25 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // GetCropShape already returns curves in model/project coordinates.
             var edges=shapes[0].ToList();if(edges.Any(e=>!(e is Line))){warnings.Add("Breakline yêu cầu crop có cạnh thẳng: "+view.Name);return;}
             FootingDrawingDetailState.Clear(view,host,"BeamBreak");
-            if(view.AreAnnotationCategoriesHidden)view.AreAnnotationCategoriesHidden=false;
-            if(view.AreModelCategoriesHidden)view.AreModelCategoriesHidden=false;
-            if(view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))view.SetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents),false);
+            if(view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden=false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name+": View Template đang khóa ẩn Annotation Categories."); }
+            }
+            if(view.AreModelCategoriesHidden)
+            {
+                try { view.AreModelCategoriesHidden=false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name+": View Template đang khóa ẩn Model Categories."); }
+            }
+            var detailCompCat = new ElementId(BuiltInCategory.OST_DetailComponents);
+            if(view.CanCategoryBeHidden(detailCompCat) && view.GetCategoryHidden(detailCompCat))
+            {
+                try { view.SetCategoryHidden(detailCompCat,false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name+": View Template đang khóa ẩn Detail Items (Breakline)."); }
+            }
             XYZ normal=view.ViewDirection.Normalize(),right=view.RightDirection.Normalize(),up=view.UpDirection.Normalize(),origin=view.Origin;
             Func<XYZ,XYZ> project=p=>p-normal*(p-origin).DotProduct(normal);
             Func<XYZ,DrawingPoint2> screen=p=>new DrawingPoint2((p-origin).DotProduct(right),(p-origin).DotProduct(up));
@@ -87,10 +103,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             if(symbol.Family.FamilyPlacementType==FamilyPlacementType.CurveBasedDetail)return doc.Create.NewFamilyInstance(Line.CreateBound(a,b),symbol,view);
             XYZ mid=(a+b)/2;FamilyInstance instance=doc.Create.NewFamilyInstance(mid,symbol,view);
-            XYZ normal=view.ViewDirection.Normalize(),direction=(b-a).Normalize(),current=instance.GetTransform().BasisX;
-            current=(current-normal*current.DotProduct(normal)).Normalize();
-            double angle=Math.Atan2(normal.DotProduct(current.CrossProduct(direction)),current.DotProduct(direction));
-            ElementTransformUtils.RotateElement(doc,instance.Id,Line.CreateBound(mid,mid+normal),angle);doc.Regenerate();
+            XYZ normal=view.ViewDirection.Normalize(),direction=(b-a).Normalize();
+            Transform instT=instance.GetTransform();
+            XYZ current=instT.BasisX-normal*instT.BasisX.DotProduct(normal);
+            if(current.GetLength()<1e-8) current=instT.BasisY-normal*instT.BasisY.DotProduct(normal);
+            if(current.GetLength()<1e-8) current=view.RightDirection-normal*view.RightDirection.DotProduct(normal);
+            current=current.Normalize();
+            double angle=Math.Atan2(normal.DotProduct(current.CrossProduct(direction)),Math.Max(-1.0,Math.Min(1.0,current.DotProduct(direction))));
+            if(Math.Abs(angle)>1e-9) ElementTransformUtils.RotateElement(doc,instance.Id,Line.CreateBound(mid,mid+normal),angle);
+            doc.Regenerate();
             BoundingBoxXYZ box=instance.get_BoundingBox(view);
             if(box==null)throw new InvalidOperationException("Không đọc được phạm vi family Breakline.");
             var points=new List<XYZ>();for(int x=0;x<2;x++)for(int y=0;y<2;y++)for(int z=0;z<2;z++)
@@ -126,7 +147,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         visible=BooleanOperationsUtils.CutWithHalfSpace(visible,Plane.CreateByNormalAndOrigin(-z,high));
                         if(visible==null||visible.Volume<=1e-9)continue;
                     }
-                    foreach(Face face in visible.Faces){Mesh mesh=face.Triangulate();for(int i=0;i<mesh.NumTriangles;i++)
+                    foreach(Face face in visible.Faces){Mesh mesh=face.Triangulate();if(mesh==null)continue;for(int i=0;i<mesh.NumTriangles;i++)
                     {MeshTriangle triangle=mesh.get_Triangle(i);triangles.Add(new[]{triangle.get_Vertex(0),triangle.get_Vertex(1),triangle.get_Vertex(2)});}}
                 }
                 else if(item is GeometryInstance instance)Collect(instance.GetInstanceGeometry(),triangles,view);

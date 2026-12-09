@@ -128,7 +128,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         FootingDrawingDetailLinks.Refresh(doc, footing, callout, targets, warnings);
                                     }
                                     FootingDrawingStorage.TryRead(view, out string tagHost, out string tagRole, out double tagMargin);
-                                    if (options.UsePlanDetailComponents && view is ViewPlan plan && (tagRole == "Plan-Top" || tagRole == "Plan-Bot"))
+                                    if (options.UsePlanBendingDetails && view is ViewPlan bendingPlan && (tagRole == "Plan-Top" || tagRole == "Plan-Bot"))
+                                    {
+                                        FootingPlanBendingDetailBuilder.Refresh(doc, bendingPlan, footing, options, tagRole == "Plan-Top", warnings);
+                                        FootingPlanRebarAnnotationBuilder.Refresh(doc, bendingPlan, footing, tagRole == "Plan-Top", options, warnings);
+                                    }
+                                    else if (options.UsePlanDetailComponents && view is ViewPlan plan && (tagRole == "Plan-Top" || tagRole == "Plan-Bot"))
                                     {
                                         FootingPlanDetailComponentBuilder.Refresh(doc, plan, footing, options, tagRole == "Plan-Top", warnings);
                                         FootingPlanRebarAnnotationBuilder.Refresh(doc, plan, footing, tagRole == "Plan-Top", options, warnings);

@@ -97,6 +97,22 @@ internal static class Program
             "Automatic Update chooses new physical pile row");
         Check(snapped, "Updated physical pile row triggers automatic alignment");
         Throws(() => FootingPileSectionAlignment.ChooseOffsetMm(600, false, new[] { 400.0 }, 600, out snapped), "Reject section outside footing");
-        Console.WriteLine("PASS: " + checks + " footing Detail Item, cover alignment and real pile row checks.");
+        // Revit 2024 RebarBendingDetail plan placement & rotation checks.
+        var bdX = FootingPlanBendingDetailLayout.Compute(true, 0, 1, 2400, 1800, 0.0);
+        Near(bdX.LocalOffsetX, 0, "Single X bending detail centered along X");
+        Near(bdX.LocalOffsetY, -1800 * 0.16, "Single X bending detail offset below center");
+        Near(bdX.RotationRad, 0, "Unrotated X bending detail has 0 rad rotation");
+        var bdY = FootingPlanBendingDetailLayout.Compute(false, 0, 1, 2400, 1800, 0.0);
+        Near(bdY.LocalOffsetX, 2400 * 0.16, "Single Y bending detail offset right of center");
+        Near(bdY.LocalOffsetY, 0, "Single Y bending detail centered along Y");
+        Near(bdY.RotationRad, Math.PI * 0.5, "Unrotated Y bending detail has +90 deg rotation");
+        var bdYRot = FootingPlanBendingDetailLayout.Compute(false, 0, 1, 2400, 1800, Math.PI * 0.75);
+        Near(bdYRot.RotationRad, -Math.PI * 0.75, "Rotated Y bending detail wraps into (-pi, pi]");
+        var bdMulti0 = FootingPlanBendingDetailLayout.Compute(true, 0, 2, 2400, 1800, 0.0);
+        var bdMulti1 = FootingPlanBendingDetailLayout.Compute(true, 1, 2, 2400, 1800, 0.0);
+        Check(bdMulti0.LocalOffsetY < 0 && bdMulti1.LocalOffsetY > 0 && Math.Abs(bdMulti0.LocalOffsetY + bdMulti1.LocalOffsetY) < 1e-6,
+            "Multiple X bending details distribute symmetrically within footing");
+        Throws(() => FootingPlanBendingDetailLayout.Compute(true, 0, 1, 0, 1800, 0), "Reject zero spanX");
+        Console.WriteLine("PASS: " + checks + " footing Detail Item, Bending Detail, cover alignment and real pile row checks.");
     }
 }

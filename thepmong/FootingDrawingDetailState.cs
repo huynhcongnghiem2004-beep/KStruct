@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Serialization;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
+using Autodesk.Revit.DB.Structure;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
@@ -72,14 +73,34 @@ namespace SDK_HD.KStruct.NativeDocumentation
         internal static IList<Element> Annotations(View view,FamilyInstance host,string kind)
         {
             Schema schema=Schema.Lookup(AnnotationId);if(schema==null)return new List<Element>();
-            return new FilteredElementCollector(view.Document, view.Id).WherePasses(new ExtensibleStorageFilter(AnnotationId))
+            return new FilteredElementCollector(view.Document).WherePasses(new ExtensibleStorageFilter(AnnotationId))
                 .WhereElementIsNotElementType().Where(e=>{Entity data=e.GetEntity(schema);return Matches(data,schema,e,host,view)&&data.Get<string>(schema.GetField("Kind"))==kind;}).ToList();
         }
         internal static void Clear(View view,FamilyInstance host,string kind,string source=null)
         {
-            var owned=new HashSet<ElementId>(Annotations(view,host,kind).Where(e=>source==null||SourceId(e)==source).Select(e=>e.Id));if(owned.Count==0)return;
+            var matched = Annotations(view,host,kind).Where(e=>source==null||SourceId(e)==source).ToList();
+            if(matched.Count==0)return;
+            var owned=new HashSet<ElementId>(matched.Select(e=>e.Id));
+            var allowedRemoved=new HashSet<ElementId>(owned);
+            foreach(Element element in matched)
+            {
+                if(element is MultiReferenceAnnotation mra)
+                {
+                    if(mra.TagId!=null && mra.TagId!=ElementId.InvalidElementId) allowedRemoved.Add(mra.TagId);
+                    if(mra.DimensionId!=null && mra.DimensionId!=ElementId.InvalidElementId) allowedRemoved.Add(mra.DimensionId);
+                }
+                else if(RebarBendingDetail.IsBendingDetail(element))
+                {
+                    foreach(ElementId depId in element.GetDependentElements(null))
+                    {
+                        Element dep = view.Document.GetElement(depId);
+                        if(dep != null && !(dep is IndependentTag) && !(dep is TextNote))
+                            allowedRemoved.Add(depId);
+                    }
+                }
+            }
             var removed=view.Document.Delete(owned.ToList());
-            if(removed.Any(id=>!owned.Contains(id)))throw new InvalidOperationException("Cập nhật ký hiệu sẽ ảnh hưởng đối tượng khác; đã hủy để giữ hồ sơ.");
+            if(removed.Any(id=>!allowedRemoved.Contains(id)))throw new InvalidOperationException("Cập nhật ký hiệu sẽ ảnh hưởng đối tượng khác; đã hủy để giữ hồ sơ.");
         }
         internal static string SourceId(Element element)
         {

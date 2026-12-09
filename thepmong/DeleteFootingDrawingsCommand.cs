@@ -36,7 +36,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 foreach (ElementId id in ui.Selection.GetElementIds())
                     AddHost(doc.GetElement(id), doc, hostIds);
                 if (hostIds.Count == 0)
+                {
                     AddHost(ui.ActiveView, doc, hostIds);
+                    if (hostIds.Count == 0 && ui.ActiveView is ViewSheet activeSheet)
+                    {
+                        foreach (ElementId vpId in activeSheet.GetAllViewports())
+                            AddHost(doc.GetElement(vpId), doc, hostIds);
+                    }
+                }
                 if (hostIds.Count == 0)
                 {
                     TaskDialog.Show("KStruct - Xóa hồ sơ móng",
@@ -86,6 +93,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     View fallback = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
                         .FirstOrDefault(v => !v.IsTemplate && !deleteIds.Contains(v.Id.Value) &&
+                            !(v is ViewSheet vs && vs.IsPlaceholder) &&
+                            !(v is View3D v3d && v3d.IsPerspective) &&
                             (v.ViewType == ViewType.FloorPlan || v.ViewType == ViewType.EngineeringPlan ||
                              v.ViewType == ViewType.DrawingSheet || v.ViewType == ViewType.ThreeD));
                     if (fallback != null) ui.ActiveView = fallback;

@@ -25,8 +25,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 // Migrate old drawings: delete only the extra reference markers owned by this command.
                 // Never delete a Detail view or a manually created reference marker.
                 FootingDrawingDetailState.Clear(callout,host,"DetailReference");
-                if(callout.AreAnnotationCategoriesHidden)callout.AreAnnotationCategoriesHidden=false;
-                if(callout.GetCategoryHidden(category))callout.SetCategoryHidden(category,false);
+                if(callout.AreAnnotationCategoriesHidden)
+                {
+                    try { callout.AreAnnotationCategoriesHidden=false; }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings?.Add(callout.Name+": View Template đang khóa ẩn Annotation Categories."); }
+                }
+                if(callout.CanCategoryBeHidden(category) && callout.GetCategoryHidden(category))
+                {
+                    try { callout.SetCategoryHidden(category,false); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings?.Add(callout.Name+": View Template đang khóa ẩn category Sections (ký hiệu mặt cắt)."); }
+                }
             }
 
             var plans=new FilteredElementCollector(doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
@@ -50,6 +60,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 allowedByDetail[detail.Id.Value]=allowed;
             }
 
+            var ownedCalloutIds = new HashSet<long>(callouts.Select(c => c.Id.Value));
             foreach(ViewPlan plan in plans)
             {
                 var toUnhide=new List<ElementId>();
@@ -64,8 +75,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     else if(!hidden && detail.CanBeHidden(plan))
                         toHide.Add(detail.Id);
                 }
-                if(toUnhide.Count>0)plan.UnhideElements(toUnhide);
-                if(toHide.Count>0)plan.HideElements(toHide);
+                if(toUnhide.Count==0 && toHide.Count==0) continue;
+                bool isOwnedCallout = ownedCalloutIds.Contains(plan.Id.Value);
+                if(!isOwnedCallout && doc.IsWorkshared &&
+                    WorksharingUtils.GetCheckoutStatus(doc, plan.Id) == CheckoutStatus.OwnedByOtherUser)
+                {
+                    warnings?.Add(plan.Name + ": đang được người dùng khác giữ quyền (Worksharing); bỏ qua ẩn ký hiệu Detail trên view này.");
+                    continue;
+                }
+                try
+                {
+                    if(toUnhide.Count>0)plan.UnhideElements(toUnhide);
+                    if(toHide.Count>0)plan.HideElements(toHide);
+                }
+                catch (Exception ex) when (!isOwnedCallout)
+                {
+                    warnings?.Add(plan.Name + ": không cập nhật được ẩn/hiện ký hiệu Detail (" + ex.Message + ").");
+                }
             }
 
             foreach(ViewSection detail in details)

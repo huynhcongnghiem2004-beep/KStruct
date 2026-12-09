@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Structure;
 
@@ -31,6 +32,7 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 RebarBarType barType = FindBarType(doc, set.Diameter);
 
+                double minSegment = Math.Max(0.002, doc.Application.ShortCurveTolerance);
                 var curves = new List<Curve>();
                 if (set.FirstBarPoints != null && set.FirstBarPoints.Count >= 2)
                 {
@@ -38,16 +40,18 @@ namespace SDK_HD.KStruct.FootingRebar
                     {
                         XYZ p0 = frame.ToWorld(set.FirstBarPoints[i]);
                         XYZ p1 = frame.ToWorld(set.FirstBarPoints[i + 1]);
-                        if (p0.DistanceTo(p1) > 0.002) // > ~0.6mm
-                        {
-                            curves.Add(Line.CreateBound(p0, p1));
-                        }
+                        if (p0.DistanceTo(p1) <= minSegment)
+                            throw new InvalidOperationException(
+                                $"Đoạn hình học thứ {i + 1} của {set.Name} quá ngắn ({UnitConv.ToMm(p0.DistanceTo(p1)):0.##} mm) nên Revit không thể tạo thanh thép liên tục.");
+                        curves.Add(Line.CreateBound(p0, p1));
                     }
                 }
                 else
                 {
                     XYZ p0 = frame.ToWorld(set.FirstStart);
                     XYZ p1 = frame.ToWorld(set.FirstEnd);
+                    if (p0.DistanceTo(p1) <= minSegment)
+                        throw new InvalidOperationException($"Chiều dài thanh thép {set.Name} quá ngắn để tạo trong Revit.");
                     curves.Add(Line.CreateBound(p0, p1));
                 }
 
@@ -59,6 +63,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 RebarStyle style = set.IsStirrup ? RebarStyle.StirrupTie : RebarStyle.Standard;
 
                 Rebar rebar = null;
+                Exception createError = null;
                 try
                 {
                     rebar = Rebar.CreateFromCurves(
@@ -69,25 +74,35 @@ namespace SDK_HD.KStruct.FootingRebar
                         RebarHookOrientation.Left, RebarHookOrientation.Left,
                         true, true);
                 }
-                catch when (!set.IsStirrup)
+                catch (Exception ex)
                 {
-                    // Dự phòng nếu Revit không giải được dạng đa giác trên một số family đặc biệt:
-                    // Thử tạo với thanh thẳng chính giữa
-                    if (curves.Count > 1)
+                    createError = ex;
+                    if (set.IsStirrup)
                     {
-                        var fallbackCurves = new List<Curve> { curves[1] };
-                        rebar = Rebar.CreateFromCurves(
-                            doc, RebarStyle.Standard, barType,
-                            null, null,
-                            frame.Instance, normal,
-                            fallbackCurves,
-                            RebarHookOrientation.Left, RebarHookOrientation.Left,
-                            true, true);
+                        // Một số project có quy tắc uốn StirrupTie chặt với vòng đai 5 đoạn có đoạn neo chồng:
+                        // thử lại với RebarStyle.Standard nhưng giữ nguyên toàn bộ hình học 6 điểm, không cắt bỏ đoạn nào.
+                        try
+                        {
+                            rebar = Rebar.CreateFromCurves(
+                                doc, RebarStyle.Standard, barType,
+                                null, null,
+                                frame.Instance, normal,
+                                curves,
+                                RebarHookOrientation.Left, RebarHookOrientation.Left,
+                                true, true);
+                            createError = null;
+                        }
+                        catch (Exception exStandard)
+                        {
+                            createError = exStandard;
+                        }
                     }
                 }
 
                 if (rebar == null)
-                    throw new InvalidOperationException("Revit không tạo được thanh thép cho " + set.Name + ".");
+                    throw new InvalidOperationException(
+                        "Revit không tạo được thanh thép cho " + set.Name +
+                        (createError != null ? ": " + createError.Message : "."), createError);
 
                 if (set.UsesMaximumSpacing || set.UsesFixedNumber)
                 {
@@ -120,15 +135,16 @@ namespace SDK_HD.KStruct.FootingRebar
 
             if (found == null)
             {
-                // Thử tìm theo tên chứa số đường kính, ví dụ "12", "D12", "d12", "T12"
-                string dStr = ((int)Math.Round(diameterMm)).ToString();
                 found = collector.FirstOrDefault(bt =>
-                    bt.Name.Equals(dStr, StringComparison.OrdinalIgnoreCase) ||
-                    bt.Name.Equals("D" + dStr, StringComparison.OrdinalIgnoreCase) ||
-                    bt.Name.Equals("d" + dStr, StringComparison.OrdinalIgnoreCase) ||
-                    bt.Name.Equals("T" + dStr, StringComparison.OrdinalIgnoreCase) ||
-                    bt.Name.Contains(" " + dStr) ||
-                    bt.Name.Contains("Ø" + dStr));
+                    Math.Abs(UnitConv.ToMm(bt.BarNominalDiameter) - diameterMm) < 0.5);
+            }
+
+            if (found == null)
+            {
+                // Thử tìm theo tên khớp ranh giới số nguyên (tránh "Ø10" khớp nhầm "Ø100")
+                string dStr = ((int)Math.Round(diameterMm)).ToString();
+                var pattern = new Regex(@"(?:^|[^0-9])" + Regex.Escape(dStr) + @"(?:$|[^0-9])", RegexOptions.IgnoreCase);
+                found = collector.FirstOrDefault(bt => pattern.IsMatch(bt.Name));
             }
 
             if (found == null)

@@ -218,6 +218,33 @@ internal static class Render
         ((RadioButton)window.FindName("OptMaximumSpacing")).IsChecked=true;
         if (!accept.IsEnabled || spacingY.Text != originalY)
             throw new InvalidOperationException("Returning to Maximum Spacing must restore the spacing input");
+        spacingY.Text = "150,5";
+        if (!accept.IsEnabled)
+            throw new InvalidOperationException("Decimal comma spacing input must be accepted");
+        spacingY.Text = "150.5";
+        if (!accept.IsEnabled)
+            throw new InvalidOperationException("Decimal dot spacing input must be accepted");
+        spacingY.Text = originalY;
+        var chkTop = (CheckBox)window.FindName("ChkEnableTop");
+        var txtTop = (TextBox)window.FindName("TxtSpacingTop");
+        bool origTop = chkTop.IsChecked == true;
+        string origTopText = txtTop.Text;
+        chkTop.IsChecked = false;
+        txtTop.Text = "";
+        if (!accept.IsEnabled)
+            throw new InvalidOperationException("Disabled top layer with blank spacing must not block Accept");
+        txtTop.Text = origTopText;
+        chkTop.IsChecked = origTop;
+        // Restoring a saved preference with different lean-concrete state in constructor must not throw before Show().
+        var savedPref = FootingRebarPreference.From(new FootingRebarFullSettings(
+            FootingType.PileCap,
+            new CoverSettings(50, 50, 50, true),
+            new BottomLayerSettings(new BarLayerSettings(true, 16, 150), new BarLayerSettings(true, 16, 150)),
+            new TopLayerSettings(false, new BarLayerSettings(false, 12, 200), new BarLayerSettings(false, 12, 200)),
+            new SideTiesSettings(false, 10, 200)));
+        var restoredWin = new FootingRebarWindow(model, new List<double> { 10, 12, 14, 16, 18, 20 }, false, savedPref, "Restore test", true, 0, 0, false);
+        if (((TextBox)restoredWin.FindName("TxtCoverBottom")).Text != "70")
+            throw new InvalidOperationException("Restoring saved preference onto non-lean footing must keep 70mm bottom cover");
         window.Close();
     }
 }

@@ -44,6 +44,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                 double xStart = c.Side + l.Diameter / 2.0;
                 double xEnd = f.LengthX - c.Side - l.Diameter / 2.0;
+                if (xEnd - xStart <= 1.0)
+                    throw new ArgumentException("Chiều dài phương X không đủ để bố trí thanh thép đáy X bên trong lớp bảo vệ.");
 
                 IReadOnlyList<Point3> pts;
                 if (l.HasHook && l.HookType != HookTypeOption.None)
@@ -85,6 +87,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                 double yStart = c.Side + l.Diameter / 2.0;
                 double yEnd = f.WidthY - c.Side - l.Diameter / 2.0;
+                if (yEnd - yStart <= 1.0)
+                    throw new ArgumentException("Chiều rộng phương Y không đủ để bố trí thanh thép đáy Y bên trong lớp bảo vệ.");
 
                 IReadOnlyList<Point3> pts;
                 if (l.HasHook && l.HookType != HookTypeOption.None)
@@ -132,6 +136,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     double yStart = c.Side + l.Diameter / 2.0;
                     double yEnd = f.WidthY - c.Side - l.Diameter / 2.0;
+                    if (yEnd - yStart <= 1.0)
+                        throw new ArgumentException("Chiều rộng phương Y không đủ để bố trí thanh thép lớp trên Y bên trong lớp bảo vệ.");
 
                     IReadOnlyList<Point3> pts;
                     if (l.HasHook && l.HookType != HookTypeOption.None)
@@ -176,6 +182,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     double xStart = c.Side + l.Diameter / 2.0;
                     double xEnd = f.LengthX - c.Side - l.Diameter / 2.0;
+                    if (xEnd - xStart <= 1.0)
+                        throw new ArgumentException("Chiều dài phương X không đủ để bố trí thanh thép lớp trên X bên trong lớp bảo vệ.");
 
                     IReadOnlyList<Point3> pts;
                     if (l.HasHook && l.HookType != HookTypeOption.None)
@@ -228,26 +236,19 @@ namespace SDK_HD.KStruct.FootingRebar
                     double y2 = f.WidthY - c.Side - tie.Diameter / 2.0;
                     double lap = Math.Min(100.0, Math.Max(0.0, (x2 - x1) * 0.5));
                     double yLap = Math.Min(y2 - tie.Diameter, y1 + tie.Diameter);
+                    if (x2 - x1 <= 2.0 * tie.Diameter || y2 - y1 <= 2.0 * tie.Diameter || lap <= 1.0 || yLap <= y1 + 1e-6)
+                        throw new ArgumentException("Mặt bằng móng quá nhỏ để bố trí vòng đai hông có đoạn neo chồng an toàn bên trong lớp bảo vệ.");
 
                     // Vòng đai chu vi khép kín có đoạn neo chồng 100 mm tại góc (dịch vào trong 1Ø để không trùng tâm thanh)
-                    var tiePts = lap > 1e-6 && yLap > y1 + 1e-6
-                        ? new[]
-                        {
-                            new Point3(x1, y1, zStart),
-                            new Point3(x2, y1, zStart),
-                            new Point3(x2, y2, zStart),
-                            new Point3(x1, y2, zStart),
-                            new Point3(x1, yLap, zStart),
-                            new Point3(x1 + lap, yLap, zStart)
-                        }
-                        : new[]
-                        {
-                            new Point3(x1, y1, zStart),
-                            new Point3(x2, y1, zStart),
-                            new Point3(x2, y2, zStart),
-                            new Point3(x1, y2, zStart),
-                            new Point3(x1, y1, zStart)
-                        };
+                    var tiePts = new[]
+                    {
+                        new Point3(x1, y1, zStart),
+                        new Point3(x2, y1, zStart),
+                        new Point3(x2, y2, zStart),
+                        new Point3(x1, y2, zStart),
+                        new Point3(x1, yLap, zStart),
+                        new Point3(x1 + lap, yLap, zStart)
+                    };
 
                     sets.Add(new BarSet("SideTies", BarDirection.HorizontalTie, tie.Diameter,
                         tiePts, new Point3(0, 0, stepZ), count, true, new Point3(0, 0, 1), tie.Spacing, heightSpan, tie.Mode == SpacingMode.FixedNumber));

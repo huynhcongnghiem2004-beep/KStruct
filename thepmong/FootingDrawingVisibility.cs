@@ -182,11 +182,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             var hidden=selected.Where(r=>r.IsHidden(view)).Select(r=>r.Id).ToList();
             if(hidden.Count>0) view.UnhideElements(hidden);
+            var rebarCategoryId = new ElementId(BuiltInCategory.OST_Rebar);
             foreach(ElementId filterId in view.GetFilters())
             {
                 if(view.GetFilterVisibility(filterId)) continue;
                 Element filter=doc.GetElement(filterId);
-                ElementFilter elementFilter = filter is ParameterFilterElement parameterFilter ? parameterFilter.GetElementFilter() : null;
+                ElementFilter elementFilter = filter is ParameterFilterElement parameterFilter &&
+                    parameterFilter.GetCategories().Contains(rebarCategoryId)
+                    ? parameterFilter.GetElementFilter()
+                    : null;
                 bool matches=(elementFilter!=null && selected.Any(r=>elementFilter.PassesFilter(doc,r.Id))) ||
                     (filter is SelectionFilterElement selectionFilter && selected.Any(r=>selectionFilter.GetElementIds().Contains(r.Id)));
                 if(matches)
@@ -208,6 +212,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var excluded=bars.Except(selected).Where(r=>r.CanBeHidden(view)).Select(r=>r.Id).ToList();
             if(excluded.Count>0) view.HideElements(excluded);
             doc.Regenerate();
+            bool hasActiveTemplate = view.ViewTemplateId != ElementId.InvalidElementId;
             using(PlanViewRange actual=view.GetViewRange())
             {
                 PlanViewPlane[] planes={PlanViewPlane.TopClipPlane,PlanViewPlane.CutPlane,PlanViewPlane.BottomClipPlane,PlanViewPlane.ViewDepthPlane};
@@ -217,7 +222,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     ElementId actualLevel=actual.GetLevelId(planes[i]);
                     if(actualLevel==PlanViewRange.Current && view.GenLevel!=null)actualLevel=view.GenLevel.Id;
                     if(actualLevel!=level.Id || Math.Abs(actual.GetOffset(planes[i])-offsets[i])>1e-6)
+                    {
+                        if(hasActiveTemplate)
+                        {
+                            warnings?.Add(view.Name + ": View Template đang khóa View Range; giữ theo template (có thể cần bật 'Áp template một lần' nếu lớp thép chưa hiện đúng).");
+                            break;
+                        }
                         throw new InvalidOperationException("Callout/template không nhận view range riêng. Hãy chọn áp template một lần hoặc template khác.");
+                    }
                 }
             }
             if(selected.Count>0)

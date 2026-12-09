@@ -84,13 +84,18 @@ namespace SDK_HD.KStruct.FootingRebar
             foreach (Rebar bar in bars)
             {
                 if (!IsOwned(bar, host)) throw new InvalidOperationException("Nhóm thép không còn thuộc lệnh/móng này; đã hủy cập nhật.");
+                if (bar.Pinned)
+                    throw new InvalidOperationException("Nhóm thép đang bị khóa (Pinned, ID " + bar.Id.Value + "). Hãy bỏ ghim trước khi cập nhật thép móng.");
+                if (bar.GroupId != ElementId.InvalidElementId)
+                    throw new InvalidOperationException("Nhóm thép đang nằm trong Group (ID " + bar.Id.Value + "). Hãy tách khỏi Group trước khi cập nhật thép móng.");
                 ids.Add(bar.Id);
             }
             if (ids.Count == 0) return;
             ICollection<ElementId> removed = doc.Delete(ids.ToList());
             // Caller owns the transaction: fail and rollback if Revit would cascade-delete linked drawings or other content.
-            if (removed.Any(id => !ids.Contains(id)))
-                throw new InvalidOperationException("Thay thép sẽ xóa thêm tag, kích thước hoặc đối tượng liên quan. Đã hủy để giữ hồ sơ hiện có; hãy xử lý các liên kết này trước.");
+            int extraCount = removed.Count(id => !ids.Contains(id));
+            if (extraCount > 0)
+                throw new InvalidOperationException($"Thay thép sẽ xóa thêm {extraCount} đối tượng phụ thuộc (tag thép, kích thước hoặc ghi chú liên kết). Đã hủy để giữ hồ sơ hiện có; hãy xử lý/xóa các liên kết này trước.");
         }
     }
 }

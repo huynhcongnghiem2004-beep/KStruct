@@ -104,23 +104,29 @@ namespace SDK_HD.KStruct.FootingRebar
                 if (ge == null) continue;
 
                 // Cách A: hình học symbol trong hệ tọa độ family (không bị cắt bởi join).
+                // Chỉ dùng Cách A khi ge chỉ có đúng 1 GeometryInstance và không có Solid/Mesh trực tiếp;
+                // ngược lại dùng Cách B để không bỏ sót solid trực tiếp và giữ đúng transform từng instance con.
                 var a = new Acc();
-                Transform top = null;
+                var topInstances = new List<GeometryInstance>();
+                bool hasDirectBody = false;
                 foreach (GeometryObject go in ge)
                 {
-                    var gi = go as GeometryInstance;
-                    if (gi == null) continue;
-                    top = gi.Transform;
-                    a.Instances++;
-                    Collect(gi.GetSymbolGeometry(), Transform.Identity, a, true);
+                    if (go is GeometryInstance gi) topInstances.Add(gi);
+                    else if ((go is Solid s && s.Faces.Size > 0 && s.Volume > 1e-9) || go is Mesh) hasDirectBody = true;
                 }
-                FootingFrame f = TryBuild(fi, top ?? instT, a, "Solid trong family");
-                if (f != null) return f;
+                if (!hasDirectBody && topInstances.Count == 1)
+                {
+                    GeometryInstance singleGi = topInstances[0];
+                    a.Instances++;
+                    Collect(singleGi.GetSymbolGeometry(), Transform.Identity, a, true);
+                    FootingFrame fA = TryBuild(fi, singleGi.Transform ?? instT, a, "Solid trong family");
+                    if (fA != null) return fA;
+                }
 
                 // Cách B: hình học instance, đưa ngược về hệ family bằng transform của instance.
                 var b = new Acc();
                 Collect(ge, instT.Inverse, b, false);
-                f = TryBuild(fi, instT, b, "Solid trong view (có thể đã bị cắt bởi join)");
+                FootingFrame f = TryBuild(fi, instT, b, "Solid trong view (có thể đã bị cắt bởi join)");
                 if (f != null) return f;
 
                 log += string.Format("[{0}/{1}: instance={2}, solid={3}, mesh={4}] ",
@@ -189,8 +195,8 @@ namespace SDK_HD.KStruct.FootingRebar
                                        (matches(sx, width) && matches(sy, length));
                     return length > 0 && width > 0 && planMatches && matches(sz, thickness);
                 })
-                .OrderByDescending(p => p.BottomArea)
-                .ThenByDescending(p => p.Volume)
+                .OrderByDescending(p => p.Volume)
+                .ThenByDescending(p => p.BottomArea)
                 .FirstOrDefault();
 
             if (cap != null)
@@ -295,13 +301,25 @@ namespace SDK_HD.KStruct.FootingRebar
                     foreach (Edge edge in solid.Edges)
                     {
                         Curve curve = edge.AsCurve();
-                        solidBounds.Add(map.OfPoint(curve.GetEndPoint(0)));
-                        solidBounds.Add(map.OfPoint(curve.GetEndPoint(1)));
+                        if (curve is Line)
+                        {
+                            solidBounds.Add(map.OfPoint(curve.GetEndPoint(0)));
+                            solidBounds.Add(map.OfPoint(curve.GetEndPoint(1)));
+                        }
+                        else
+                        {
+                            foreach (XYZ pt in curve.Tessellate())
+                                solidBounds.Add(map.OfPoint(pt));
+                        }
                     }
                     if (solid.Edges.Size == 0)
                         foreach (Face face in solid.Faces)
-                            foreach (XYZ vertex in face.Triangulate().Vertices)
+                        {
+                            Mesh meshFace = face.Triangulate();
+                            if (meshFace == null) continue;
+                            foreach (XYZ vertex in meshFace.Vertices)
                                 solidBounds.Add(map.OfPoint(vertex));
+                        }
 
                     acc.Include(solidBounds);
                     double bottomArea = solid.Faces.Cast<Face>().OfType<PlanarFace>()
