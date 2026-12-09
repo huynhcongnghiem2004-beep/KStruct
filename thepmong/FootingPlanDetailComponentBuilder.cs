@@ -24,19 +24,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return symbol;
         }
 
-        private static void SetLayerSwitch(FamilyInstance placed, string name, bool enabled)
+        // Returns false when the switch is locked to the opposite state. The caller decides
+        // whether that is fatal (own layer must be on) or only a warning (other layer stays on).
+        private static bool SetLayerSwitch(FamilyInstance placed, string name, bool enabled)
         {
             var parameters = placed.GetParameters(name);
-            if (parameters.Count == 0) return; // Other Detail Item families may have different controls.
+            if (parameters.Count == 0) return true; // Other Detail Item families may have different controls.
             if (parameters.Count != 1 || parameters[0].StorageType != StorageType.Integer)
                 throw new InvalidOperationException("Tham số hiển thị '" + name + "' không hợp lệ.");
             Parameter parameter = parameters[0];
             int expected = enabled ? 1 : 0;
             if (!parameter.IsReadOnly && parameter.AsInteger() != expected)
-                parameter.Set(expected);
-            if (parameter.AsInteger() != expected)
-                throw new InvalidOperationException("Family khóa sai trạng thái '" + name +
-                    "'; hãy kiểm tra Type và công thức Family Editor.");
+            {
+                try { parameter.Set(expected); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+            }
+            return parameter.AsInteger() == expected;
         }
 
         internal static void Refresh(Document doc, View view, FamilyInstance footing, FootingDrawingProfile profile,
@@ -107,8 +110,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             // The supplied 2D Top/Bot family exposes instance Yes/No visibility switches.
             // Never modify the shared symbol/type. Fail if a formula forces the wrong layer.
-            SetLayerSwitch(placed, "2D-Top", top);
-            SetLayerSwitch(placed, "2D-Bot", !top);
+            string own = top ? "2D-Top" : "2D-Bot", other = top ? "2D-Bot" : "2D-Top";
+            if (!SetLayerSwitch(placed, own, true))
+                throw new InvalidOperationException("Family khóa '" + own + "' ở trạng thái tắt nên không vẽ được lớp " +
+                    (top ? "TOP" : "BOT") + ". Kiểm tra Detail Item đã chọn (Type '" + symbol.Name + "') và công thức Family Editor.");
+            if (!SetLayerSwitch(placed, other, false))
+                warnings.Add(view.Name + ": Detail Item Type '" + symbol.Name + "' khóa '" + other +
+                    "' ở trạng thái bật nên có thể vẽ cả lớp " + (top ? "BOT" : "TOP") +
+                    ". Nếu chỉ muốn lớp " + (top ? "TOP" : "BOT") + ", hãy sửa công thức/Type trong Family Editor.");
             // Re-apply the user's confirmed mapping at creation AND on every update.
             // A failed readback throws and the owning footing SubTransaction rolls back.
             FootingPlanDetailComponentSizing.Apply(doc, placed, footing, local, profile, top, warnings);
