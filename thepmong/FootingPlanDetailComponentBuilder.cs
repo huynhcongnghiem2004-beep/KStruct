@@ -112,6 +112,58 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // Re-apply the user's confirmed mapping at creation AND on every update.
             // A failed readback throws and the owning footing SubTransaction rolls back.
             FootingPlanDetailComponentSizing.Apply(doc, placed, footing, local, profile, top, warnings);
+            EnsureVisible(doc, view, placed, warnings);
+        }
+
+        // Placing an item is not proof that the view draws it: templates, filters, hidden
+        // subcategories or the crop can still suppress it. Fix what can be fixed locally and
+        // report anything that still prevents the item from being returned by the view.
+        private static void EnsureVisible(Document doc, View view, FamilyInstance placed, IList<string> warnings)
+        {
+            string label = view.Name + ": Detail Item 2D (" + placed.Id.Value + ")";
+            try
+            {
+                if (view.AreAnnotationCategoriesHidden)
+                {
+                    try { view.AreAnnotationCategoriesHidden = false; }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings.Add(label + ": View Template đang khóa ẩn Annotation Categories nên Detail Item không hiện."); }
+                }
+                if (placed.IsHidden(view) && placed.CanBeHidden(view)) view.UnhideElements(new List<ElementId> { placed.Id });
+                Category category = placed.Category;
+                var categories = new List<Category>();
+                if (category != null)
+                {
+                    categories.Add(category);
+                    foreach (Category sub in category.SubCategories) categories.Add(sub);
+                }
+                foreach (Category c in categories)
+                {
+                    if (!view.CanCategoryBeHidden(c.Id) || !view.GetCategoryHidden(c.Id)) continue;
+                    try { view.SetCategoryHidden(c.Id, false); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings.Add(label + ": category '" + c.Name + "' đang bị ẩn và bị View Template khóa."); }
+                }
+                foreach (ElementId filterId in view.GetFilters())
+                {
+                    if (view.GetFilterVisibility(filterId)) continue;
+                    Element filter = doc.GetElement(filterId);
+                    ElementFilter elementFilter = filter is ParameterFilterElement pf ? pf.GetElementFilter() : null;
+                    if (elementFilter == null || !elementFilter.PassesFilter(doc, placed.Id)) continue;
+                    try { view.SetFilterVisibility(filterId, true); warnings.Add(label + ": đã bật filter '" + filter.Name + "' đang ẩn Detail Item."); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                    { warnings.Add(label + ": filter '" + filter.Name + "' đang ẩn Detail Item và bị View Template khóa."); }
+                }
+                doc.Regenerate();
+                var visible = new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .WhereElementIsNotElementType().ToElementIds();
+                if (!visible.Contains(placed.Id))
+                    warnings.Add(label + ": đã đặt nhưng view không trả về đối tượng; kiểm tra crop, View Template, Detail Level và filter.");
+            }
+            catch (Exception ex)
+            {
+                warnings.Add(label + ": không kiểm tra được hiển thị (" + ex.Message + ").");
+            }
         }
     }
 
