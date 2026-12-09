@@ -8,15 +8,36 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingVisibility
     {
+        internal static bool IsDetailTemplateType(ViewType type) =>
+            type == ViewType.Detail || type == ViewType.Section || type == ViewType.Elevation;
+
+        internal static bool IsPlanTemplateType(ViewType type) =>
+            type == ViewType.FloorPlan || type == ViewType.EngineeringPlan ||
+            type == ViewType.CeilingPlan || type == ViewType.AreaPlan;
+
+        internal static bool IsTemplateCompatible(View view, View template)
+        {
+            if (view == null || template == null) return true;
+            if (view.ViewType == ViewType.Detail || view.ViewType == ViewType.Section || view.ViewType == ViewType.Elevation)
+                return IsDetailTemplateType(template.ViewType);
+            if (view is ViewPlan)
+                return IsPlanTemplateType(template.ViewType);
+            return view.ViewType == template.ViewType;
+        }
+
         // Copy formatting once so range/visibility can be adjusted locally, without editing the project template.
         internal static void ApplyTemplate(View view, View template, bool snapshot)
         {
-            if(snapshot)
+            if (template != null && !IsTemplateCompatible(view, template))
+                throw new InvalidOperationException("View Template '" + template.Name + "' (" + template.ViewType +
+                    ") không tương thích với view '" + view.Name + "' (" + view.ViewType +
+                    "). Callout mặt bằng dạng Detail cần chọn View Template thuộc nhóm Detail / Section / Elevation.");
+            if (snapshot)
             {
-                view.ViewTemplateId=ElementId.InvalidElementId;
-                if(template!=null) view.ApplyViewTemplateParameters(template);
+                view.ViewTemplateId = ElementId.InvalidElementId;
+                if (template != null) view.ApplyViewTemplateParameters(template);
             }
-            else if(template!=null) view.ViewTemplateId=template.Id;
+            else if (template != null) view.ViewTemplateId = template.Id;
         }
         internal static bool InLayer(Rebar bar, BoundingBoxXYZ host, bool top)
         {

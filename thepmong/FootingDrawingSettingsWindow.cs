@@ -127,8 +127,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .Where(x => x.ViewFamily == ViewFamily.Detail).Select(x => new Item { Text = x.Name, Element = x }), null);
             Populate(_titleBlock, new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null);
-            Populate(_planTemplate, Templates(doc).Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
-            Populate(_sectionTemplate, Templates(doc).Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
+            PopulatePlanTemplates();
+            Populate(_sectionTemplate, Templates(doc)
+                .Where(x => FootingDrawingVisibility.IsDetailTemplateType(x.ViewType))
+                .Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
             var detailItems = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_DetailComponents)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
             Populate(_planTopDetail, detailItems.Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
@@ -171,8 +173,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _existingSheet.SelectionChanged += (s, e) => { if (_existingSheet.SelectedItem is Item i && i.Element is ViewSheet) _newSheet.IsChecked = false; };
             _newSheet.Checked += (s, e) => RefreshPreviews();
             _newSheet.Unchecked += (s, e) => RefreshPreviews();
-            _callouts.Checked += (s, e) => PopulatePlanTypes();
-            _callouts.Unchecked += (s, e) => PopulatePlanTypes();
+            _callouts.Checked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
+            _callouts.Unchecked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
             foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _callouts, _detailA, _detailB, _dimensions, _tags })
             { check.Checked += (s, e) => RefreshPreviews(); check.Unchecked += (s, e) => RefreshPreviews(); }
             foreach (ComboBox combo in new[] { _planType, _detailType, _planTemplate, _sectionTemplate, _dimension, _rebarTag, _foundationTag })
@@ -212,6 +214,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 Item match = _planType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && x.Element.Name == currentName);
                 if (match != null) _planType.SelectedItem = match;
+            }
+        }
+
+        private void PopulatePlanTemplates()
+        {
+            string currentName = TypeName(Selected(_planTemplate));
+            _planTemplate.Items.Clear();
+            bool callout = _callouts.IsChecked == true;
+            IEnumerable<View> templates = Templates(_doc)
+                .Where(x => callout
+                    ? FootingDrawingVisibility.IsDetailTemplateType(x.ViewType)
+                    : FootingDrawingVisibility.IsPlanTemplateType(x.ViewType));
+            Populate(_planTemplate, templates.Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
+            if (!string.IsNullOrWhiteSpace(currentName))
+            {
+                Item match = _planTemplate.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && x.Element.Name == currentName);
+                if (match != null) _planTemplate.SelectedItem = match;
             }
         }
 
@@ -498,6 +517,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             _callouts.IsChecked = p.CreateCallouts;
             PopulatePlanTypes();
+            PopulatePlanTemplates();
             SelectBy(_planType, p.PlanTypeName); SelectBy(_detailType, p.DetailTypeName);
             if (string.IsNullOrWhiteSpace(p.DetailTypeName) && !string.IsNullOrWhiteSpace(p.SectionTypeName)) _detailType.SelectedIndex = -1;
             SelectByPair(_titleBlock, p.TitleBlockFamily, p.TitleBlockType);
@@ -520,7 +540,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (!string.IsNullOrWhiteSpace(p.PlanTypeName) && Selected(_planType) == null)
                 missing.Add(p.CreateCallouts ? "View Type mặt bằng (Detail)" : "View Type mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.DetailTypeName ?? p.SectionTypeName) && Selected(_detailType) == null) missing.Add("Detail Type");
-            if (!string.IsNullOrWhiteSpace(p.PlanTemplateName) && Selected(_planTemplate) == null) missing.Add("Template mặt bằng");
+            if (!string.IsNullOrWhiteSpace(p.PlanTemplateName) && Selected(_planTemplate) == null)
+                missing.Add(p.CreateCallouts ? "Template mặt bằng (cần loại Detail / Section / Elevation)" : "Template mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.SectionTemplateName) && Selected(_sectionTemplate) == null) missing.Add("Template mặt cắt");
             if (!string.IsNullOrWhiteSpace(p.RebarMultiTagTypeName ?? p.RebarTagType) && Selected(_rebarTag) == null) missing.Add("Multi-Rebar Annotation Type (tag đơn cũ cần chọn lại)");
             if (!string.IsNullOrWhiteSpace(p.FoundationTagType) && Selected(_foundationTag) == null) missing.Add("Tag móng");
@@ -638,6 +659,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Callout mặt bằng phải dùng View Family Type thuộc Detail.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (_callouts.IsChecked != true && plan.ViewFamily != ViewFamily.StructuralPlan && plan.ViewFamily != ViewFamily.FloorPlan)
             { MessageBox.Show(this, "Mặt bằng độc lập phải dùng View Family Type thuộc StructuralPlan hoặc FloorPlan.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            View selectedPlanTemplate = Selected(_planTemplate) as View;
+            if (selectedPlanTemplate != null)
+            {
+                bool compatible = _callouts.IsChecked == true
+                    ? FootingDrawingVisibility.IsDetailTemplateType(selectedPlanTemplate.ViewType)
+                    : FootingDrawingVisibility.IsPlanTemplateType(selectedPlanTemplate.ViewType);
+                if (!compatible)
+                {
+                    MessageBox.Show(this, _callouts.IsChecked == true
+                        ? "Callout mặt bằng tạo ra Detail View nên Template mặt bằng phải thuộc nhóm Detail / Section / Elevation."
+                        : "Mặt bằng độc lập cần Template mặt bằng thuộc nhóm FloorPlan / EngineeringPlan.",
+                        "View Template không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+            }
             int planScale = ParseInt(_planScale.Text, -1), sectionScale = ParseInt(_sectionScale.Text, -1);
             double margin = ParseDouble(_cropMargin.Text, -1);
             double cropBottom = ParseDouble(_cropBottomMargin.Text, -1);
