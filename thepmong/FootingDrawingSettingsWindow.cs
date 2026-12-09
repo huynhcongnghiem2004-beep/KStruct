@@ -47,6 +47,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly ComboBox _titleBlock = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _planTemplate = new ComboBox { MinWidth = 150 };
         private readonly ComboBox _sectionTemplate = new ComboBox { MinWidth = 260 };
+        private readonly CheckBox _usePlanBendingDetail = new CheckBox
+            { Content = "Mặt bằng minh họa bằng Bending Detail (Revit 2024 — liên kết sống với Rebar)", IsChecked = false };
+        private readonly ComboBox _bendingDetailType = new ComboBox { MinWidth = 220 };
+        private readonly CheckBox _bendingDetailShowDims = new CheckBox
+            { Content = "Hiện kích thước từng đoạn uốn (khi dùng Type tự tạo)", IsChecked = true };
         private readonly CheckBox _usePlanDetail = new CheckBox { Content = "Mặt bằng sử dụng Detail Component 2D (ẩn Rebar thật)", IsChecked = false };
         private readonly ComboBox _planTopDetail = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _planBotDetail = new ComboBox { MinWidth = 260 };
@@ -153,7 +158,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ?? (_planTopDetail.Items.Count > 0 ? _planTopDetail.Items[0] : null);
             _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Bot")?.Id)
                 ?? (_planBotDetail.Items.Count > 0 ? _planBotDetail.Items[0] : null);
-            _usePlanDetail.Checked += (s, e) => RefreshPreviews();
+            Populate(_bendingDetailType, FootingPlanBendingDetailBuilder.AvailableTypes(doc)
+                .Select(x => new Item { Text = x.Name, Element = x }), null, true);
+            if (_bendingDetailType.Items.Count > 0 && _bendingDetailType.Items[0] is Item firstBd && firstBd.Element == null)
+                firstBd.Text = "(Tự tạo chuẩn KStruct)";
+            _usePlanBendingDetail.Checked += (s, e) =>
+            {
+                if (_usePlanDetail.IsChecked == true) _usePlanDetail.IsChecked = false;
+                RefreshPreviews();
+            };
+            _usePlanBendingDetail.Unchecked += (s, e) => RefreshPreviews();
+            _bendingDetailType.SelectionChanged += (s, e) => RefreshPreviews();
+            _usePlanDetail.Checked += (s, e) =>
+            {
+                if (_usePlanBendingDetail.IsChecked == true) _usePlanBendingDetail.IsChecked = false;
+                RefreshPreviews();
+            };
             _usePlanDetail.Unchecked += (s, e) => RefreshPreviews();
             _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = false;
             // Only explicit user action or a saved opt-in profile may enable this feature.
@@ -399,7 +419,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             PlanTypeName = TypeName(Selected(_planType)), DetailTypeName = TypeName(Selected(_detailType)),
             TitleBlockFamily = FamilyName(Selected(_titleBlock)), TitleBlockType = TypeName(Selected(_titleBlock)),
             PlanTemplateName = TypeName(Selected(_planTemplate)), SectionTemplateName = TypeName(Selected(_sectionTemplate)),
-            UsePlanDetailComponents = _usePlanDetail.IsChecked == true,
+            UsePlanBendingDetails = _usePlanBendingDetail.IsChecked == true,
+            BendingDetailTypeUniqueId = Selected(_bendingDetailType)?.UniqueId,
+            BendingDetailTypeName = TypeName(Selected(_bendingDetailType)),
+            BendingDetailShowSegmentLengths = _bendingDetailShowDims.IsChecked == true,
+            UsePlanDetailComponents = _usePlanDetail.IsChecked == true && _usePlanBendingDetail.IsChecked != true,
             PlanDetailSizingConfirmed = _planSizeConfirmed.IsChecked == true,
             PlanDetailCoverMm = ParseDouble(_planCoverMm.Text, -1),
             PlanDetailAlignToCover = _alignRebarCover.IsChecked == true,
@@ -446,7 +470,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             SelectFootingKindMode(p.FootingKindMode);
             _noteBot.IsChecked = p.AnnotateBot;
             _noteTop.IsChecked = p.AnnotateTop;
-            _usePlanDetail.IsChecked = p.UsePlanDetailComponents;
+            _usePlanBendingDetail.IsChecked = p.UsePlanBendingDetails;
+            _bendingDetailShowDims.IsChecked = p.BendingDetailShowSegmentLengths;
+            _bendingDetailType.SelectedItem =
+                _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.BendingDetailTypeUniqueId)
+                ?? _bendingDetailType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && string.Equals(x.Element.Name, p.BendingDetailTypeName, StringComparison.OrdinalIgnoreCase))
+                ?? (_bendingDetailType.Items.Count > 0 ? _bendingDetailType.Items[0] : null);
+            _usePlanDetail.IsChecked = p.UsePlanDetailComponents && !p.UsePlanBendingDetails;
             _planSizeConfirmed.IsChecked = p.PlanDetailSizingConfirmed;
             _planCoverMm.Text = p.PlanDetailCoverMm.ToString(System.Globalization.CultureInfo.CurrentCulture);
             _alignRebarCover.IsChecked = p.PlanDetailAlignToCover;

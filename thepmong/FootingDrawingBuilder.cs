@@ -135,7 +135,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
             SetViewScaleOrThrow(view, p.PlanScale, "mặt bằng");
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
-            if (p.UsePlanDetailComponents)
+            if (p.UsePlanBendingDetails)
+            {
+                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
+                FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
+            }
+            else if (p.UsePlanDetailComponents)
             {
                 FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
@@ -358,7 +363,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            if (config.Profile.UsePlanDetailComponents && view is ViewPlan plan &&
+            if ((config.Profile.UsePlanBendingDetails || config.Profile.UsePlanDetailComponents) && view is ViewPlan plan &&
                 (role == "Plan-Top" || role == "Plan-Bot"))
                 FootingPlanRebarAnnotationBuilder.Refresh(doc, plan, footing, role == "Plan-Top", config.Profile, warnings);
             else
@@ -619,9 +624,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (view is ViewPlan plan && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                // The Detail Item mode deliberately hides the native Rebar only in generated plan views.
+                // The Detail Item / Bending Detail mode deliberately hides the native Rebar only in generated plan views.
                 // Do not re-enable Rebar or alter view filters when recomputing the crop.
-                if (saved == null || !saved.UsePlanDetailComponents)
+                if (saved == null || (!saved.UsePlanDetailComponents && !saved.UsePlanBendingDetails))
                     FootingDrawingVisibility.Configure(plan, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
                         saved?.ApplyViewTemplatesOnce ?? true, warnings ?? new List<string>());
                 else
