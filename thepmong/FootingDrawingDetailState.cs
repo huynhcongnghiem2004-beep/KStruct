@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Serialization;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
+using Autodesk.Revit.DB.Structure;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
@@ -87,6 +88,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     if(mra.TagId!=null && mra.TagId!=ElementId.InvalidElementId) allowedRemoved.Add(mra.TagId);
                     if(mra.DimensionId!=null && mra.DimensionId!=ElementId.InvalidElementId) allowedRemoved.Add(mra.DimensionId);
+                }
+                else if(RebarBendingDetail.IsBendingDetail(element))
+                {
+                    foreach(ElementId depId in element.GetDependentElements(null))
+                    {
+                        Element dep = view.Document.GetElement(depId);
+                        if(dep != null && !(dep is IndependentTag) && !(dep is TextNote))
+                            allowedRemoved.Add(depId);
+                    }
                 }
             }
             var removed=view.Document.Delete(owned.ToList());

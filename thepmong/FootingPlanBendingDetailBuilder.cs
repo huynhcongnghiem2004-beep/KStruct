@@ -162,8 +162,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             else
             {
+                // On Update, hosted rebars may already be hidden in this plan view from the previous run.
+                // Temporarily unhide layer bars that need new Bending Details so Revit accepts their references cleanly.
+                var existingSources = new HashSet<string>(
+                    existingOwned.Where(RebarBendingDetail.IsBendingDetail)
+                        .Select(FootingDrawingDetailState.SourceId)
+                        .Where(s => !string.IsNullOrWhiteSpace(s)),
+                    StringComparer.Ordinal);
+                var needUnhide = layerBars
+                    .Where(b => !existingSources.Contains(b.UniqueId) && b.IsHidden(view))
+                    .Select(b => b.Id)
+                    .ToList();
+                if (needUnhide.Count > 0)
+                {
+                    view.UnhideElements(needUnhide);
+                    doc.Regenerate();
+                }
+
                 PlaceDirectionGroup(doc, view, footing, detailType, top, alongX, true, center, axisX, axisY, viewNormal, spanX, spanY, hostPlanAngleRad, existingOwned, warnings);
                 PlaceDirectionGroup(doc, view, footing, detailType, top, alongY, false, center, axisX, axisY, viewNormal, spanX, spanY, hostPlanAngleRad, existingOwned, warnings);
+                doc.Regenerate();
             }
 
             // Hide 3D model Rebar hosted by this footing ONLY in this generated plan view.
