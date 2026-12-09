@@ -27,9 +27,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
             UIDocument ui = data.Application.ActiveUIDocument;
-            if (ui == null || ui.Document.IsFamilyDocument) return Result.Cancelled;
+            if (ui == null || ui.Document.IsFamilyDocument || ui.Document.IsReadOnly) return Result.Cancelled;
             Document doc = ui.Document;
             View view = ui.ActiveView;
+            if (view == null) return Result.Cancelled;
             try
             {
                 List<FamilyInstance> beams = ui.Selection.GetElementIds().Select(doc.GetElement)
@@ -41,7 +42,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     beams = picked.Select(doc.GetElement).OfType<FamilyInstance>().Where(IsFraming).Distinct().ToList();
                 }
                 if (beams.Count == 0) return Result.Cancelled;
-                if (view.IsTemplate || Math.Abs(view.ViewDirection.DotProduct(view.RightDirection)) > 0.01)
+                if (view.IsTemplate || (view.ViewType != ViewType.Section && view.ViewType != ViewType.Elevation &&
+                    view.ViewType != ViewType.Detail && view.ViewType != ViewType.FloorPlan &&
+                    view.ViewType != ViewType.EngineeringPlan && view.ViewType != ViewType.CeilingPlan))
                     throw new InvalidOperationException("View hiện tại không hỗ trợ đặt kích thước dọc dầm.");
 
                 int created = 0;
@@ -104,7 +107,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Hướng nhìn chưa song song với trục dầm.");
 
             var ends = new List<FaceEnd>();
-            var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine, View = view };
+            // Revit API throws InvalidOperationException if both DetailLevel and View are set on Options.
+            var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
             GeometryElement geometry = beam.get_Geometry(options);
             if (geometry != null) CollectEndFaces(geometry, Transform.Identity, beamAxis, ends);
             if (ends.Count < 2) return 0;

@@ -161,7 +161,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static List<FaceReference> GetFaces(FamilyInstance beam, View view)
         {
             var result = new List<FaceReference>();
-            var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine, View = view };
+            // Revit API throws InvalidOperationException if both DetailLevel and View are set on Options.
+            var options = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
             GeometryElement geometry = beam.get_Geometry(options);
             if (geometry != null) CollectFaces(geometry, Transform.Identity, result);
             XYZ right = view.RightDirection.Normalize();

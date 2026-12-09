@@ -267,7 +267,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ViewSection view = CreateView(doc, options, sectionBox);
             string mark = beam.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
             string mode = longitudinal ? "Dọc" : "Ngang";
-            string baseName = options.NamePrefix + " " + mode + " Dầm " + (string.IsNullOrWhiteSpace(mark) ? beam.Id.Value.ToString() : mark.Trim());
+            string baseName = CreateBeamDetailSheetsCommand.SanitizeRevitName(
+                options.NamePrefix + " " + mode + " Dầm " + (string.IsNullOrWhiteSpace(mark) ? beam.Id.Value.ToString() : mark.Trim()),
+                "KStruct-MC");
             view.Name = UniqueName(baseName, names);
             FinishView(doc, view, options);
             return view;
@@ -282,15 +284,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static void FinishView(Document doc, ViewSection view, Options options)
         {
-            view.CropBoxActive = true;
-            view.CropBoxVisible = false;
+            try { view.CropBoxActive = true; view.CropBoxVisible = false; }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Locked by default View Template */ }
             if (options.FarClipMm > 0)
             {
+                Parameter farClipMode = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING);
+                if (farClipMode != null && !farClipMode.IsReadOnly && farClipMode.AsInteger() == 0)
+                    farClipMode.Set(1);
                 Parameter farClip = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
                 if (farClip != null && !farClip.IsReadOnly)
                     farClip.Set(UnitUtils.ConvertToInternalUnits(options.FarClipMm, UnitTypeId.Millimeters));
             }
-            if (options.Template != null) view.ViewTemplateId = options.Template.Id;
+            if (options.Template != null)
+            {
+                try { view.ViewTemplateId = options.Template.Id; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Incompatible template type */ }
+            }
+        }
+
+        private static bool TryParseNonNegative(string text, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string normalized = text.Trim().Replace(',', '.');
+            return double.TryParse(normalized,
+                System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0;
         }
 
         private static Options ShowOptions(IntPtr owner, IList<ViewFamilyType> types, IList<View> templates)
@@ -299,13 +318,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var typeChoices = types.Select(t => new ViewChoice(t)).ToList();
             var templateChoices = new List<TemplateChoice> { new TemplateChoice(null) };
             templateChoices.AddRange(templates.Select(t => new TemplateChoice(t)));
+            bool isDark = FootingDrawingTheme.LoadIsDark();
             var window = new Window
             {
-                Title = "Tạo mặt cắt dầm - KStruct", Width = 450, SizeToContent = SizeToContent.Height,
+                Title = "Tạo mặt cắt dầm - KStruct", Width = 460, SizeToContent = SizeToContent.Height,
                 ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 WindowStyle = WindowStyle.ToolWindow, ShowInTaskbar = false
             };
+            FootingDrawingTheme.ApplyPalette(window.Resources, isDark);
+            FootingDrawingTheme.RegisterStyles(window.Resources);
+            window.SetResourceReference(Window.BackgroundProperty, "ThemeWindow");
+            window.SetResourceReference(Window.ForegroundProperty, "ThemeText");
             var root = new StackPanel { Margin = new Thickness(14) };
+            var topBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var themeBox = new System.Windows.Controls.ComboBox { Width = 132, Height = 26 };
+            themeBox.Items.Add("Giao diện Sáng");
+            themeBox.Items.Add("Giao diện Tối");
+            themeBox.SelectedIndex = isDark ? 1 : 0;
+            themeBox.SelectionChanged += (s, e) =>
+            {
+                isDark = themeBox.SelectedIndex == 1;
+                FootingDrawingTheme.ApplyPalette(window.Resources, isDark);
+                FootingDrawingTheme.SaveIsDark(isDark);
+            };
+            DockPanel.SetDock(themeBox, Dock.Right);
+            topBar.Children.Add(themeBox);
+            var heading = new TextBlock { Text = "Tạo mặt cắt dầm", FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
+            topBar.Children.Add(heading);
+            root.Children.Add(topBar);
             root.Children.Add(new TextBlock { Text = "Loại view:" });
             var typeCombo = new System.Windows.Controls.ComboBox
             {
@@ -335,12 +376,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             root.Children.Add(prefixBox);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             var create = new Button { Content = "Tạo view", MinWidth = 85, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+            create.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeAccent");
+            create.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "ThemeAccentBorder");
+            create.Foreground = System.Windows.Media.Brushes.White;
             var cancel = new Button { Content = "Hủy", MinWidth = 72, IsCancel = true };
             create.Click += (s, e) =>
             {
                 double margin, clip;
                 if (typeCombo.SelectedItem == null || (!crossCheck.IsChecked.GetValueOrDefault() && !longCheck.IsChecked.GetValueOrDefault()) ||
-                    !double.TryParse(marginBox.Text, out margin) || margin < 0 || !double.TryParse(clipBox.Text, out clip) || clip < 0 ||
+                    !TryParseNonNegative(marginBox.Text, out margin) || !TryParseNonNegative(clipBox.Text, out clip) ||
                     string.IsNullOrWhiteSpace(prefixBox.Text))
                 {
                     TaskDialog.Show("KStruct - Mặt cắt dầm", "Chọn ít nhất một hướng; kích thước phải hợp lệ và tiền tố tên không được rỗng.");

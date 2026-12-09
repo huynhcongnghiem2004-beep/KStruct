@@ -283,15 +283,24 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (clippedEnd - clippedStart < 50) continue;
                 double localStart = segment.Forward ? clippedStart - segment.StartMm : segment.EndMm - clippedEnd;
                 double localEnd = segment.Forward ? clippedEnd - segment.StartMm : segment.EndMm - clippedStart;
+                bool atStartOfGlobal = segment.Forward
+                    ? Math.Abs(clippedStart - globalStart) < 1 && Math.Abs(localStart) < 1
+                    : Math.Abs(clippedEnd - globalEnd) < 1 && Math.Abs(localStart) < 1;
+                bool atEndOfGlobal = segment.Forward
+                    ? Math.Abs(clippedEnd - globalEnd) < 1 && Math.Abs(localEnd - segmentLength) < 1
+                    : Math.Abs(clippedStart - globalStart) < 1 && Math.Abs(localEnd - segmentLength) < 1;
                 mapped.Add(new DetailedBarSpec
                 {
                     Key = bar.Key, Count = bar.Count, BarIndex = bar.BarIndex, BarGroupCount = bar.BarGroupCount,
                     Type = bar.Type, IsTop = bar.IsTop, StartMm = localStart, EndMm = localEnd,
-                    SectionPosition = bar.SectionPosition, LeftHookMm = bar.LeftHookMm, RightHookMm = bar.RightHookMm,
+                    SectionPosition = bar.SectionPosition,
+                    LeftHookMm = segment.Forward ? bar.LeftHookMm : bar.RightHookMm,
+                    RightHookMm = segment.Forward ? bar.RightHookMm : bar.LeftHookMm,
                     HookDownMm = bar.HookDownMm, StartPointIndex = bar.StartPointIndex, EndPointIndex = bar.EndPointIndex,
-                    LeftRatio = bar.LeftRatio, RightRatio = bar.RightRatio,
-                    StartHook = Math.Abs(clippedStart - globalStart) < 1 && Math.Abs(localStart) < 1 ? bar.StartHook : null,
-                    EndHook = Math.Abs(clippedEnd - globalEnd) < 1 && Math.Abs(localEnd - segmentLength) < 1 ? bar.EndHook : null
+                    LeftRatio = segment.Forward ? bar.LeftRatio : bar.RightRatio,
+                    RightRatio = segment.Forward ? bar.RightRatio : bar.LeftRatio,
+                    StartHook = atStartOfGlobal ? (segment.Forward ? bar.StartHook : bar.EndHook) : null,
+                    EndHook = atEndOfGlobal ? (segment.Forward ? bar.EndHook : bar.StartHook) : null
                 });
             }
             options.DetailedBars = mapped;
@@ -454,6 +463,7 @@ namespace SDK_HD.KStruct.NativeRebar
                         BottomElevationMm = UnitUtils.ConvertFromInternalUnits(previewFrame.HeightCenter - previewFrame.HalfHeight, UnitTypeId.Millimeters),
                         Label = "Tiết diện chưa phân đoạn"
                     });
+                defaults.ProjectBreakLines = SDK_HD.KStruct.RevitPreview.RevitProjectBreakLineCatalog.Read(doc);
                 Options options;
                 while (true)
                 {
@@ -528,7 +538,7 @@ namespace SDK_HD.KStruct.NativeRebar
                                     {
                                         options.PreviewBeamLengthMm = UnitUtils.ConvertFromInternalUnits(frame.HalfLength * 2.0, UnitTypeId.Millimeters);
                                         options.PreviewSupports = FindBeamPreviewSupports(doc, beam, frame, new[] { beam.Id },
-                                            options.SelectedSecondaryBeamIds.Select(id => new ElementId(id)).ToList());
+                                            (options.SelectedSecondaryBeamIds ?? new List<long>()).Select(id => new ElementId(id)).ToList());
                                     }
                                     tieCount = CreateBeamRebar(doc, beam, frame, options, beamRun == null, true);
                                 }
@@ -547,7 +557,8 @@ namespace SDK_HD.KStruct.NativeRebar
                                 if (createRunBarsNow) continuousRunBarsCreated = true;
                                 completed++;
                                 replacedBars += previousManagedBars.Count;
-                                mainBars += options.TopCount + options.BottomCount + options.TopLayer2Count + options.BottomLayer2Count + options.TopLayer3Count + options.BottomLayer3Count + options.SideBarCount * 2;
+                                if (beamRun == null || createRunBarsNow)
+                                    mainBars += options.TopCount + options.BottomCount + options.TopLayer2Count + options.BottomLayer2Count + options.TopLayer3Count + options.BottomLayer3Count + options.SideBarCount * 2;
                                 ties += tieCount;
                             }
                             catch (Exception ex)
@@ -956,14 +967,25 @@ namespace SDK_HD.KStruct.NativeRebar
             double tol = UnitUtils.ConvertToInternalUnits(30, UnitTypeId.Millimeters);
             double totalLengthMm = defaultsLengthMm(frame);
 
-            BoundingBoxXYZ beamBox = beam.get_BoundingBox(null);
             ElementFilter spatialFilter = null;
-            if (beamBox != null)
+            double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+            double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+            bool hasSpatialBox = false;
+            IEnumerable<ElementId> spatialBeamIds = selected.Count > 0 ? (IEnumerable<ElementId>)selected : new[] { beam.Id };
+            foreach (ElementId bid in spatialBeamIds)
+            {
+                BoundingBoxXYZ bb = doc.GetElement(bid)?.get_BoundingBox(null);
+                if (bb == null) continue;
+                hasSpatialBox = true;
+                minX = Math.Min(minX, bb.Min.X); minY = Math.Min(minY, bb.Min.Y); minZ = Math.Min(minZ, bb.Min.Z);
+                maxX = Math.Max(maxX, bb.Max.X); maxY = Math.Max(maxY, bb.Max.Y); maxZ = Math.Max(maxZ, bb.Max.Z);
+            }
+            if (hasSpatialBox)
             {
                 double expand = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
                 spatialFilter = new BoundingBoxIntersectsFilter(new Outline(
-                    beamBox.Min - new XYZ(expand, expand, expand),
-                    beamBox.Max + new XYZ(expand, expand, expand)));
+                    new XYZ(minX - expand, minY - expand, minZ - expand),
+                    new XYZ(maxX + expand, maxY + expand, maxZ + expand)));
             }
 
             FilteredElementCollector familyCollector = new FilteredElementCollector(doc)
@@ -1317,18 +1339,18 @@ namespace SDK_HD.KStruct.NativeRebar
                     requestedEndMm = Math.Max(requestedStartMm, Math.Min(totalLengthMm, requestedEndMm));
                     double start = Math.Max(-f.HalfLength + inset, -f.HalfLength + UnitUtils.ConvertToInternalUnits(requestedStartMm, UnitTypeId.Millimeters));
                     double end = Math.Min(f.HalfLength - inset, -f.HalfLength + UnitUtils.ConvertToInternalUnits(requestedEndMm, UnitTypeId.Millimeters));
-                    if (options.TcvnCutoffEnabled && (requestedStartMm > 0 || requestedEndMm < totalLengthMm))
+                    if (options.TcvnCutoffEnabled && (requestedStartMm > 1.0 || requestedEndMm < totalLengthMm - 1.0))
                     {
                         double anchorageMm = CalculateTcvnRequiredAnchorageMm(barType, options.TcvnConcreteRbtMpa, options.TcvnSteelRsMpa,
                             options.TcvnBondEta1, options.TcvnAreaRatio, options.TcvnAlpha);
                         double anchorage = UnitUtils.ConvertToInternalUnits(anchorageMm, UnitTypeId.Millimeters);
-                        if (requestedStartMm > 0)
+                        if (requestedStartMm > 1.0)
                         {
                             start -= anchorage;
                             if (start < -f.HalfLength + inset)
                                 throw new InvalidOperationException("Điểm cắt đầu " + row.Item1 + " quá gần đầu dầm để neo thêm " + anchorageMm.ToString("0") + " mm trong bê tông. Dời điểm cắt vào trong nhịp.");
                         }
-                        if (requestedEndMm < totalLengthMm)
+                        if (requestedEndMm < totalLengthMm - 1.0)
                         {
                             end += anchorage;
                             if (end > f.HalfLength - inset)
@@ -1350,7 +1372,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     double positionOffset = UnitUtils.ConvertToInternalUnits((spec.SectionPosition - baseSectionPosition) * options.LongitudinalLayerSpacingMm, UnitTypeId.Millimeters);
                     barHeight += isTopBar ? -positionOffset : positionOffset;
                     if (barType.BarNominalDiameter != row.Item3.BarNominalDiameter)
-                        barHeight += (isTopBar ? -1 : 1) * (row.Item3.BarNominalDiameter - barType.BarNominalDiameter) / 2.0;
+                        barHeight += (isTopBar ? 1 : -1) * (row.Item3.BarNominalDiameter - barType.BarNominalDiameter) / 2.0;
                     CreateLongitudinalRow(doc, beam, f, barType, ShapeForGroup(options, row.Item1),
                         "Thép dọc nhóm " + row.Item1, completeSet ? groupCount : spec.Count, cover, tieDia, barHeight, start, end, startHook, endHook, isTopBar, barIndex, groupCount,
                         isTopBar && spec.StartMm <= 1 ? hookDownMm : 0,
@@ -1530,7 +1552,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 if (endMm - startMm >= minGap) spans.Add(Tuple.Create(
                     -frame.HalfLength + UnitUtils.ConvertToInternalUnits(startMm, UnitTypeId.Millimeters),
                     -frame.HalfLength + UnitUtils.ConvertToInternalUnits(endMm, UnitTypeId.Millimeters)));
-                startMm = Math.Min(totalMm, supportEnd + offsetMm);
+                startMm = Math.Max(startMm, Math.Min(totalMm, supportEnd + offsetMm));
             }
             double end = totalMm - edgeMm;
             if (end - startMm >= minGap) spans.Add(Tuple.Create(
@@ -2347,12 +2369,12 @@ namespace SDK_HD.KStruct.NativeRebar
                 BottomLayer2Count = options.BottomLayer2Count,
                 TopLayer3Count = options.TopLayer3Count,
                 BottomLayer3Count = options.BottomLayer3Count,
-                TopLayer2TypeName = options.TopLayer2Type?.Name ?? options.MainType.Name,
-                BottomLayer2TypeName = options.BottomLayer2Type?.Name ?? options.MainType.Name,
-                TopLayer3TypeName = options.TopLayer3Type?.Name ?? options.TopLayer2Type?.Name ?? options.MainType.Name,
-                BottomLayer3TypeName = options.BottomLayer3Type?.Name ?? options.BottomLayer2Type?.Name ?? options.MainType.Name,
+                TopLayer2TypeName = options.TopLayer2Type?.Name ?? (options.MainType ?? options.TopType)?.Name,
+                BottomLayer2TypeName = options.BottomLayer2Type?.Name ?? (options.MainType ?? options.BottomType)?.Name,
+                TopLayer3TypeName = options.TopLayer3Type?.Name ?? options.TopLayer2Type?.Name ?? (options.MainType ?? options.TopType)?.Name,
+                BottomLayer3TypeName = options.BottomLayer3Type?.Name ?? options.BottomLayer2Type?.Name ?? (options.MainType ?? options.BottomType)?.Name,
                 SideBarCount = options.SideBarCount,
-                SideBarTypeName = options.SideBarType?.Name ?? options.MainType.Name,
+                SideBarTypeName = options.SideBarType?.Name ?? (options.MainType ?? options.TopType)?.Name,
                 LongitudinalLayerSpacingMm = options.LongitudinalLayerSpacingMm,
                 CoverMm = options.CoverMm,
                 TieSpacingMm = options.TieSpacingMm,
@@ -2387,7 +2409,7 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static string SettingsPath(Document doc)
         {
-            string key = doc.ProjectInformation.UniqueId;
+            string key = doc.ProjectInformation?.UniqueId ?? (string.IsNullOrWhiteSpace(doc.PathName) ? doc.Title : doc.PathName) ?? "DEFAULT";
             using (var sha = SHA256.Create())
                 key = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace("-", "");
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

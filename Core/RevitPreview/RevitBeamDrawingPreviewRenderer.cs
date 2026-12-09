@@ -14,6 +14,7 @@ namespace SDK_HD.KStruct.RevitPreview
         public bool AddDimensions { get; set; }
         public double ElevationOffsetMm { get; set; }
         public ProjectTagSnapshot ProjectTags { get; set; }
+        public bool IsDark { get; set; }
     }
 
     // Shared Revit Sheet simulation renderer for Beam Documentation UI.
@@ -23,6 +24,7 @@ namespace SDK_HD.KStruct.RevitPreview
         {
             if (canvas == null || input == null) return;
             canvas.Children.Clear();
+            canvas.Background = input.IsDark ? RevitDraftingPrimitives.Brush("#0F172A") : RevitDraftingPrimitives.Brush("#E2E8F0");
             double w = Math.Max(420, canvas.ActualWidth);
             double h = Math.Max(320, canvas.ActualHeight);
 
