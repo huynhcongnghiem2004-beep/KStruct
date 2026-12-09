@@ -15,7 +15,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // An explicit mapping is authoritative. Auto mode accepts only unambiguous,
             // clearly named diameter Length parameters; never accepts a generic "D".
             string[] names = string.IsNullOrWhiteSpace(configuredName)
-                ? new[] { "D Coc", "D Cọc", "Đường kính cọc", "Duong kinh coc",
+                ? new[] { "D Coc", "D Cọc", "D cọc", "D coc", "Đường kính cọc", "Duong kinh coc",
                     "Pile Diameter", "Diameter", "Đường kính", "Duong Kinh" }
                 : new[] { configuredName.Trim() };
             var matches = new System.Collections.Generic.List<Tuple<string, double>>();
@@ -25,6 +25,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 foreach (string name in names)
                 {
                     var parameters = source.GetParameters(name);
+                    if (parameters.Count == 0)
+                    {
+                        parameters = source.Parameters.Cast<Parameter>()
+                            .Where(x => x.Definition != null &&
+                                string.Equals(x.Definition.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                            .ToList();
+                    }
                     if (parameters.Count > 1)
                         throw new InvalidOperationException("Cọc " + pile.Id.Value +
                             " có nhiều tham số cùng tên '" + name + "'. Hãy dùng tham số duy nhất.");

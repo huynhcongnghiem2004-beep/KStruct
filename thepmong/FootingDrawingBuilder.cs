@@ -346,7 +346,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
                 FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, role == "Plan-Top", config.Profile, warnings);
             else
-                FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType);
+                FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType, config.RebarTagType);
         }
 
         private sealed class HostPlanarFace
