@@ -85,6 +85,11 @@ namespace SDK_HD.KStruct.NativeRebar
                 WindowStyle = WindowStyle.SingleBorderWindow,
                 ShowInTaskbar = false
             };
+            bool isDark = BeamUiTheme.LoadIsDark();
+            BeamUiTheme.ApplyPalette(window.Resources, isDark);
+            BeamUiTheme.RegisterStyles(window.Resources);
+            window.SetResourceReference(Window.BackgroundProperty, "ThemeWindow");
+            window.SetResourceReference(Window.ForegroundProperty, "ThemeText");
             if (owner != IntPtr.Zero) new WindowInteropHelper(window).Owner = owner;
 
             var root = new DockPanel { Margin = new Thickness(18) };
@@ -106,6 +111,9 @@ namespace SDK_HD.KStruct.NativeRebar
             var auto = new Button { Content = "Tự nhận diện lại", MinWidth = 148, Margin = new Thickness(5, 0, 12, 0) };
             var cancel = new Button { Content = "Hủy", MinWidth = 90, Margin = new Thickness(5, 0, 0, 0), IsCancel = true };
             var accept = new Button { Content = "Tiếp tục", MinWidth = 110, Margin = new Thickness(5, 0, 0, 0), IsDefault = true };
+            accept.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeAccent");
+            accept.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "ThemeAccentBorder");
+            accept.Foreground = System.Windows.Media.Brushes.White;
             buttons.Children.Add(auto);
             buttons.Children.Add(cancel);
             buttons.Children.Add(accept);
@@ -116,9 +124,9 @@ namespace SDK_HD.KStruct.NativeRebar
             var diagnostic = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 8, 0, 8),
-                Foreground = System.Windows.Media.Brushes.DarkSlateBlue
+                Margin = new Thickness(0, 8, 0, 8)
             };
+            diagnostic.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
             DockPanel.SetDock(diagnostic, Dock.Bottom);
             root.Children.Add(diagnostic);
 

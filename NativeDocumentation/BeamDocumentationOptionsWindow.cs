@@ -55,18 +55,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public double ElevationOffsetMm { get; set; }
         }
 
-        private static readonly Brush Blue = new SolidColorBrush(Color.FromRgb(39,99,245));
-        private static readonly Brush Teal = new SolidColorBrush(Color.FromRgb(0,128,117));
-        private static readonly Brush Border = new SolidColorBrush(Color.FromRgb(214,223,235));
+        private static bool TryParseNumber(string text, out double value)
+        {
+            value = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string normalized = text.Trim().Replace(',', '.');
+            return double.TryParse(normalized,
+                System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
+        }
 
         internal static BeamDocumentationOptions Show(IntPtr owner, IList<ViewFamilyType> sectionTypes, IList<FamilySymbol> titleBlocks, IList<ViewSheet> existingSheets)
         {
             if (sectionTypes == null || sectionTypes.Count == 0) throw new InvalidOperationException("Project chưa có Section View Family Type.");
             if (titleBlocks == null || titleBlocks.Count == 0) throw new InvalidOperationException("Project chưa nạp Title Block Family Type.");
 
+            bool isDark = FootingDrawingTheme.LoadIsDark();
             var window = new Window { Title="Bản vẽ dầm", Width=1500, Height=850, MinWidth=1120, MinHeight=680,
                 ResizeMode=ResizeMode.CanResizeWithGrip, WindowStartupLocation=WindowStartupLocation.CenterOwner,
-                Background=new SolidColorBrush(Color.FromRgb(244,246,249)), ShowInTaskbar=false };
+                ShowInTaskbar=false };
+            FootingDrawingTheme.ApplyPalette(window.Resources, isDark);
+            FootingDrawingTheme.RegisterStyles(window.Resources);
+            window.SetResourceReference(Window.BackgroundProperty, "ThemeWindow");
+            window.SetResourceReference(Window.ForegroundProperty, "ThemeText");
             var views = sectionTypes.Select(x=>new TypeChoice(x,x.Name)).ToList();
             var blocks = titleBlocks.Select(x=>new TypeChoice(x,x.FamilyName+": "+x.Name)).ToList();
             var cross = new CheckBox { Content="Mặt cắt ngang dầm", IsChecked=true, Margin=new Thickness(3,5,3,5) };
@@ -85,14 +96,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 var choices = (existingSheets ?? new List<ViewSheet>()).Select(x=>new TypeChoice(x,x.SheetNumber+"  ·  "+x.Name)).ToList();
                 if (choices.Count==0) { MessageBox.Show(window,"Project chưa có bản vẽ để chọn.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Information); return; }
-                var picker=new Window{Title="Chọn bản vẽ hiện có",Owner=window,Width=440,Height=520,WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Brushes.White};
+                var picker=new Window{Title="Chọn bản vẽ hiện có",Owner=window,Width=440,Height=520,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+                FootingDrawingTheme.ApplyPalette(picker.Resources, isDark);
+                FootingDrawingTheme.RegisterStyles(picker.Resources);
+                picker.SetResourceReference(Window.BackgroundProperty, "ThemeWindow");
+                picker.SetResourceReference(Window.ForegroundProperty, "ThemeText");
                 var list=new ListBox{ItemsSource=choices,DisplayMemberPath="Label",SelectedIndex=0,Margin=new Thickness(10)};
-                var done=Button("Dùng bản vẽ này",150); var content=new DockPanel{Margin=new Thickness(6)}; DockPanel.SetDock(done,Dock.Bottom); content.Children.Add(done); content.Children.Add(list); picker.Content=content;
+                var done=Button("Dùng bản vẽ này",150);
+                done.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeAccent");
+                done.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "ThemeAccentBorder");
+                done.Foreground = Brushes.White;
+                var content=new DockPanel{Margin=new Thickness(6)}; DockPanel.SetDock(done,Dock.Bottom); content.Children.Add(done); content.Children.Add(list); picker.Content=content;
                 done.Click+=(sender,args)=>{if(list.SelectedItem is TypeChoice chosen){existingSheetId=chosen.Value.Id;existingSheetButton.Content="Đang chọn: "+chosen.Label;picker.DialogResult=true;}};
                 picker.ShowDialog();
             };
-            var preview = new Canvas { Background=Brushes.White, MinHeight=480, ClipToBounds=true };
-            var tabControl = new TabControl { Margin=new Thickness(0,10,8,0), Background=Brushes.White };
+            var preview = new Canvas { MinHeight=480, ClipToBounds=true };
+            var tabControl = new TabControl { Margin=new Thickness(0,10,8,0) };
             var drawingTab = new TabItem { Header="Drawing", Content=MakeDrawingTab(cross,longitudinal,titleBlock,sheetNumber,sheetName,sectionType,offset,dimensions,multipleCross,create3D,existingSheetButton) };
             var detailTab = new TabItem { Header="Detail", Content=MakeInfoPage("Thiết lập chi tiết dầm", "Chọn tạo mặt cắt dọc để thể hiện chiều dài, vị trí gối và thép dọc. KStruct tạo view dựa trên hình học dầm đang chọn.") };
             var sectionTab = new TabItem { Header="Section", Content=MakeInfoPage("Thiết lập mặt cắt", "Chọn tạo mặt cắt ngang để thể hiện hình học tiết diện và cốt thép trong model. Kích thước dầm lấy từ cấu kiện Revit.") };
@@ -101,18 +120,62 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(340)}); body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
             Grid.SetColumn(tabControl,0); body.Children.Add(tabControl);
-            var previewCard = new Border{Background=Brushes.White,BorderBrush=Border,BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(14),Margin=new Thickness(8,10,10,0)};
+            var previewCard = new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),Padding=new Thickness(14),Margin=new Thickness(8,10,10,0)};
+            previewCard.SetResourceReference(Border.BackgroundProperty, "ThemeCard");
+            previewCard.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
             var previewGrid = new Grid(); previewGrid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto}); previewGrid.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)}); previewGrid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
-            var previewHeader = new DockPanel{Margin=new Thickness(2,2,2,10)}; previewHeader.Children.Add(new TextBlock{Text="XEM TRƯỚC BỐ TRÍ",Foreground=Teal,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center}); var zoom=Button("Phóng to bản vẽ",120); DockPanel.SetDock(zoom,Dock.Right); previewHeader.Children.Add(zoom); previewGrid.Children.Add(previewHeader);
-            Grid.SetRow(preview,1); previewGrid.Children.Add(preview); var footnote=new TextBlock{Text="Sơ đồ minh họa; không theo tỷ lệ. Family tag và hình học thực tế được lấy từ model.",Foreground=new SolidColorBrush(Color.FromRgb(89,116,164)),Margin=new Thickness(2,10,2,2)}; Grid.SetRow(footnote,2); previewGrid.Children.Add(footnote); previewCard.Child=previewGrid; Grid.SetColumn(previewCard,1); body.Children.Add(previewCard);
+            var previewHeader = new DockPanel{Margin=new Thickness(2,2,2,10)};
+            var previewHeading = new TextBlock{Text="XEM TRƯỚC BỐ TRÍ",FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center};
+            previewHeading.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            previewHeader.Children.Add(previewHeading);
+            previewGrid.Children.Add(previewHeader);
+            Grid.SetRow(preview,1); previewGrid.Children.Add(preview);
+            var footnote=new TextBlock{Text="Sơ đồ minh họa; không theo tỷ lệ. Family tag và hình học thực tế được lấy từ model.",Margin=new Thickness(2,10,2,2)};
+            footnote.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+            Grid.SetRow(footnote,2); previewGrid.Children.Add(footnote); previewCard.Child=previewGrid; Grid.SetColumn(previewCard,1); body.Children.Add(previewCard);
 
             var root = new DockPanel { Margin=new Thickness(8) };
-            var header = new StackPanel{Margin=new Thickness(10,5,10,7)}; header.Children.Add(new TextBlock{Text="Bản vẽ dầm",FontSize=22,FontWeight=FontWeights.SemiBold,Foreground=new SolidColorBrush(Color.FromRgb(39,61,99))}); header.Children.Add(new TextBlock{Text="Cấu hình bản vẽ • Xem trước trực quan",Foreground=new SolidColorBrush(Color.FromRgb(89,116,164)),Margin=new Thickness(0,3,0,0)}); header.Children.Add(new TextBlock{Text="BS-A1-25-BEAM-DX",Foreground=Teal,FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,12,0,0)}); DockPanel.SetDock(header,Dock.Top); root.Children.Add(header);
-            var footer = new DockPanel{Margin=new Thickness(8,10,8,3),LastChildFill=false}; var brand=new TextBlock{Text="KSTRUCT · Beam documentation",Foreground=new SolidColorBrush(Color.FromRgb(89,116,164)),VerticalAlignment=VerticalAlignment.Center}; DockPanel.SetDock(brand,Dock.Left); footer.Children.Add(brand); var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right}; var cancel=Button("Đóng",70); var apply=Button("Áp dụng",92); apply.Background=Teal; apply.Foreground=Brushes.White; buttons.Children.Add(cancel); buttons.Children.Add(apply); DockPanel.SetDock(buttons,Dock.Right); footer.Children.Add(buttons); DockPanel.SetDock(footer,Dock.Bottom); root.Children.Add(footer); root.Children.Add(body);
+            var headerDock = new DockPanel { Margin=new Thickness(10,5,10,7) };
+            var themeSelector = new ComboBox { Width=138, Height=28, VerticalAlignment=VerticalAlignment.Top, Margin=new Thickness(8,4,0,0) };
+            themeSelector.Items.Add("Giao diện Sáng");
+            themeSelector.Items.Add("Giao diện Tối");
+            themeSelector.SelectedIndex = isDark ? 1 : 0;
+            DockPanel.SetDock(themeSelector, Dock.Right);
+            headerDock.Children.Add(themeSelector);
+
+            var header = new StackPanel();
+            var titleTxt = new TextBlock{Text="Bản vẽ dầm",FontSize=22,FontWeight=FontWeights.SemiBold};
+            titleTxt.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
+            var subTxt = new TextBlock{Text="Cấu hình bản vẽ • Xem trước trực quan",Margin=new Thickness(0,3,0,0)};
+            subTxt.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+            var badgeTxt = new TextBlock{Text="BS-A1-25-BEAM-DX",FontWeight=FontWeights.SemiBold,Margin=new Thickness(0,8,0,0)};
+            badgeTxt.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+            header.Children.Add(titleTxt); header.Children.Add(subTxt); header.Children.Add(badgeTxt);
+            headerDock.Children.Add(header);
+            DockPanel.SetDock(headerDock,Dock.Top); root.Children.Add(headerDock);
+
+            var footer = new DockPanel{Margin=new Thickness(8,10,8,3),LastChildFill=false};
+            var brand=new TextBlock{Text="KSTRUCT · Beam documentation",VerticalAlignment=VerticalAlignment.Center};
+            brand.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+            DockPanel.SetDock(brand,Dock.Left); footer.Children.Add(brand);
+            var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right};
+            var cancel=Button("Đóng",76);
+            var apply=Button("Áp dụng",98);
+            apply.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeAccent");
+            apply.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, "ThemeAccentBorder");
+            apply.Foreground=Brushes.White;
+            buttons.Children.Add(cancel); buttons.Children.Add(apply); DockPanel.SetDock(buttons,Dock.Right); footer.Children.Add(buttons); DockPanel.SetDock(footer,Dock.Bottom); root.Children.Add(footer); root.Children.Add(body);
             window.Content=root; new WindowInteropHelper(window).Owner=owner;
             Document previewDoc = sectionTypes.FirstOrDefault()?.Document ?? titleBlocks.FirstOrDefault()?.Document;
             ProjectTagSnapshot beamProjectTags = RevitProjectTagCatalog.ReadForCategory(previewDoc, BuiltInCategory.OST_StructuralFramingTags);
-            Action draw=()=>DrawPreview(preview, titleBlock.SelectedItem as TypeChoice, sheetNumber.Text, sheetName.Text, cross.IsChecked==true, longitudinal.IsChecked==true, dimensions.IsChecked==true, beamProjectTags);
+            Action draw=()=>DrawPreview(preview, titleBlock.SelectedItem as TypeChoice, sheetNumber.Text, sheetName.Text, cross.IsChecked==true, longitudinal.IsChecked==true, dimensions.IsChecked==true, beamProjectTags, isDark);
+            themeSelector.SelectionChanged += (s, e) =>
+            {
+                isDark = themeSelector.SelectedIndex == 1;
+                FootingDrawingTheme.ApplyPalette(window.Resources, isDark);
+                FootingDrawingTheme.SaveIsDark(isDark);
+                draw();
+            };
             window.Loaded+=(s,e)=>draw(); window.SizeChanged+=(s,e)=>draw(); titleBlock.SelectionChanged+=(s,e)=>draw(); sheetNumber.TextChanged+=(s,e)=>draw(); sheetName.TextChanged+=(s,e)=>draw(); cross.Checked+=(s,e)=>draw(); cross.Unchecked+=(s,e)=>draw(); longitudinal.Checked+=(s,e)=>draw(); longitudinal.Unchecked+=(s,e)=>draw(); dimensions.Checked+=(s,e)=>draw(); dimensions.Unchecked+=(s,e)=>draw();
             cancel.Click+=(s,e)=>window.DialogResult=false;
             BeamDocumentationOptions result=null;
@@ -120,7 +183,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 double mm;
                 if (cross.IsChecked!=true && longitudinal.IsChecked!=true) { MessageBox.Show(window,"Chọn ít nhất một loại mặt cắt.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
-                if (!double.TryParse(offset.Text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out mm) && !double.TryParse(offset.Text,out mm)) { MessageBox.Show(window,"Cao độ cách dầm phải là số.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
+                if (!TryParseNumber(offset.Text, out mm)) { MessageBox.Show(window,"Cao độ cách dầm phải là số.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
                 result=new BeamDocumentationOptions { SectionType=(sectionType.SelectedItem as TypeChoice)?.Value as ViewFamilyType, TitleBlock=(titleBlock.SelectedItem as TypeChoice)?.Value as FamilySymbol,
                     CreateCross=cross.IsChecked==true, CreateLongitudinal=longitudinal.IsChecked==true, AddDimensions=dimensions.IsChecked==true, CreateCrossForMany=multipleCross.IsChecked==true, Create3D=create3D.IsChecked==true,
                     ExistingSheetId=existingSheetId,
@@ -135,22 +198,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             var panel=new StackPanel{Margin=new Thickness(12)}; panel.Children.Add(cross); panel.Children.Add(longitudinal); panel.Children.Add(Label("Khung tên")); panel.Children.Add(titleBlock); panel.Children.Add(Label("Số bản vẽ")); panel.Children.Add(number); panel.Children.Add(Label("Tên bản vẽ")); panel.Children.Add(name); panel.Children.Add(Label("Kiểu cao độ")); panel.Children.Add(viewType); panel.Children.Add(Label("Cao độ cách dầm (mm)")); panel.Children.Add(offset); panel.Children.Add(dimensions); panel.Children.Add(many); panel.Children.Add(new CheckBox{Content="Pick gối tựa uốn dim",Margin=new Thickness(3,5,3,5),IsEnabled=false}); panel.Children.Add(threeD); panel.Children.Add(existingSheetButton); return new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         }
-        private static UIElement MakeInfoPage(string heading,string text)=>new StackPanel{Margin=new Thickness(14),Children={new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(2,2,2,12)},new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap,Foreground=Brushes.SlateGray}}};
+        private static UIElement MakeInfoPage(string heading,string text)
+        {
+            var title = new TextBlock{Text=heading,FontSize=16,FontWeight=FontWeights.SemiBold,Margin=new Thickness(2,2,2,12)};
+            title.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
+            var body = new TextBlock{Text=text,TextWrapping=TextWrapping.Wrap};
+            body.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            return new StackPanel{Margin=new Thickness(14),Children={title,body}};
+        }
         private static UIElement MakeTemplateTab(Window owner,IList<FamilySymbol> blocks,IList<ViewFamilyType> types,ComboBox block,ComboBox view,CheckBox cross,CheckBox longitudinal,CheckBox dimensions,TextBox number,TextBox name,TextBox offset)
         {
             var panel=new StackPanel{Margin=new Thickness(12)}; panel.Children.Add(Label("Tên mẫu")); var templateName=new TextBox{Height=28,Margin=new Thickness(3)}; panel.Children.Add(templateName); var list=new ListBox{Height=300,Margin=new Thickness(3)}; panel.Children.Add(list); var save=Button("Lưu mẫu hiện tại",170); panel.Children.Add(save);
             void Reload(){list.Items.Clear();foreach(var x in ReadTemplates())list.Items.Add(x.Name);}
-            save.Click+=(s,e)=>{if(string.IsNullOrWhiteSpace(templateName.Text)){MessageBox.Show(owner,"Nhập tên mẫu trước khi lưu.");return;}var c=new Template{Name=templateName.Text.Trim(),SheetNumber=number.Text,SheetName=name.Text,TitleBlockName=(block.SelectedItem as TypeChoice)?.Label,SectionTypeName=(view.SelectedItem as TypeChoice)?.Label,CreateCross=cross.IsChecked==true,CreateLongitudinal=longitudinal.IsChecked==true,AddDimensions=dimensions.IsChecked==true,ElevationOffsetMm=double.TryParse(offset.Text,out double d)?d:0};var all=ReadTemplates();all.RemoveAll(x=>x.Name==c.Name);all.Add(c);WriteTemplates(all);Reload();};
+            save.Click+=(s,e)=>{if(string.IsNullOrWhiteSpace(templateName.Text)){MessageBox.Show(owner,"Nhập tên mẫu trước khi lưu.");return;}var c=new Template{Name=templateName.Text.Trim(),SheetNumber=number.Text,SheetName=name.Text,TitleBlockName=(block.SelectedItem as TypeChoice)?.Label,SectionTypeName=(view.SelectedItem as TypeChoice)?.Label,CreateCross=cross.IsChecked==true,CreateLongitudinal=longitudinal.IsChecked==true,AddDimensions=dimensions.IsChecked==true,ElevationOffsetMm=TryParseNumber(offset.Text,out double d)?d:0};var all=ReadTemplates();all.RemoveAll(x=>x.Name==c.Name);all.Add(c);WriteTemplates(all);Reload();};
             list.SelectionChanged+=(s,e)=>{Template c=ReadTemplates().FirstOrDefault(x=>x.Name==(list.SelectedItem as string));if(c==null)return;number.Text=c.SheetNumber;name.Text=c.SheetName;cross.IsChecked=c.CreateCross;longitudinal.IsChecked=c.CreateLongitudinal;dimensions.IsChecked=c.AddDimensions;offset.Text=c.ElevationOffsetMm.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);block.SelectedIndex=Math.Max(0,blocks.ToList().FindIndex(x=>x.FamilyName+": "+x.Name==c.TitleBlockName));view.SelectedIndex=Math.Max(0,types.ToList().FindIndex(x=>x.Name==c.SectionTypeName));};
             Reload(); return new StackPanel{Children={panel}};
         }
         private static List<Template> ReadTemplates(){try{string p=TemplatePath();if(!File.Exists(p))return new List<Template>();using(var f=File.OpenRead(p))return ((TemplateList)new XmlSerializer(typeof(TemplateList)).Deserialize(f)).Items??new List<Template>();}catch{return new List<Template>();}}
-        private static void WriteTemplates(List<Template> templates){string p=TemplatePath();Directory.CreateDirectory(Path.GetDirectoryName(p));using(var f=File.Create(p))new XmlSerializer(typeof(TemplateList)).Serialize(f,new TemplateList{Items=templates});}
+        private static void WriteTemplates(List<Template> templates){try{string p=TemplatePath();Directory.CreateDirectory(Path.GetDirectoryName(p));using(var f=File.Create(p))new XmlSerializer(typeof(TemplateList)).Serialize(f,new TemplateList{Items=templates});}catch{}}
         [XmlRoot("BeamDocumentationTemplates")] public sealed class TemplateList{[XmlElement("Template")]public List<Template> Items{get;set;}=new List<Template>();}
         private static string TemplatePath()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"KStruct","BeamDocumentationTemplates.xml");
-        private static TextBlock Label(string text)=>new TextBlock{Text=text,Margin=new Thickness(3,2,3,0),Foreground=new SolidColorBrush(Color.FromRgb(56,75,109))};
-        private static Button Button(string text,double width)=>new Button{Content=text,Width=width,Height=30,Margin=new Thickness(3),Padding=new Thickness(6,3,6,3),Background=Brushes.White,BorderBrush=Border};
-        private static void DrawPreview(Canvas canvas,TypeChoice block,string number,string name,bool createCross,bool createLong,bool addDimensions,ProjectTagSnapshot projectTags)
+        private static TextBlock Label(string text){var tb=new TextBlock{Text=text,Margin=new Thickness(3,2,3,0)};tb.SetResourceReference(TextBlock.ForegroundProperty,"ThemeMuted");return tb;}
+        private static Button Button(string text,double width)=>new Button{Content=text,Width=width,Height=30,Margin=new Thickness(3),Padding=new Thickness(6,3,6,3)};
+        private static void DrawPreview(Canvas canvas,TypeChoice block,string number,string name,bool createCross,bool createLong,bool addDimensions,ProjectTagSnapshot projectTags,bool isDark)
         {
             RevitBeamDrawingPreviewRenderer.Render(canvas, new BeamDrawingPreviewInput
             {
@@ -160,7 +230,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 CreateLongitudinal = createLong,
                 CreateCross = createCross,
                 AddDimensions = addDimensions,
-                ProjectTags = projectTags
+                ProjectTags = projectTags,
+                IsDark = isDark
             });
         }
     }

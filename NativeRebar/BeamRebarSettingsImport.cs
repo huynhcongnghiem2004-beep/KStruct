@@ -218,10 +218,14 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static int ParseInt(string value, string key)
         {
-            int result;
-            if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result))
-                throw new InvalidOperationException(key + " phải là số nguyên.");
-            return result;
+            string trimmed = (value ?? string.Empty).Trim();
+            if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result))
+                return result;
+            if (double.TryParse(trimmed.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) &&
+                !double.IsNaN(d) && !double.IsInfinity(d) && Math.Abs(d - Math.Round(d)) < 1e-9 &&
+                d >= int.MinValue && d <= int.MaxValue)
+                return (int)Math.Round(d);
+            throw new InvalidOperationException(key + " phải là số nguyên.");
         }
 
         private static double ParseDouble(string value, string key)
@@ -268,7 +272,10 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static List<Dictionary<int, string>> ReadCsv(string path)
         {
-            string text = File.ReadAllText(path, Encoding.UTF8);
+            string text;
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var reader = new StreamReader(stream, Encoding.UTF8, true))
+                text = reader.ReadToEnd();
             char delimiter = text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?
                 .Count(ch => ch == ';') > text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Count(ch => ch == ',')
                 ? ';' : (text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Contains('\t') == true ? '\t' : ',');
@@ -304,7 +311,8 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static List<Dictionary<int, string>> ReadXlsx(string path)
         {
-            using (ZipArchive archive = ZipFile.OpenRead(path))
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
             {
                 XDocument workbook = LoadXml(archive, "xl/workbook.xml");
                 XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

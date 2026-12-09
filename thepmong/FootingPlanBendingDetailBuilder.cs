@@ -6,39 +6,74 @@ using Autodesk.Revit.DB.Structure;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
-    // Native Revit 2024 RebarBendingDetail workflow for Plan-Top and Plan-Bot views:
+    // Native Revit 2024 RebarBendingDetail workflow for Plan-Top and Plan-Bot views (including Detail Callouts):
     // hides 3D Rebars in the plan view, places representative X/Y RebarBendingDetail elements
     // inside the footing boundary, and places Structural Rebar Tags directly beside each Bending Detail.
     internal static class FootingPlanBendingDetailBuilder
     {
         internal const string Kind = "FootingPlanBendingDetail";
         internal const string TagKind = "FootingPlanBendingTag";
+        internal const string DefaultTypeName = "KStruct - Bending Detail Móng";
 
-        internal static RebarBendingDetailType ResolveType(Document doc, FootingDrawingProfile profile,
-            RebarBendingDetailType chosen = null)
+        internal static IList<RebarBendingDetailType> AvailableTypes(Document doc) =>
+            new FilteredElementCollector(doc)
+                .OfClass(typeof(RebarBendingDetailType))
+                .Cast<RebarBendingDetailType>()
+                .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        internal static RebarBendingDetailType ResolveOrCreateType(Document doc, FootingDrawingProfile profile,
+            IList<string> warnings, RebarBendingDetailType chosen = null)
         {
             if (chosen != null) return chosen;
-            var all = new FilteredElementCollector(doc).OfClass(typeof(RebarBendingDetailType))
-                .Cast<RebarBendingDetailType>().OrderBy(x => x.Name).ToList();
-            if (!string.IsNullOrWhiteSpace(profile.PlanBendingDetailTypeUniqueId))
+            IList<RebarBendingDetailType> all = AvailableTypes(doc);
+            if (!string.IsNullOrWhiteSpace(profile.BendingDetailTypeUniqueId))
             {
-                var byId = all.FirstOrDefault(x => x.UniqueId == profile.PlanBendingDetailTypeUniqueId);
+                RebarBendingDetailType byId = all.FirstOrDefault(x => x.UniqueId == profile.BendingDetailTypeUniqueId);
                 if (byId != null) return byId;
             }
-            if (!string.IsNullOrWhiteSpace(profile.PlanBendingDetailTypeName))
+            if (!string.IsNullOrWhiteSpace(profile.BendingDetailTypeName))
             {
-                var byName = all.FirstOrDefault(x => x.Name == profile.PlanBendingDetailTypeName);
+                RebarBendingDetailType byName = all.FirstOrDefault(x =>
+                    string.Equals(x.Name, profile.BendingDetailTypeName, StringComparison.OrdinalIgnoreCase));
                 if (byName != null) return byName;
             }
-            if (all.Count > 0) return all[0];
 
-            RebarBendingDetailType created = RebarBendingDetailType.Create(doc);
-            created.SegmentLengthDimensionsEnabled = false;
-            created.AngularDimensionsEnabled = false;
-            created.BendDiameterDimensionsEnabled = false;
-            created.RepresentaionOf3DShapes = BendingDetailFor3DShapesOptions.PlanView;
-            created.SegmentsRepresentation = BendingDetailSegmentsRepresentation.Unfold;
-            return created;
+            RebarBendingDetailType kstructType = all.FirstOrDefault(t =>
+                string.Equals(t.Name, DefaultTypeName, StringComparison.OrdinalIgnoreCase));
+            if (kstructType == null && all.Count > 0 && !profile.BendingDetailShowSegmentLengths)
+            {
+                return all[0];
+            }
+            if (kstructType == null)
+            {
+                kstructType = RebarBendingDetailType.Create(doc);
+                try { kstructType.Name = DefaultTypeName; }
+                catch (Exception ex) { warnings?.Add("Không đổi tên được Bending Detail Type mặc định: " + ex.Message); }
+                try
+                {
+                    kstructType.SegmentLengthDimensionsEnabled = profile.BendingDetailShowSegmentLengths;
+                    kstructType.AngularDimensionsEnabled = false;
+                    kstructType.BendDiameterDimensionsEnabled = false;
+                    kstructType.RepresentaionOf3DShapes = BendingDetailFor3DShapesOptions.PlanView;
+                    kstructType.SegmentsRepresentation = BendingDetailSegmentsRepresentation.Unfold;
+                }
+                catch (Exception ex)
+                {
+                    warnings?.Add("Không thiết lập được thuộc tính hiển thị kích thước cho Bending Detail Type: " + ex.Message);
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(profile.BendingDetailTypeUniqueId) &&
+                     string.IsNullOrWhiteSpace(profile.BendingDetailTypeName))
+            {
+                try
+                {
+                    if (kstructType.SegmentLengthDimensionsEnabled != profile.BendingDetailShowSegmentLengths)
+                        kstructType.SegmentLengthDimensionsEnabled = profile.BendingDetailShowSegmentLengths;
+                }
+                catch { }
+            }
+            return kstructType;
         }
 
         private static ElementType ResolveRebarTagType(Document doc, FootingDrawingProfile profile, ElementType chosen)
@@ -68,7 +103,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             bool top, IList<string> warnings, RebarBendingDetailType chosenBendingType = null,
             ElementType chosenRebarTag = null)
         {
-            if (!profile.WantsPlanBendingDetails)
+            if (!profile.UsePlanBendingDetails)
             {
                 ClearAll(view, footing);
                 return;
@@ -110,9 +145,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (hiddenLayerIds.Count > 0) view.UnhideElements(hiddenLayerIds);
             doc.Regenerate();
 
-            RebarBendingDetailType bdType = ResolveType(doc, profile, chosenBendingType);
-            profile.PlanBendingDetailTypeName = bdType.Name;
-            profile.PlanBendingDetailTypeUniqueId = bdType.UniqueId;
+            RebarBendingDetailType bdType = ResolveOrCreateType(doc, profile, warnings, chosenBendingType);
+            if (chosenBendingType != null)
+            {
+                profile.BendingDetailTypeName = bdType.Name;
+                profile.BendingDetailTypeUniqueId = bdType.UniqueId;
+            }
 
             BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
             XYZ right = view.RightDirection.Normalize();
@@ -177,7 +215,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 doc.Regenerate();
 
                 PositionAndOrientBendingDetail(doc, view, bd, footCenter, uAxis, vAxis, halfU, halfV, insetFt, stepFt, alongU, slot);
-                FootingDrawingDetailState.Mark(bd, footing, view, Kind, bar.UniqueId);
+                FootingDrawingDetailState.Mark(bd, footing, view, Kind, bar.UniqueId, top ? "TOP" : "BOT");
                 placedDetails.Add(new PlacedBendingInfo { Bar = bar, BendingDetail = bd, AlongU = alongU, Slot = slot });
             }
 
@@ -195,7 +233,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
 
-            // Place Structural Rebar Tags right beside each Bending Detail.
+            // Place Structural Rebar Tags right beside each Bending Detail (falling back to TextNote only if project has no Rebar Tag family).
             bool pileCap = FootingDrawingLayerPolicy.IsPileCap(profile.FootingKindMode,
                 FootingDrawingBuilder.IsPileCapForPolicy(footing));
             if (!FootingDrawingLayerPolicy.CreateNote(profile.CreateTags, profile.AnnotateTop,
@@ -205,7 +243,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ElementType tagType = ResolveRebarTagType(doc, profile, chosenRebarTag);
             if (tagType == null)
             {
-                warnings.Add(view.Name + ": chưa có Family Structural Rebar Tag trong project để gắn tag kế bên Bending Detail.");
+                warnings.Add(view.Name + ": chưa có Family Structural Rebar Tag trong project; dùng TextNote dự phòng.");
+                FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, top, profile, warnings);
                 return;
             }
             profile.RebarTagFamily = tagType.FamilyName;
@@ -332,14 +371,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (item.AlongU)
                 {
-                    // Shift slightly left of center along the bottom horizontal stem, matching sample drawing.
                     double shiftLeft = Math.Min(halfU * 0.22, UnitUtils.ConvertToInternalUnits(8.0 * view.Scale, UnitTypeId.Millimeters));
                     headU = 0.5 * (bdMinU + bdMaxU) - shiftLeft;
                     headV = bdMinV + tagGapFt;
                 }
                 else
                 {
-                    // Place right beside (just left of) the vertical stem on the right side.
                     headU = bdMaxU - tagGapFt;
                     headV = 0.5 * (bdMinV + bdMaxV);
                 }

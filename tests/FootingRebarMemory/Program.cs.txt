@@ -43,6 +43,10 @@ internal static class Program
                 "Enabled perimeter ties on a shallow footing must form a closed stirrup with 100mm corner anchorage lap");
             Reject(() => builder.Build(new FootingModel(2400, 1800, 330), shallowSettings),
                 "Insufficient height for enabled ties must fail instead of silently omitting them");
+            Reject(() => builder.Build(new FootingModel(116, 1800, 700), shallowSettings),
+                "Zero-length bottom X bar inside cover must be rejected before Revit transaction");
+            Reject(() => builder.Build(new FootingModel(125, 1800, 700), shallowSettings),
+                "Too-narrow footing for perimeter tie lap must be rejected instead of emitting closed self-intersecting loop");
             var first = builder.Build(new FootingModel(2400,1800,700), read);
             Check(first.Sets.Count == 5 && first.Sets.All(s => s.UsesMaximumSpacing),
                 "All multi-bar footing rebar sets (bottom, top, side ties) must use Maximum Spacing");

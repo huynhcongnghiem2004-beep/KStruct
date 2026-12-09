@@ -149,14 +149,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     throw new InvalidOperationException("Xóa TextNote cũ ảnh hưởng annotation khác; đã hủy cập nhật.");
             }
             var crop = view.GetCropRegionShapeManager();
-            if (crop.CanHaveAnnotationCrop)
+            if (crop != null && crop.CanHaveAnnotationCrop)
             {
-                Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
-                if (active != null && !active.IsReadOnly) active.Set(1);
-                crop.RightAnnotationCropOffset = Math.Max(crop.RightAnnotationCropOffset,
-                    UnitUtils.ConvertToInternalUnits(65, UnitTypeId.Millimeters));
-                crop.BottomAnnotationCropOffset = Math.Max(crop.BottomAnnotationCropOffset,
-                    UnitUtils.ConvertToInternalUnits(Math.Max(24.0, notes.Count * 5.5 + 12.0), UnitTypeId.Millimeters));
+                try
+                {
+                    Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                    if (active != null && !active.IsReadOnly) active.Set(1);
+                    crop.RightAnnotationCropOffset = Math.Max(crop.RightAnnotationCropOffset,
+                        UnitUtils.ConvertToInternalUnits(65, UnitTypeId.Millimeters));
+                    crop.BottomAnnotationCropOffset = Math.Max(crop.BottomAnnotationCropOffset,
+                        UnitUtils.ConvertToInternalUnits(Math.Max(24.0, notes.Count * 5.5 + 12.0), UnitTypeId.Millimeters));
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                {
+                    warnings?.Add(view.Name + ": View Template đang khóa Annotation Crop; giữ theo template.");
+                }
             }
         }
 

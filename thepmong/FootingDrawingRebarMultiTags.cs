@@ -97,7 +97,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double baseOffsetMm = profile.CreateDimensions
                 ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
                 : 8.0;
-            ExpandAnnotationCrop(view,bars.Count,baseOffsetMm);
+            ExpandAnnotationCrop(view,bars.Count,baseOffsetMm,warnings);
             var hostVertices=FootingDrawingGeometry.WorldVertices(host);
             for(int index=0;index<bars.Count;index++)
             {
@@ -325,16 +325,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(longest.GetLength()>1e-7)add(view.ViewDirection.CrossProduct(longest));
             add(view.RightDirection);add(view.UpDirection);return result;
         }
-        private static void ExpandAnnotationCrop(View view,int groups,double baseOffsetMm=8.0)
+        private static void ExpandAnnotationCrop(View view,int groups,double baseOffsetMm=8.0,IList<string> warnings=null)
         {
-            var manager=view.GetCropRegionShapeManager();if(!manager.CanHaveAnnotationCrop)return;
-            Parameter active=view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
-            if(active!=null&&!active.IsReadOnly)active.Set(1);
-            double space=UnitUtils.ConvertToInternalUnits(baseOffsetMm+Math.Max(0,groups-1)*6+10,UnitTypeId.Millimeters);
-            manager.LeftAnnotationCropOffset=Math.Max(manager.LeftAnnotationCropOffset,space);
-            manager.RightAnnotationCropOffset=Math.Max(manager.RightAnnotationCropOffset,space);
-            manager.TopAnnotationCropOffset=Math.Max(manager.TopAnnotationCropOffset,space);
-            manager.BottomAnnotationCropOffset=Math.Max(manager.BottomAnnotationCropOffset,space);
+            var manager=view.GetCropRegionShapeManager();if(manager==null||!manager.CanHaveAnnotationCrop)return;
+            try
+            {
+                Parameter active=view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                if(active!=null&&!active.IsReadOnly)active.Set(1);
+                double space=UnitUtils.ConvertToInternalUnits(baseOffsetMm+Math.Max(0,groups-1)*6+10,UnitTypeId.Millimeters);
+                manager.LeftAnnotationCropOffset=Math.Max(manager.LeftAnnotationCropOffset,space);
+                manager.RightAnnotationCropOffset=Math.Max(manager.RightAnnotationCropOffset,space);
+                manager.TopAnnotationCropOffset=Math.Max(manager.TopAnnotationCropOffset,space);
+                manager.BottomAnnotationCropOffset=Math.Max(manager.BottomAnnotationCropOffset,space);
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                warnings?.Add(view.Name+": View Template đang khóa Annotation Crop; không tự mở rộng vùng ghi chú.");
+            }
         }
     }
 }

@@ -8,8 +8,6 @@ namespace SDK_HD.KStruct.FootingRebar
     /// <summary>Kiểm tra độc lập SAU khi tạo: số thanh thực tế và vị trí so với móng.</summary>
     public static class PostCheck
     {
-        private static readonly double Tol = UnitConv.ToFeet(1.0); // 1 mm
-
         public static List<string> Verify(Document doc, IList<CreatedSet> created, FootingFrame frame, CoverSettings cover)
         {
             var issues = new List<string>();
@@ -105,14 +103,19 @@ namespace SDK_HD.KStruct.FootingRebar
                         double x = UnitConv.ToMm(local.X - frame.LocalMin.X);
                         double y = UnitConv.ToMm(local.Y - frame.LocalMin.Y);
                         double z = UnitConv.ToMm(local.Z - frame.LocalMin.Z);
-                        bool inside =
+                        bool sideOk =
                             x - radiusMm >= cover.Side - toleranceMm && x + radiusMm <= frame.Model.LengthX - cover.Side + toleranceMm &&
-                            y - radiusMm >= cover.Side - toleranceMm && y + radiusMm <= frame.Model.WidthY - cover.Side + toleranceMm &&
-                            z - radiusMm >= cover.Bottom - toleranceMm && z + radiusMm <= frame.Model.Height - cover.Top + toleranceMm;
-                        if (!inside)
+                            y - radiusMm >= cover.Side - toleranceMm && y + radiusMm <= frame.Model.WidthY - cover.Side + toleranceMm;
+                        bool bottomOk = z - radiusMm >= cover.Bottom - toleranceMm;
+                        bool topOk = z + radiusMm <= frame.Model.Height - cover.Top + toleranceMm;
+                        if (!sideOk || !bottomOk || !topOk)
                         {
-                            issues.Add(string.Format("{0}: thanh số {1} vượt mặt đài/không đủ cover {2:0.#} mm.",
-                                c.Set.Name, barIndex + 1, cover.Side));
+                            var violated = new List<string>();
+                            if (!sideOk) violated.Add($"bên hông {cover.Side:0.#} mm");
+                            if (!bottomOk) violated.Add($"đáy {cover.Bottom:0.#} mm");
+                            if (!topOk) violated.Add($"mặt trên {cover.Top:0.#} mm");
+                            issues.Add(string.Format("{0}: thanh số {1} vượt mặt đài/không đủ lớp bảo vệ ({2}).",
+                                c.Set.Name, barIndex + 1, string.Join(", ", violated)));
                             outsideCover = true;
                             break;
                         }

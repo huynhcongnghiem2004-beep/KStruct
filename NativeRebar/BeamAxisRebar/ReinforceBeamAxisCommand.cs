@@ -71,7 +71,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     .Cast<RebarHookType>().OrderBy(type => type.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
                 ReinforceStraightBeamsCommand.Options defaults = ReinforceStraightBeamsCommand.LoadSettings(doc, types, hooks);
                 ReinforceStraightBeamsCommand.Options options = ReinforceStraightBeamsCommand.ChooseOptions(
-                    data.Application.MainWindowHandle, types, hooks, defaults, false, "Cốt thép dầm theo trục - KStruct");
+                    data.Application.MainWindowHandle, types, hooks, defaults, false, "Cốt thép dầm theo trục - KStruct", doc);
                 if (options == null) return Result.Cancelled;
 
                 string report = ReinforceStraightBeamsCommand.ApplySettingsToBeams(doc, candidates, beam => options);

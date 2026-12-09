@@ -129,7 +129,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             warnings.Add(view.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
                                         FootingDrawingDetailLinks.Refresh(doc, footing, view, targets, warnings);
                                     }
-                                    if (options.WantsPlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
+                                    if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                     }

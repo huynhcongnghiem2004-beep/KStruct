@@ -13,14 +13,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
             UIDocument ui = data.Application.ActiveUIDocument;
-            if (ui == null || ui.Document.IsFamilyDocument) return Result.Cancelled;
+            if (ui == null || ui.Document.IsFamilyDocument || ui.Document.IsReadOnly) return Result.Cancelled;
             Document doc = ui.Document;
             View view = doc.ActiveView;
+            if (view == null) return Result.Cancelled;
             try
             {
-                if (view.IsTemplate || view.ViewType == ViewType.Schedule || view.ViewType == ViewType.DrawingSheet ||
-                    view.ViewType == ViewType.ProjectBrowser || view.ViewType == ViewType.SystemBrowser ||
-                    view.ViewType == ViewType.ThreeD)
+                if (view.IsTemplate || (view.ViewType != ViewType.FloorPlan && view.ViewType != ViewType.EngineeringPlan &&
+                    view.ViewType != ViewType.CeilingPlan && view.ViewType != ViewType.Section &&
+                    view.ViewType != ViewType.Elevation && view.ViewType != ViewType.Detail))
                     throw new InvalidOperationException("Mở mặt bằng, mặt đứng hoặc mặt cắt để tự gắn tag dầm.");
 
                 HashSet<ElementId> selected = new HashSet<ElementId>(ui.Selection.GetElementIds());
@@ -55,6 +56,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
 
                 int created = 0, failed = 0;
+                var errors = new List<string>();
                 using (Transaction tx = new Transaction(doc, "KStruct - Tự gắn tag dầm trong view"))
                 {
                     tx.Start();
@@ -77,7 +79,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 projectedTangent = projectedTangent.Normalize();
                                 XYZ side = view.ViewDirection.CrossProduct(projectedTangent).Normalize();
                                 double band = (i / 2) % 4;
-                                double offset = UnitUtils.ConvertToInternalUnits(250 + band * 180, UnitTypeId.Millimeters);
+                                double scale = Math.Max(1, view.Scale);
+                                double offset = UnitUtils.ConvertToInternalUnits((5.0 + band * 3.5) * scale, UnitTypeId.Millimeters);
                                 if (i % 2 == 1) offset = -offset;
                                 XYZ head = anchor + side.Multiply(offset);
 
@@ -91,10 +94,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 if (sub.Commit() == TransactionStatus.Committed) created++;
                                 else throw new InvalidOperationException("Revit không chấp nhận tag.");
                             }
-                            catch
+                            catch (Exception ex)
                             {
                                 if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
                                 failed++;
+                                if (errors.Count < 6) errors.Add("Dầm " + beam.Id.Value + ": " + ex.Message);
                             }
                         }
                     }
@@ -110,7 +114,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
 
                 string report = "Đã gắn tag cho " + created + "/" + pending.Count + " dầm trong view.";
-                if (failed > 0) report += " Bỏ qua " + failed + " dầm không tạo được tag.";
+                if (failed > 0) report += "\nBỏ qua " + failed + " dầm không tạo được tag" +
+                    (errors.Count > 0 ? ":\n" + string.Join("\n", errors) : ".");
                 TaskDialog.Show("KStruct - Tag Beam", report);
                 return Result.Succeeded;
             }

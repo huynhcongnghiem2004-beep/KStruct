@@ -19,11 +19,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public string TitleBlockType { get; set; }
         public string PlanTemplateName { get; set; }
         public string SectionTemplateName { get; set; }
-        public bool? PlanBendingDetailsEnabled { get; set; }
-        [XmlIgnore] public bool WantsPlanBendingDetails => PlanBendingDetailsEnabled ?? true;
-        public string PlanBendingDetailTypeName { get; set; }
-        public string PlanBendingDetailTypeUniqueId { get; set; }
         public bool UsePlanDetailComponents { get; set; }
+        public bool UsePlanBendingDetails { get; set; } = true;
+        public string BendingDetailTypeUniqueId { get; set; }
+        public string BendingDetailTypeName { get; set; }
+        public bool BendingDetailShowSegmentLengths { get; set; } = false;
         // Explicit mapping required: B/H are local footing dimensions in mm, C is user-confirmed cover.
         public bool PlanDetailSizingConfirmed { get; set; }
         public double PlanDetailCoverMm { get; set; }

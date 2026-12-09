@@ -160,7 +160,15 @@ namespace SDK_HD.KStruct.FootingRebar
             }
 
             double first = c.Side + l.Diameter / 2;
-            SpacingCalculator.Compute(spanDimension - 2 * first, l.Spacing, l.Mode, out int n, out double actualStep);
+            double availableSpan = spanDimension - 2 * first;
+            if (availableSpan < 0)
+            {
+                issues.Add(new RuleIssue("SPAN_TOO_SMALL_" + layerName,
+                    $"Kích thước móng không đủ bố trí lớp thép {layerName} (cần tối thiểu {2 * first:0.#} mm cho lớp bảo vệ và đường kính thanh, hiện có {spanDimension:0.#} mm).",
+                    Severity.Error));
+                return;
+            }
+            SpacingCalculator.Compute(availableSpan, l.Spacing, l.Mode, out int n, out double actualStep);
             double spacingToCheck = l.Mode == SpacingMode.FixedNumber ? actualStep : l.Spacing;
             if (spacingToCheck > MaxBarSpacing)
             {

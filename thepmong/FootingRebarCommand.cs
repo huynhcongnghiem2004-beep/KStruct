@@ -105,7 +105,8 @@ namespace SDK_HD.KStruct.FootingRebar
                 return Fail("Thiếu loại thép", "Dự án chưa có RebarBarType nào. Hãy nạp loại thép trước khi tạo bố trí.");
 
             bool hasLeanConcrete = frame.HasEmbeddedLeanConcrete || HasLeanConcreteBelowFooting(doc, fi, frame);
-            string projectKey = doc.ProjectInformation.UniqueId + "|" +
+            string projectId = doc.ProjectInformation?.UniqueId ?? doc.Title ?? "DEFAULT";
+            string projectKey = projectId + "|" +
                 (string.IsNullOrWhiteSpace(doc.PathName) ? doc.Title : doc.PathName).ToUpperInvariant();
             var memoryWarnings = new List<string>();
             FootingRebarPreference hostPreference = null;
@@ -354,13 +355,16 @@ namespace SDK_HD.KStruct.FootingRebar
                 BoundingBoxXYZ hostBox = footing.get_BoundingBox(null);
                 if (hostBox == null) return piles;
 
-                var collector = new FilteredElementCollector(doc, doc.ActiveView?.Id ?? footing.LevelId)
+                var collector = new FilteredElementCollector(doc)
                     .OfCategory(BuiltInCategory.OST_StructuralFoundation)
                     .OfClass(typeof(FamilyInstance))
+                    .WhereElementIsNotElementType()
                     .Cast<FamilyInstance>()
                     .Where(fi => fi.Id != footing.Id);
 
                 Transform inv = frame.LocalToWorld.Inverse;
+                double contactTol = UnitConv.ToFeet(150);
+                double minPileHeight = UnitConv.ToFeet(250);
 
                 foreach (var fi in collector)
                 {
@@ -370,10 +374,20 @@ namespace SDK_HD.KStruct.FootingRebar
                     string typ = fi.Name ?? "";
                     bool isPile = fam.IndexOf("cọc", StringComparison.OrdinalIgnoreCase) >= 0 ||
                                  fam.IndexOf("coc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                 fam.IndexOf("pile", StringComparison.OrdinalIgnoreCase) >= 0;
+                                 fam.IndexOf("pile", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 typ.IndexOf("cọc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 typ.IndexOf("coc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 typ.IndexOf("pile", StringComparison.OrdinalIgnoreCase) >= 0;
 
-                    // Cọc phải nằm ngay dưới đáy đài hoặc giao cắt với đài
-                    if (isPile || bb.Max.Z <= hostBox.Min.Z + 0.5)
+                    double elemHeight = bb.Max.Z - bb.Min.Z;
+                    double elemPlanMax = Math.Max(bb.Max.X - bb.Min.X, bb.Max.Y - bb.Min.Y);
+                    bool looksLikeVerticalPile = elemHeight >= minPileHeight && elemHeight > elemPlanMax * 0.6;
+                    bool beneathOrIntoCap = bb.Min.Z < hostBox.Min.Z - UnitConv.ToFeet(50) &&
+                                            bb.Max.Z >= hostBox.Min.Z - contactTol &&
+                                            bb.Max.Z <= hostBox.Max.Z;
+
+                    // Cọc phải nằm ngay dưới đáy đài hoặc ngàm vào đáy đài (loại trừ lớp bê tông lót mỏng hoặc móng tầng dưới)
+                    if (beneathOrIntoCap && (isPile || looksLikeVerticalPile))
                     {
                         if (bb.Min.X >= hostBox.Min.X - 1.5 && bb.Max.X <= hostBox.Max.X + 1.5 &&
                             bb.Min.Y >= hostBox.Min.Y - 1.5 && bb.Max.Y <= hostBox.Max.Y + 1.5)

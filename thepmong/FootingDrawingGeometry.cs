@@ -23,6 +23,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     foreach (Face face in solid.Faces)
                     {
                         Mesh mesh = face.Triangulate();
+                        if (mesh == null) continue;
                         foreach (XYZ vertex in mesh.Vertices) result.Add(vertex);
                     }
                 else if (obj is GeometryInstance instance) Collect(instance.GetInstanceGeometry(), result);
@@ -102,9 +103,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             points = points.Select(p => p - normal * (p - view.Origin).DotProduct(normal)).ToList();
             var loop = new CurveLoop();
             for (int i = 0; i < 4; i++) loop.Append(Line.CreateBound(points[i], points[(i + 1) % 4]));
-            view.CropBoxActive = true;
-            view.GetCropRegionShapeManager().SetCropShape(loop);
-            view.CropBoxVisible = false;
+            try
+            {
+                view.CropBoxActive = true;
+                view.GetCropRegionShapeManager().SetCropShape(loop);
+                view.CropBoxVisible = false;
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                warnings?.Add(view.Name + ": View Template đang khóa Crop Region; giữ vùng crop theo template.");
+            }
         }
     }
 }

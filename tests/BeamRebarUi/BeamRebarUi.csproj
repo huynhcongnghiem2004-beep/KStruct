@@ -9,6 +9,7 @@
     <Compile Include="../../Core/RevitPreview/RevitTagStyleDetector.cs" Link="RevitTagStyleDetector.cs" />
     <Compile Include="../../Core/RevitPreview/RevitDraftingPrimitives.cs" Link="RevitDraftingPrimitives.cs" />
     <Compile Include="../../Core/RevitPreview/RevitBeamRebarSimulationRenderer.cs" Link="RevitBeamRebarSimulationRenderer.cs" />
+    <Compile Include="../../NativeRebar/BeamUiTheme.cs" Link="BeamUiTheme.cs" />
     <Compile Include="../../NativeRebar/BeamRebarEditorWindow.cs" Link="BeamRebarEditorWindow.cs" />
     <Compile Include="Fixtures.cs.txt" />
     <Compile Include="../BindingErrorListener.cs" Link="BindingErrorListener.cs" />
