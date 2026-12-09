@@ -311,7 +311,8 @@
                           MouseWheel="OnPreviewMouseWheel"
                           MouseDown="OnPreviewMouseDown"
                           MouseMove="OnPreviewMouseMove"
-                          MouseUp="OnPreviewMouseUp">
+                          MouseUp="OnPreviewMouseUp"
+                          LostMouseCapture="OnPreviewLostMouseCapture">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Viewbox x:Name="SectionFit" Grid.Column="0" Stretch="Uniform">
                             <Canvas x:Name="SectionCanvas" Width="640" Height="420" Background="#FAFCFF">

@@ -38,6 +38,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private readonly Document _doc;
         private readonly ViewPlan _parent;
+        private bool _initializingWindow = true;
+        private string _pendingMissingMessage;
+        private bool _missingHooked;
         private readonly ComboBox _profiles = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _planType = new ComboBox { MinWidth = 260 };
         private readonly ComboBox _detailType = new ComboBox { MinWidth = 260 };
@@ -134,17 +137,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Populate(_sectionTemplate, Templates(doc).Select(x => new Item { Text = x.Name + " | " + x.ViewType, Element = x }), null, true);
             var detailItems = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_DetailComponents)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
-            Populate(_planTopDetail, detailItems.Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
-            Populate(_planBotDetail, detailItems.Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
-            Populate(_pileSectionFamily, detailItems
-                .Where(x => x.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
+            var viewBasedDetailItems = detailItems
+                .Where(x => x.Family != null && x.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
+                .ToList();
+            Populate(_planTopDetail, viewBasedDetailItems.Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
+            Populate(_planBotDetail, viewBasedDetailItems.Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
+            Populate(_pileSectionFamily, viewBasedDetailItems
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
             _pileSectionFamily.SelectedItem = _pileSectionFamily.Items.Cast<Item>()
                 .FirstOrDefault(x => x.Element is FamilySymbol fs &&
-                    fs.FamilyName.Equals("BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
-            var preferred = detailItems.Where(x => x.FamilyName == "BS_FM_Detail Rebar 2D Top & Bot").ToList();
-            _planTopDetail.SelectedItem = _planTopDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Top")?.Id);
-            _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Bot")?.Id);
+                    fs.FamilyName.Equals("BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase))
+                ?? (_pileSectionFamily.Items.Count > 0 ? _pileSectionFamily.Items[0] : null);
+            var preferred = viewBasedDetailItems.Where(x => x.FamilyName == "BS_FM_Detail Rebar 2D Top & Bot").ToList();
+            _planTopDetail.SelectedItem = _planTopDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Top")?.Id)
+                ?? (_planTopDetail.Items.Count > 0 ? _planTopDetail.Items[0] : null);
+            _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.Id == preferred.FirstOrDefault(y => y.Name == "2D-Bot")?.Id)
+                ?? (_planBotDetail.Items.Count > 0 ? _planBotDetail.Items[0] : null);
             _usePlanDetail.Checked += (s, e) => RefreshPreviews();
             _usePlanDetail.Unchecked += (s, e) => RefreshPreviews();
             _planTopDetail.IsEnabled = _planBotDetail.IsEnabled = false;
@@ -193,6 +201,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _tags.IsChecked = Selected(_rebarTag) != null || Selected(_foundationTag) != null;
             _existingSheet.IsEnabled = false;
             RestoreSession();
+            _initializingWindow = false;
             RefreshPreviews();
         }
 
@@ -445,14 +454,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             string[] expressions = FootingPlanDetailComponentSizing.Expressions(p);
             for (int i = 0; i < _planExpressions.Length; i++)
                 _planExpressions[i].Text = expressions[i] ?? "KEEP";
-            _planTopDetail.SelectedItem = _planTopDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.PlanTopDetailTypeUniqueId);
-            _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.PlanBotDetailTypeUniqueId);
+            _planTopDetail.SelectedItem = _planTopDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.PlanTopDetailTypeUniqueId)
+                ?? (_planTopDetail.Items.Count > 0 ? _planTopDetail.Items[0] : null);
+            _planBotDetail.SelectedItem = _planBotDetail.Items.Cast<Item>().FirstOrDefault(x => x.Element?.UniqueId == p.PlanBotDetailTypeUniqueId)
+                ?? (_planBotDetail.Items.Count > 0 ? _planBotDetail.Items[0] : null);
             _pileSection2D.IsChecked = p.CreatePileSectionSymbols;
             _pileOriginConfirmed.IsChecked = p.PileSymbolOriginConfirmed;
             _pileDiameterParameter.Text = p.PileDiameterParameterName ?? "";
             _pileFamilyFilter.Text = p.PileFamilyFilter ?? "cọc,coc,pile";
             _pileSectionFamily.SelectedItem = _pileSectionFamily.Items.Cast<Item>()
-                .FirstOrDefault(x => x.Element?.UniqueId == p.PileSectionDetailTypeUniqueId);
+                .FirstOrDefault(x => x.Element?.UniqueId == p.PileSectionDetailTypeUniqueId)
+                ?? (_pileSectionFamily.Items.Count > 0 ? _pileSectionFamily.Items[0] : null);
             _beamBreaks.IsChecked = p.CreateBeamBreakLines; _reverseBreak.IsChecked = p.ReverseBreakLineMask;
             _breakPadding.Text = p.BreakLinePaddingPaperMm.ToString("0.##"); SelectByPair(_breakLine, p.BreakLineFamily, p.BreakLineType);
             _fourSides.IsChecked = p.DimensionFourSides;
@@ -507,7 +519,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (p.PlaceOnNewSheet && Selected(_titleBlock) == null) missing.Add("Title Block");
             if (p.CreateCallouts && Selected(_sourcePlan) == null) missing.Add("View nguồn");
             if (!p.PlaceOnNewSheet && Selected(_existingSheet) == null) missing.Add("Sheet đích");
-            if (missing.Count > 0) MessageBox.Show(this, "Một số lựa chọn đã lưu không có trong project hiện tại; hãy chọn lại: " + string.Join(", ", missing), "KStruct — Khôi phục lựa chọn");
+            if (p.UsePlanDetailComponents && !string.IsNullOrWhiteSpace(p.PlanTopDetailTypeUniqueId) && Selected(_planTopDetail) == null) missing.Add("Detail Item 2D mặt bằng TOP");
+            if (p.UsePlanDetailComponents && !string.IsNullOrWhiteSpace(p.PlanBotDetailTypeUniqueId) && Selected(_planBotDetail) == null) missing.Add("Detail Item 2D mặt bằng BOT");
+            if (p.CreatePileSectionSymbols && !string.IsNullOrWhiteSpace(p.PileSectionDetailTypeUniqueId) && Selected(_pileSectionFamily) == null) missing.Add("Detail Item 2D Cọc mặt cắt");
+            if (missing.Count > 0)
+            {
+                string msg = "Một số lựa chọn đã lưu không có trong project hiện tại; hãy chọn lại: " + string.Join(", ", missing);
+                if (IsLoaded && IsVisible)
+                    MessageBox.Show(this, msg, "KStruct — Khôi phục lựa chọn");
+                else
+                {
+                    _pendingMissingMessage = msg;
+                    if (!_missingHooked)
+                    {
+                        _missingHooked = true;
+                        Loaded += (s, e) =>
+                        {
+                            if (!string.IsNullOrEmpty(_pendingMissingMessage) && IsVisible)
+                            {
+                                string pending = _pendingMissingMessage;
+                                _pendingMissingMessage = null;
+                                MessageBox.Show(this, pending, "KStruct — Khôi phục lựa chọn");
+                            }
+                        };
+                    }
+                }
+            }
             RefreshPreviews();
         }
         private static void SelectBy(ComboBox box, string name)
@@ -601,7 +638,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (_pileOriginConfirmed.IsChecked != true)
                 { MessageBox.Show(this, "Phải mở Family Editor và xác nhận nét tim BS_FM_Detail Cọc 2D nằm tại gốc đặt Family. Không thể suy ra từ tên tham số.", "Chưa xác nhận tim Family"); return; }
                 if (string.IsNullOrWhiteSpace(_pileFamilyFilter.Text) ||
-                    _pileFamilyFilter.Text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Length == 0)
+                    !_pileFamilyFilter.Text.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                        .Any(token => !string.IsNullOrWhiteSpace(token)))
                 { MessageBox.Show(this, "Nhập từ khóa Family cọc để KStruct nhận diện cọc thật.", "Thiếu bộ lọc cọc"); return; }
             }
             ViewPlan source = Selected(_sourcePlan) as ViewPlan;
@@ -643,8 +681,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             SaveSession();
             DialogResult = true;
         }
-        private static int ParseInt(string text, int fallback) => int.TryParse(text, out int value) ? value : fallback;
-        private static double ParseDouble(string text, double fallback) => double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out double value) ? value : fallback;
+        private static int ParseInt(string text, int fallback) => int.TryParse(text?.Trim(), out int value) ? value : fallback;
+        private static double ParseDouble(string text, double fallback)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return fallback;
+            string normalized = text.Trim().Replace(',', '.');
+            return double.TryParse(normalized,
+                System.Globalization.NumberStyles.AllowLeadingSign | System.Globalization.NumberStyles.AllowDecimalPoint,
+                System.Globalization.CultureInfo.InvariantCulture, out double value) && !double.IsNaN(value) && !double.IsInfinity(value)
+                ? value
+                : fallback;
+        }
     }
 }
 

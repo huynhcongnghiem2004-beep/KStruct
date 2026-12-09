@@ -90,6 +90,9 @@ internal static class Program
         Check(!FootingDrawingLayerPolicy.DetectPileCap("Móng đơn dài", "MD-2000"), "Isolated footing with 'dài' must not be misclassified as pile cap");
         Check(!FootingDrawingLayerPolicy.DetectPileCap("Footing Capacity Check", "F1"), "Substring 'cap' inside another word must not be misclassified as pile cap");
         Check(!FootingDrawingLayerPolicy.DetectPileCap("", ""), "Empty family/type name must not be classified as pile cap");
+        string sanitized = FootingDrawingViewNameFormatter.Format("{Role} - {Mark}", "Plan-Bot", "M1:A[2]\\{3}|?", "101");
+        Check(sanitized == "MẶT BẰNG THÉP LỚP DƯỚI - M1-A-2---3---", "View name formatter must sanitize Revit prohibited characters");
+        Check(FootingDrawingViewNameFormatter.SanitizeRevitName("KSMD:1[A]") == "KSMD-1-A-", "SanitizeRevitName must strip prohibited sheet characters");
         Console.WriteLine("PASS: "+checks+" foundation view-range and beam-boundary geometry checks");
     }
 }

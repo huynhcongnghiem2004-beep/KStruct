@@ -21,6 +21,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (symbol == null || symbol.Category == null ||
                 symbol.Category.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Detail Item đã chọn không còn trong project: " + uid);
+            if (symbol.Family == null || symbol.Family.FamilyPlacementType != FamilyPlacementType.ViewBased)
+                throw new InvalidOperationException("Detail Item mặt bằng phải là dạng ViewBased (đặt bằng điểm), không dùng family đặt theo đường: " + symbol.FamilyName + " : " + symbol.Name);
             return symbol;
         }
 
@@ -94,7 +96,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double deltaAngle = Math.Atan2(view.ViewDirection.DotProduct(current.CrossProduct(axis)),
                 Math.Max(-1.0, Math.Min(1.0, current.DotProduct(axis))));
             if (Math.Abs(deltaAngle) > 1e-9)
-                ElementTransformUtils.RotateElement(doc, placed.Id, Line.CreateUnbound(point, view.ViewDirection), deltaAngle);
+                ElementTransformUtils.RotateElement(doc, placed.Id, Line.CreateBound(point, point + view.ViewDirection), deltaAngle);
             // An older build may have written duplicates. Keep one owned instance per plan.
             if (owned.Count > 1)
             {

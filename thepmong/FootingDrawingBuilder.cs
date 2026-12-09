@@ -60,9 +60,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 sheet = ViewSheet.Create(doc, config.TitleBlock.Id);
                 bool isPile = pileCap;
                 string defaultPrefix = isPile ? "KSMC-" : "KSMD-";
-                string prefix = string.IsNullOrWhiteSpace(p.SheetPrefix) ? defaultPrefix : p.SheetPrefix.Trim();
+                string prefix = FootingDrawingViewNameFormatter.SanitizeRevitName(
+                    string.IsNullOrWhiteSpace(p.SheetPrefix) ? defaultPrefix : p.SheetPrefix.Trim(), defaultPrefix);
                 sheet.SheetNumber = UniqueNumber(prefix, footing.Id.Value.ToString(), sheetNumbers);
-                sheet.Name = FormatName(p.SheetNamePattern, footing, p);
+                sheet.Name = FootingDrawingViewNameFormatter.SanitizeRevitName(
+                    FormatName(p.SheetNamePattern, footing, p), "Móng - " + footing.Id.Value);
                 FootingDrawingStorage.Mark(sheet, footing.UniqueId, "Sheet", p.CropMarginMm, 3);
                 sheetNumbers.Add(sheet.SheetNumber);
             }
@@ -139,7 +141,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
             }
             else FootingDrawingVisibility.Configure(view, footing, topLayer, p.ApplyViewTemplatesOnce, warnings);
-            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p);
+            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
             return view;
         }
 
@@ -216,8 +218,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
-                view.CropBoxActive = true;
-                view.CropBoxVisible = false;
+                TrySetCropBoxFlags(view, warnings);
                 result.Add(view);
             }
             return result;
@@ -285,24 +286,45 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScaleOrThrow(view, p.SectionScale, "mặt cắt");
-                view.CropBoxActive = true; view.CropBoxVisible = false;
+                TrySetCropBoxFlags(view, warnings);
                 TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
                     throw new InvalidOperationException("View/template mặt cắt đang ẩn cốt thép; hãy chọn template khác.");
-                ConfigureAnnotationCrop(view, p);
+                ConfigureAnnotationCrop(view, p, warnings);
                 result.Add(view);
             }
             return result;
         }
 
-        private static void ConfigureAnnotationCrop(View view, FootingDrawingProfile profile)
+        private static void TrySetCropBoxFlags(View view, IList<string> warnings)
         {
-            Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
-            if (active != null && !active.IsReadOnly) active.Set(1);
+            try
+            {
+                if (!view.CropBoxActive) view.CropBoxActive = true;
+                if (view.CropBoxVisible) view.CropBoxVisible = false;
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                warnings?.Add(view.Name + ": View Template đang khóa thiết lập Crop Region; giữ theo template.");
+            }
+        }
+
+        private static void ConfigureAnnotationCrop(View view, FootingDrawingProfile profile, IList<string> warnings = null)
+        {
             var manager = view.GetCropRegionShapeManager();
-            double paper = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10, UnitTypeId.Millimeters);
-            manager.LeftAnnotationCropOffset = paper; manager.RightAnnotationCropOffset = paper;
-            manager.TopAnnotationCropOffset = paper; manager.BottomAnnotationCropOffset = paper;
+            if (manager == null || !manager.CanHaveAnnotationCrop) return;
+            try
+            {
+                Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                if (active != null && !active.IsReadOnly) active.Set(1);
+                double paper = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10, UnitTypeId.Millimeters);
+                manager.LeftAnnotationCropOffset = paper; manager.RightAnnotationCropOffset = paper;
+                manager.TopAnnotationCropOffset = paper; manager.BottomAnnotationCropOffset = paper;
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+            {
+                warnings?.Add(view.Name + ": View Template đang khóa Annotation Crop; giữ theo template.");
+            }
         }
 
         private static void ApplyAnnotations(Document doc, FamilyInstance footing, View view, string role,
@@ -314,10 +336,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     FootingDrawingDimensions.Create(doc, footing, view, config.DimensionType, config.Profile, warnings);
                 else CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
             }
-            if (!config.Profile.CreateTags) return;
+            if (!config.Profile.CreateTags)
+            {
+                FootingDrawingDetailState.Clear(view, footing, "FoundationTag");
+                return;
+            }
             if (config.FoundationTagType != null)
             {
-                TryTag(doc, config.FoundationTagType, view, footing, SafeCenter(hostBox), warnings);
+                FootingDrawingDetailState.Clear(view, footing, "FoundationTag");
+                TryTag(doc, config.FoundationTagType, view, footing, footing, SafeCenter(hostBox), warnings);
                 if (FootingDrawingLayerPolicy.IsPileCap(config.Profile.FootingKindMode, IsPileCap(footing)) && (view is ViewPlan))
                 {
                     IList<FamilyInstance> piles = FootingPileResolver.Resolve(doc, footing, config.Profile.PileFamilyFilter, warnings);
@@ -326,7 +353,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         BoundingBoxXYZ pbox = pile.get_BoundingBox(view) ?? pile.get_BoundingBox(null);
                         if (pbox != null)
                         {
-                            TryTag(doc, config.FoundationTagType, view, pile, SafeCenter(pbox), warnings);
+                            TryTag(doc, config.FoundationTagType, view, footing, pile, SafeCenter(pbox), warnings);
                         }
                     }
                 }
@@ -369,6 +396,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var candidates = faces.Where(f => Math.Abs(Math.Abs(f.Normal.DotProduct(axis)) - 1.0) < 0.02 && f.Reference != null)
                 .Select(f => new { Face = f, Value = f.Origin.DotProduct(axis) }).OrderBy(x => x.Value).ToList();
             if (candidates.Count < 2) return;
+            if (candidates.Last().Value - candidates.First().Value <= doc.Application.ShortCurveTolerance) return;
             HostPlanarFace a = candidates.First().Face, b = candidates.Last().Face;
             if (a.Reference == null || b.Reference == null || a.Reference == b.Reference) return;
             List<XYZ> corners = WorldCorners(box);
@@ -415,12 +443,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     CollectPlanarFaces(gi.GetSymbolGeometry(), transform.Multiply(gi.Transform), result);
             }
         }
-        private static void TryTag(Document doc, ElementType tagType, View view, Element target, XYZ head, IList<string> warnings)
+        private static void TryTag(Document doc, ElementType tagType, View view, FamilyInstance host, Element target, XYZ head, IList<string> warnings)
         {
             try
             {
-                var tag = IndependentTag.Create(doc, tagType.Id, view.Id, new Reference(target), true, TagOrientation.Horizontal, head);
+                var tag = IndependentTag.Create(doc, tagType.Id, view.Id, new Reference(target), false, TagOrientation.Horizontal, head);
                 if (tag == null) warnings.Add("Không tạo được tag cho " + target.Id.Value + " trong " + view.Name);
+                else FootingDrawingDetailState.Mark(tag, host, view, "FoundationTag", target.UniqueId);
             }
             catch (Exception ex) { warnings.Add("Bỏ qua tag cho " + target.Id.Value + " trong " + view.Name + ": " + ex.Message); }
         }
@@ -463,6 +492,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Max = new XYZ(corners.Max(x => x.X) + m, corners.Max(x => x.Y) + m, corners.Max(x => x.Z) + m) };
             view.CropBoxActive = true; view.CropBoxVisible = false;
         }
+        private static ElementId ResolveViewerId(ViewSection view)
+        {
+            IList<ElementId> dependent = view.GetDependentElements(new ElementCategoryFilter(BuiltInCategory.OST_Viewers));
+            if (dependent != null && dependent.Count > 0) return dependent[0];
+            Element viewer = new FilteredElementCollector(view.Document)
+                .OfCategory(BuiltInCategory.OST_Viewers)
+                .WhereElementIsNotElementType()
+                .FirstOrDefault(e => string.Equals(e.Name, view.Name, StringComparison.Ordinal));
+            return viewer != null ? viewer.Id : view.Id;
+        }
+
         internal static void FollowHostPose(View view,FamilyInstance host,FootingDrawingProfile saved)
         {
             if(!(view is ViewSection detail) || detail.ViewType!=ViewType.Detail)return;
@@ -476,8 +516,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Transform rotation=Transform.CreateRotationAtPoint(XYZ.BasisZ,angle,newPoint);
             XYZ expectedOrigin=rotation.OfPoint(view.Origin+shift);
             XYZ expectedDirection=rotation.OfVector(view.ViewDirection).Normalize();
-            if(shift.GetLength()>1e-8)ElementTransformUtils.MoveElement(view.Document,view.Id,shift);
-            if(Math.Abs(angle)>1e-8)ElementTransformUtils.RotateElement(view.Document,view.Id,Line.CreateBound(newPoint,newPoint+XYZ.BasisZ),angle);
+            ElementId transformTarget = ResolveViewerId(detail);
+            if(shift.GetLength()>1e-8)ElementTransformUtils.MoveElement(view.Document,transformTarget,shift);
+            if(Math.Abs(angle)>1e-8)ElementTransformUtils.RotateElement(view.Document,transformTarget,Line.CreateBound(newPoint,newPoint+XYZ.BasisZ),angle);
             view.Document.Regenerate();
             if(view.ViewDirection.Normalize().DotProduct(expectedDirection)<1-1e-8 ||
                 Math.Abs((view.Origin-expectedOrigin).DotProduct(expectedDirection))>1e-6)
@@ -517,7 +558,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double shiftFt = wantedFt-currentFt;
             double toleranceFt = UnitUtils.ConvertToInternalUnits(0.5, UnitTypeId.Millimeters);
             if (Math.Abs(shiftFt) <= toleranceFt) return;
-            ElementTransformUtils.MoveElement(view.Document, view.Id, across*shiftFt);
+            ElementId transformTarget = ResolveViewerId(view);
+            ElementTransformUtils.MoveElement(view.Document, transformTarget, across*shiftFt);
             view.Document.Regenerate();
             double actualFt = (view.Origin-center).DotProduct(across);
             if (Math.Abs(actualFt-wantedFt) > toleranceFt)

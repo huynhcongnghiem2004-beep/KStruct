@@ -14,14 +14,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return pattern;
         }
 
+        private static readonly char[] RevitProhibitedChars = new[]
+        {
+            '\\', ':', '{', '}', '[', ']', '|', ';', '<', '>', '?', '`', '~'
+        };
+
+        internal static string SanitizeRevitName(string raw, string fallback = "KStruct")
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return fallback;
+            var chars = raw.Trim().ToCharArray();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                char c = chars[i];
+                if (char.IsControl(c) || System.Array.IndexOf(RevitProhibitedChars, c) >= 0)
+                    chars[i] = '-';
+            }
+            string cleaned = new string(chars).Trim();
+            while (cleaned.Contains("  ")) cleaned = cleaned.Replace("  ", " ");
+            return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+        }
+
         internal static string Format(string pattern, string role, string mark, string elementId)
         {
             string actualPattern = string.IsNullOrWhiteSpace(pattern) ? DefaultPattern : pattern;
             string markOrId = string.IsNullOrWhiteSpace(mark) ? elementId : mark.Trim();
-            return actualPattern
+            string formatted = actualPattern
                 .Replace("{Mark}", markOrId)
                 .Replace("{Id}", elementId)
                 .Replace("{Role}", DisplayRole(role));
+            return SanitizeRevitName(formatted, DisplayRole(role) + " - " + elementId);
         }
 
         private static string DisplayRole(string role)

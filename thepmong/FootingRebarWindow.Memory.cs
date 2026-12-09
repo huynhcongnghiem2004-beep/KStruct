@@ -12,9 +12,37 @@ namespace SDK_HD.KStruct.FootingRebar
         private bool _restoringPreference;
         private bool _restoreSavedLean;
         private bool _detectedLean;
+        private readonly List<Tuple<string, string>> _pendingRestoreAlerts = new List<Tuple<string, string>>();
+        private bool _restoreAlertHooked;
         public bool RememberForNextFooting => ChkRememberRebar.IsChecked == true;
         public bool ReplaceOwnedRebar => ChkReplaceOwned.IsChecked == true;
         public bool AllowAlongsideOtherRebar => ChkAllowAlongside.IsChecked == true;
+
+        private void ShowRestoreAlert(string message, string title)
+        {
+            if (IsLoaded && IsVisible)
+            {
+                MessageBox.Show(this, message, title);
+                return;
+            }
+            _pendingRestoreAlerts.Add(Tuple.Create(title, message));
+            if (!_restoreAlertHooked)
+            {
+                _restoreAlertHooked = true;
+                Loaded += OnRestoreAlertsLoaded;
+            }
+        }
+
+        private void OnRestoreAlertsLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnRestoreAlertsLoaded;
+            _restoreAlertHooked = false;
+            if (_pendingRestoreAlerts.Count == 0 || !IsVisible) return;
+            var alerts = _pendingRestoreAlerts.ToList();
+            _pendingRestoreAlerts.Clear();
+            foreach (Tuple<string, string> alert in alerts)
+                MessageBox.Show(this, alert.Item2, alert.Item1);
+        }
 
         private void InitializeHistory(FootingRebarPreference saved, string summary, bool remember, int ownedCount, int otherCount, bool restoreLean)
         {
@@ -63,7 +91,10 @@ namespace SDK_HD.KStruct.FootingRebar
                 _model = new FootingModel(_model.LengthX, _model.WidthY, _model.Height, s.FootingType, _model.Name, _model.Piles);
                 CboFootingType.SelectedIndex = s.FootingType == FootingType.PileCap ? 1 : 0;
                 if (_restoreSavedLean) ChkHasLeanConcrete.IsChecked = s.Cover.HasLeanConcrete;
-                TxtCoverBottom.Text = Number(s.Cover.Bottom); TxtCoverSide.Text = Number(s.Cover.Side); TxtCoverTop.Text = Number(s.Cover.Top);
+                double coverBottom = (!_restoreSavedLean && _detectedLean != s.Cover.HasLeanConcrete)
+                    ? (_detectedLean ? 50.0 : 70.0)
+                    : s.Cover.Bottom;
+                TxtCoverBottom.Text = Number(coverBottom); TxtCoverSide.Text = Number(s.Cover.Side); TxtCoverTop.Text = Number(s.Cover.Top);
                 ChkEnableX.IsChecked = s.Bottom.AlongX.Enabled; ChkEnableY.IsChecked = s.Bottom.AlongY.Enabled;
                 var missing = new List<string>();
                 ChooseDiameter(CboDiameterX, s.Bottom.AlongX.Diameter, s.Bottom.AlongX.Enabled, "đáy X", missing);
@@ -78,12 +109,12 @@ namespace SDK_HD.KStruct.FootingRebar
                 ChkEnableSideTies.IsChecked = s.SideTies.Enabled; ExpanderSideTies.IsExpanded = s.SideTies.Enabled;
                 ChooseDiameter(CboDiameterTie, s.SideTies.Diameter, s.SideTies.Enabled, "đai hông", missing);
                 TxtSpacingTie.Text = Number(s.SideTies.Spacing);
-                if (missing.Count > 0) MessageBox.Show(this, "Project hiện tại thiếu đường kính đã lưu: " + string.Join(", ", missing) +
+                if (missing.Count > 0) ShowRestoreAlert("Project hiện tại thiếu đường kính đã lưu: " + string.Join(", ", missing) +
                     ". Hãy nạp/chọn loại thép phù hợp trước khi tạo; không tự chọn đường kính thay thế.", "KStruct — Khôi phục thép móng");
                 if (_detectedLean != s.Cover.HasLeanConcrete)
-                    MessageBox.Show(this, "Tình trạng bê tông lót của móng hiện tại khác cấu hình trước. Hãy đối chiếu checkbox bê tông lót và lớp bảo vệ trước khi tạo.", "KStruct — Bê tông lót");
+                    ShowRestoreAlert("Tình trạng bê tông lót của móng hiện tại khác cấu hình trước. Đã giữ lớp bảo vệ đáy theo móng hiện tại (" + Number(coverBottom) + " mm); hãy đối chiếu trước khi tạo.", "KStruct — Bê tông lót");
             }
-            catch (Exception ex) { MessageBox.Show(this, "Không khôi phục được thông số đã lưu.\n" + ex.Message, "KStruct"); }
+            catch (Exception ex) { ShowRestoreAlert("Không khôi phục được thông số đã lưu.\n" + ex.Message, "KStruct"); }
             finally { _restoringPreference = false; RenderPreview(); }
         }
         private static bool Equivalent(BarLayerSettings a, BarLayerSettings b) => a.Enabled == b.Enabled && a.Diameter == b.Diameter &&

@@ -215,6 +215,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _profiles.Margin = new Thickness(0, 0, 6, 0);
             _profiles.SelectionChanged += (s, e) =>
             {
+                if (_initializingWindow) return;
                 if (_profiles.SelectedItem is FootingDrawingProfile p)
                 {
                     ApplyProfile(p);
