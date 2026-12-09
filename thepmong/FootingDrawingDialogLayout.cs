@@ -56,6 +56,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private UIElement _newSheetFields;
         private UIElement _existingSheetField;
         private UIElement _breakFields;
+        private UIElement _planBendingFields;
         private UIElement _plan2DFields;
         private UIElement _pile2DFields;
         private UIElement _advancedPanel;
@@ -139,7 +140,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             // Relax legacy minimum widths so controls fit cleanly
             foreach (ComboBox box in new[] { _profiles, _planType, _detailType, _titleBlock, _planTemplate, _sectionTemplate,
-                _rebarTag, _planTopDetail, _planBotDetail, _pileSectionFamily, _foundationTag, _dimension, _existingSheet, _sourcePlan, _breakLine })
+                _rebarTag, _planBendingType, _planTopDetail, _planBotDetail, _pileSectionFamily, _foundationTag, _dimension, _existingSheet, _sourcePlan, _breakLine })
                 box.MinWidth = 0;
             foreach (TextBox box in new[] { _sheetPrefix, _sheetName, _viewName, _profileName, _planScale, _sectionScale, _cropMargin, _cropBottomMargin })
                 box.MinWidth = 0;
@@ -605,7 +606,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Field(dtBox, "Dimension Type", _dimension);
             dtBox.Children.Add(_fourSides);
             var tagGrid = TwoColumnGrid();
-            AddLabeledColumn(tagGrid, 0, "Multi-Rebar Tag (MRA)", _rebarTag);
+            AddLabeledColumn(tagGrid, 0, "Tag thép (Rebar Tag / MRA)", _rebarTag);
             AddLabeledColumn(tagGrid, 1, "Tag móng / cọc", _foundationTag);
             dtBox.Children.Add(tagGrid);
             dtBox.Children.Add(_beamBreaks);
@@ -642,8 +643,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             });
             AddTab(advTabs, "Dim, Tag & Lề", advAnno);
 
-            // Advanced Tab 3: Ký hiệu 2D & Mẫu (essential pickers upfront; formulas/filters collapsed)
+            // Advanced Tab 3: Ký hiệu 2D & Mẫu (Bending Detail native upfront; optional Family 2D below)
             var detail2D = new StackPanel();
+            var bendingBox = new StackPanel();
+            bendingBox.Children.Add(_usePlanBending);
+            var bendingPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
+            Field(bendingPanel, "Loại Bending Detail (RebarBendingDetailType)", _planBendingType);
+            _planBendingFields = bendingPanel;
+            bendingBox.Children.Add(bendingPanel);
+            detail2D.Children.Add(SectionBox(bendingBox));
+
             var plan2DBox = new StackPanel();
             plan2DBox.Children.Add(_usePlanDetail);
             var plan2DPanel = new StackPanel { Margin = new Thickness(8, 4, 0, 0) };
@@ -767,13 +776,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _dimGap.IsEnabled = dims && _fourSides.IsChecked == true;
 
             bool tags = _tags.IsChecked == true;
-            _rebarTag.IsEnabled = tags && (_usePlanDetail.IsChecked != true || AnyDetailSelected);
+            _rebarTag.IsEnabled = tags;
             _foundationTag.IsEnabled = tags;
 
             bool brk = _beamBreaks.IsChecked == true;
             if (_breakFields != null) _breakFields.Visibility = brk ? WpfVisibility.Visible : WpfVisibility.Collapsed;
 
-            bool plan2D = _usePlanDetail.IsChecked == true;
+            bool useBending = _usePlanBending.IsChecked == true;
+            _planBendingType.IsEnabled = useBending;
+            if (_planBendingFields != null) _planBendingFields.Visibility = useBending ? WpfVisibility.Visible : WpfVisibility.Collapsed;
+
+            bool plan2D = !useBending && _usePlanDetail.IsChecked == true;
             _planTopDetail.IsEnabled = plan2D && isPile;
             _planBotDetail.IsEnabled = plan2D;
             if (_planTopDetailWrap != null) _planTopDetailWrap.Visibility = isPile ? WpfVisibility.Visible : WpfVisibility.Collapsed;
@@ -785,14 +798,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             // Update read-only project Tag Family detection summary
             Element foundTag = Selected(_foundationTag);
-            MultiReferenceAnnotationType mraType = Selected(_rebarTag) as MultiReferenceAnnotationType;
-            Element mraChildTag = mraType == null ? null : _doc.GetElement(mraType.TagTypeId);
+            Element chosenRebarTag = Selected(_rebarTag);
+            string rebarTagDesc = chosenRebarTag is MultiReferenceAnnotationType mra
+                ? "MRA: " + mra.Name
+                : (chosenRebarTag != null ? FamilyName(chosenRebarTag) + " : " + TypeName(chosenRebarTag) : "(Chưa chọn)");
             FoundationTagPreviewShape foundShape = FootingDrawingTagPreviewStyle.DetectFoundationTag(FamilyName(foundTag), TypeName(foundTag));
-            RebarMultiTagPreviewKind rebarKind = FootingDrawingTagPreviewStyle.DetectRebarMultiTag(mraType?.Name, FamilyName(mraChildTag), TypeName(mraChildTag));
+            string bendingDesc = useBending
+                ? " • Mặt bằng: Bending Detail (" + (TypeName(Selected(_planBendingType)) ?? "Mặc định") + ")"
+                : "";
             _tagDetectNote.Text = tags
-                ? "Nhận diện từ project: Tag móng (" + FootingDrawingTagPreviewStyle.DescribeFoundationShape(foundShape) +
-                  ") • MRA (" + FootingDrawingTagPreviewStyle.DescribeRebarKind(rebarKind) + ")"
-                : "Đang tắt gắn Tag";
+                ? "Tag thép: " + rebarTagDesc + " • Tag móng: " + FootingDrawingTagPreviewStyle.DescribeFoundationShape(foundShape) + bendingDesc
+                : "Đang tắt gắn Tag" + bendingDesc;
         }
 
         private void UpdateHostLabels()
@@ -1083,7 +1099,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 AddCanvasText(canvas, 14, 10, "MẶT BẰNG THÉP " + layerLabel + " - " + mark + "  (1:" + pScale + ")", 11.5, pal.TextMuted, true);
                 DrawPlanGraphic(canvas, pal, _previewHost, box, local, w, h, cxLocal, cyLocal, pileLocals, offsetXFt, offsetYFt,
                     280, 228, scalePx, isPile, topLayer, false, mark, foundShape, rebarKind);
-                string planModeText = _usePlanDetail.IsChecked == true ? "Detail 2D + TextNote" : "Rebar thật + MRA";
+                string planModeText = _usePlanBending.IsChecked == true
+                    ? "Bending Detail + Rebar Tag"
+                    : (_usePlanDetail.IsChecked == true ? "Detail 2D + TextNote" : "Rebar thật + MRA");
                 string calloutText = _callouts.IsChecked == true ? "Callout" : "Plan độc lập";
                 AddCanvasText(canvas, 14, 434, calloutText + " • Crop +" + _cropMargin.Text + " mm • " + planModeText + " • " +
                     (_dimensions.IsChecked == true ? (_fourSides.IsChecked == true ? "Dim 2 lớp × 4 cạnh" : "Dim tổng thể") : "Tắt Dim"), 10.5, pal.AccentText);

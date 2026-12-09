@@ -145,7 +145,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
             SetViewScaleOrThrow(view, p.PlanScale, "mặt bằng");
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
-            if (p.UsePlanDetailComponents)
+            if (p.WantsPlanBendingDetails)
+            {
+                FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
+                FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, p, topLayer, warnings,
+                    config.PlanBendingDetailType, config.RebarTagType);
+            }
+            else if (p.UsePlanDetailComponents)
             {
                 FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, p.ApplyViewTemplatesOnce, null, warnings);
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
@@ -343,7 +349,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
+            if (config.Profile.WantsPlanBendingDetails && IsPlanRole(role))
+            {
+                // Native Bending Details and their adjacent Structural Rebar Tags are placed in CreatePlanOutput.
+            }
+            else if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
                 FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, role == "Plan-Top", config.Profile, warnings);
             else
                 FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType, config.RebarTagType);
@@ -589,9 +599,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if ((view is ViewPlan || view.IsCallout) && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                // The Detail Item mode deliberately hides the native Rebar only in generated plan views.
+                // Bending Detail and Detail Item modes deliberately hide native 3D Rebars in generated plan views.
                 // Do not re-enable Rebar or alter view filters when recomputing the crop.
-                if (saved == null || !saved.UsePlanDetailComponents)
+                if (saved == null || (!saved.WantsPlanBendingDetails && !saved.UsePlanDetailComponents))
                     FootingDrawingVisibility.Configure(view, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
                         saved?.ApplyViewTemplatesOnce ?? true, warnings ?? new List<string>());
                 else

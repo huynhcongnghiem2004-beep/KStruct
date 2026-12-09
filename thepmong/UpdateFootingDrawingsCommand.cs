@@ -129,12 +129,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             warnings.Add(view.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
                                         FootingDrawingDetailLinks.Refresh(doc, footing, view, targets, warnings);
                                     }
-                                    if (options.UsePlanDetailComponents && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
+                                    if (options.WantsPlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
+                                        FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
+                                    }
+                                    else if (options.UsePlanDetailComponents && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
+                                    {
+                                        FootingPlanBendingDetailBuilder.ClearAll(view, footing);
                                         FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                         FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, tagRole == "Plan-Top", options, warnings);
                                     }
-                                    else FootingDrawingRebarMultiTags.Refresh(doc, footing, view, tagRole, options, warnings);
+                                    else
+                                    {
+                                        if (isPlanView) FootingPlanBendingDetailBuilder.ClearAll(view, footing);
+                                        FootingDrawingRebarMultiTags.Refresh(doc, footing, view, tagRole, options, warnings);
+                                    }
                                     if (view is ViewSection pileSection &&
                                         (tagRole == "Detail-X" || tagRole == "Detail-Y"))
                                         FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, options, warnings);
