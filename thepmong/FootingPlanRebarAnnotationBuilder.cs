@@ -41,7 +41,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch { return bar.UniqueId; }
         }
-        internal static void Refresh(Document doc, ViewPlan view, FamilyInstance host, bool top,
+        internal static void Refresh(Document doc, View view, FamilyInstance host, bool top,
             FootingDrawingProfile profile, IList<string> warnings)
         {
             var previous = FootingDrawingDetailState.Annotations(view, host, Kind).OfType<TextNote>().ToList();

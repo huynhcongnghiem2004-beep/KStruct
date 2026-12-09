@@ -39,7 +39,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     "'; hãy kiểm tra Type và công thức Family Editor.");
         }
 
-        internal static void Refresh(Document doc, ViewPlan view, FamilyInstance footing, FootingDrawingProfile profile,
+        internal static void Refresh(Document doc, View view, FamilyInstance footing, FootingDrawingProfile profile,
             bool top, IList<string> warnings)
         {
             if (!profile.UsePlanDetailComponents)

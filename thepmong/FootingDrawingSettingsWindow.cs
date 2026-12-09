@@ -122,10 +122,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ApplyTheme();
             if (owner != IntPtr.Zero) new WindowInteropHelper(this).Owner = owner;
 
-            ViewFamilyType parentType = _parent == null ? null : doc.GetElement(_parent.GetTypeId()) as ViewFamilyType;
-            Populate(_planType, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
-                .Where(x => (x.ViewFamily == ViewFamily.StructuralPlan || x.ViewFamily == ViewFamily.FloorPlan))
-                .Select(x => new Item { Text = x.Name + " | " + x.ViewFamily, Element = x }), "StructuralPlan");
+            PopulatePlanTypes();
             Populate(_detailType, new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
                 .Where(x => x.ViewFamily == ViewFamily.Detail).Select(x => new Item { Text = x.Name, Element = x }), null);
             Populate(_titleBlock, new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
@@ -174,6 +171,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _existingSheet.SelectionChanged += (s, e) => { if (_existingSheet.SelectedItem is Item i && i.Element is ViewSheet) _newSheet.IsChecked = false; };
             _newSheet.Checked += (s, e) => RefreshPreviews();
             _newSheet.Unchecked += (s, e) => RefreshPreviews();
+            _callouts.Checked += (s, e) => PopulatePlanTypes();
+            _callouts.Unchecked += (s, e) => PopulatePlanTypes();
             foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _callouts, _detailA, _detailB, _dimensions, _tags })
             { check.Checked += (s, e) => RefreshPreviews(); check.Unchecked += (s, e) => RefreshPreviews(); }
             foreach (ComboBox combo in new[] { _planType, _detailType, _planTemplate, _sectionTemplate, _dimension, _rebarTag, _foundationTag })
@@ -194,6 +193,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _existingSheet.IsEnabled = false;
             RestoreSession();
             RefreshPreviews();
+        }
+
+        private void PopulatePlanTypes()
+        {
+            string currentName = TypeName(Selected(_planType));
+            _planType.Items.Clear();
+            bool callout = _callouts.IsChecked == true;
+            IEnumerable<ViewFamilyType> types = new FilteredElementCollector(_doc)
+                .OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                .Where(x => callout
+                    ? x.ViewFamily == ViewFamily.Detail
+                    : (x.ViewFamily == ViewFamily.StructuralPlan || x.ViewFamily == ViewFamily.FloorPlan))
+                .OrderBy(x => x.Name);
+            Populate(_planType, types.Select(x => new Item { Text = x.Name + " | " + x.ViewFamily, Element = x }),
+                callout ? null : "StructuralPlan");
+            if (!string.IsNullOrWhiteSpace(currentName))
+            {
+                Item match = _planType.Items.Cast<Item>().FirstOrDefault(x => x.Element != null && x.Element.Name == currentName);
+                if (match != null) _planType.SelectedItem = match;
+            }
         }
 
         private string SelectedFootingKindMode() =>
@@ -477,6 +496,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .FirstOrDefault(x => x.Element?.Id.Value == _parent?.Id.Value);
                 if (current != null) _sourcePlan.SelectedItem = current;
             }
+            _callouts.IsChecked = p.CreateCallouts;
+            PopulatePlanTypes();
             SelectBy(_planType, p.PlanTypeName); SelectBy(_detailType, p.DetailTypeName);
             if (string.IsNullOrWhiteSpace(p.DetailTypeName) && !string.IsNullOrWhiteSpace(p.SectionTypeName)) _detailType.SelectedIndex = -1;
             SelectByPair(_titleBlock, p.TitleBlockFamily, p.TitleBlockType);
@@ -496,7 +517,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _newSheet.IsChecked = p.PlaceOnNewSheet;
             _existingSheet.IsEnabled = !p.PlaceOnNewSheet;
             var missing = new List<string>();
-            if (!string.IsNullOrWhiteSpace(p.PlanTypeName) && Selected(_planType) == null) missing.Add("View Type mặt bằng");
+            if (!string.IsNullOrWhiteSpace(p.PlanTypeName) && Selected(_planType) == null)
+                missing.Add(p.CreateCallouts ? "View Type mặt bằng (Detail)" : "View Type mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.DetailTypeName ?? p.SectionTypeName) && Selected(_detailType) == null) missing.Add("Detail Type");
             if (!string.IsNullOrWhiteSpace(p.PlanTemplateName) && Selected(_planTemplate) == null) missing.Add("Template mặt bằng");
             if (!string.IsNullOrWhiteSpace(p.SectionTemplateName) && Selected(_sectionTemplate) == null) missing.Add("Template mặt cắt");
@@ -612,8 +634,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             { MessageBox.Show(this, "Cần chọn View Type mặt bằng, Detail Type và Title Block khi tạo sheet mới.", "Thiếu cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (AnyDetailSelected && detail.ViewFamily != ViewFamily.Detail)
             { MessageBox.Show(this, "Cần chọn Detail Type, không dùng Section Type.", "Sai loại view"); return; }
-            if (_callouts.IsChecked == true && source != null && plan.ViewFamily != (_doc.GetElement(source.GetTypeId()) as ViewFamilyType)?.ViewFamily)
-            { MessageBox.Show(this, "Callout phải dùng View Type cùng họ với mặt bằng nguồn.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (_callouts.IsChecked == true && plan.ViewFamily != ViewFamily.Detail)
+            { MessageBox.Show(this, "Callout mặt bằng phải dùng View Family Type thuộc Detail.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (_callouts.IsChecked != true && plan.ViewFamily != ViewFamily.StructuralPlan && plan.ViewFamily != ViewFamily.FloorPlan)
+            { MessageBox.Show(this, "Mặt bằng độc lập phải dùng View Family Type thuộc StructuralPlan hoặc FloorPlan.", "View Type không tương thích", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             int planScale = ParseInt(_planScale.Text, -1), sectionScale = ParseInt(_sectionScale.Text, -1);
             double margin = ParseDouble(_cropMargin.Text, -1);
             double cropBottom = ParseDouble(_cropBottomMargin.Text, -1);
