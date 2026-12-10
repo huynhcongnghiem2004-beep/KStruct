@@ -44,14 +44,19 @@ namespace SDK_HD.KStruct
                 Add(columnRebarSplit, dll, "KStruct_ColumnRebarSchedule", "Thống kê cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
                 var footingRebarPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "Thép móng")
                     ?? app.CreateRibbonPanel(tab, "Thép móng");
-                // Full-size buttons display their names below the icons.
-                Add(footingRebarPanel, dll, "KStruct_FootingRebar", "Thép móng cọc & đơn", typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand), "Footing");
-                Add(footingRebarPanel, dll, "KStruct_UpdateFootingRebar", "Cập nhật thép móng", typeof(global::SDK_HD.KStruct.FootingRebar.UpdateFootingRebarCommand), "Footing");
-                Add(footingRebarPanel, dll, "KStruct_CreateStripFootingDrawings", "Lập bản vẽ móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateStripFootingDrawingsCommand), "Settings");
-                Add(footingRebarPanel, dll, "KStruct_UpdateStripFootingDrawings", "Cập nhật bản vẽ móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateStripFootingDrawingsCommand), "Settings");
-                Add(footingRebarPanel, dll, "KStruct_CreateIsolatedFootingSheets", "Tạo hồ sơ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing");
-                Add(footingRebarPanel, dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings");
-                Add(footingRebarPanel, dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng đã tạo", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings");
+                // Compact labeled buttons, grouped by reinforcement and drawing type.
+                footingRebarPanel.AddStackedItems(
+                    Button(dll, "KStruct_FootingRebar", "Thép móng cọc, đơn", typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand), "Footing"),
+                    Button(dll, "KStruct_UpdateFootingRebar", "Cập nhật thép móng", typeof(global::SDK_HD.KStruct.FootingRebar.UpdateFootingRebarCommand), "Footing"));
+                footingRebarPanel.AddSeparator();
+                footingRebarPanel.AddStackedItems(
+                    Button(dll, "KStruct_CreateStripFootingDrawings", "Vẽ móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateStripFootingDrawingsCommand), "Settings"),
+                    Button(dll, "KStruct_UpdateStripFootingDrawings", "Cập nhật móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateStripFootingDrawingsCommand), "Settings"));
+                footingRebarPanel.AddSeparator();
+                footingRebarPanel.AddStackedItems(
+                    Button(dll, "KStruct_CreateIsolatedFootingSheets", "Vẽ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing"),
+                    Button(dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings"),
+                    Button(dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings"));
                 var beamPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "KStruct Dầm")
                     ?? app.CreateRibbonPanel(tab, "KStruct Dầm");
                 var beamSplit = beamPanel.AddItem(new SplitButtonData("KStruct_BeamRebarSplit", "Thép dầm")) as SplitButton;

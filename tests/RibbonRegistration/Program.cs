@@ -49,18 +49,28 @@ internal static class Program
             Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
         }
 
-        // Large buttons display their labels beneath the icons in Revit.
+        // Compact labeled buttons are grouped by function.
         string[] expectedFootingIds = {
             "KStruct_FootingRebar", "KStruct_UpdateFootingRebar",
             "KStruct_CreateStripFootingDrawings", "KStruct_UpdateStripFootingDrawings",
             "KStruct_CreateIsolatedFootingSheets", "KStruct_UpdateIsolatedFootingSheets",
             "KStruct_DeleteFoundationDrawingViews"
         };
-        var footingIds = Regex.Matches(source, @"Add\(footingRebarPanel,\s*dll,\s*""(?<id>KStruct_[^""]+)""")
-            .Cast<Match>().Select(match => match.Groups["id"].Value);
+        var footingStacks = Regex.Matches(source, @"footingRebarPanel\.AddStackedItems\((?<items>[^;]+)\);");
+        Require(footingStacks.Count == 3, "Footing commands must use three compact groups");
+        var stackSizes = new[] { 2, 2, 3 };
+        var footingIds = footingStacks.Cast<Match>().SelectMany((stack, index) =>
+        {
+            var items = Regex.Matches(stack.Groups["items"].Value,
+                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)"",\s*""(?<title>[^""]+)""")
+                .Cast<Match>().ToList();
+            Require(items.Count == stackSizes[index], "Footing group has an incorrect number of labeled buttons");
+            return items.Select(item => item.Groups["id"].Value);
+        });
         Require(footingIds.SequenceEqual(expectedFootingIds), "Footing panel must expose all seven labeled buttons in order");
-        Require(!source.Contains("footingRebarPanel.AddStackedItems") && !source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
-            "Footing buttons must use the full-size labeled ribbon layout");
+        Require(Regex.Matches(source, @"footingRebarPanel\.AddSeparator\(\);").Count == 2 &&
+                !source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
+            "Footing groups must be separated and directly accessible");
         foreach (int size in new[] { 16, 32 })
         {
             var hashes = expectedFootingIds.Select(id => Convert.ToBase64String(
