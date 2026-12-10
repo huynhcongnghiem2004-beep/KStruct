@@ -114,72 +114,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            doc.Regenerate();
-            foreach(View callout in callouts)
+            // Native Detail markers are the authoritative marker. A failed visibility
+            // probe must not add a reference marker: it may become visible later and
+            // overlap the native marker. Remove only reference markers owned by KStruct.
+            foreach (View callout in callouts)
             {
-                var visible=new HashSet<ElementId>(new FilteredElementCollector(doc,callout.Id).ToElementIds());
-                var references = callout.GetReferenceSections();
-                var visibleViewerNames = new HashSet<string>(
-                    new FilteredElementCollector(doc, callout.Id).OfCategory(BuiltInCategory.OST_Viewers)
-                        .WhereElementIsNotElementType().Where(element => !references.Contains(element.Id))
-                        .Select(element => element.Name), StringComparer.OrdinalIgnoreCase);
                 foreach (ViewSection detail in details)
-                {
-                    bool nativeVisible = visible.Contains(detail.Id) || visibleViewerNames.Contains(detail.Name);
-                    if (nativeVisible)
-                    {
-                        FootingDrawingDetailState.Clear(callout, host, ReferenceKind, detail.UniqueId);
-                        continue;
-                    }
-
-                    var existing = references.Where(id =>
-                        ReferenceableViewUtils.GetReferencedViewId(doc, id) == detail.Id).ToList();
-                    if (existing.Any(visible.Contains)) continue;
-                    if (existing.Count > 0)
-                    {
-                        warnings?.Add(callout.Name + ": ký hiệu tham chiếu tới " + detail.Name +
-                            " đã có nhưng chưa hiển thị; kiểm tra crop và View Template.");
-                        continue;
-                    }
-
-                    TryCreateReference(doc, callout, host, detail, warnings);
-                }
+                    FootingDrawingDetailState.Clear(callout, host, ReferenceKind, detail.UniqueId);
             }
-        }
-
-        private static void TryCreateReference(Document doc, View callout, FamilyInstance host,
-            ViewSection detail, IList<string> warnings)
-        {
-            using (var attempt = new SubTransaction(doc))
+            doc.Regenerate();
+            foreach (View callout in callouts)
             {
-                attempt.Start();
-                try
-                {
-                    // Use the actual cut orientation/location, including any automatic pile-row offset.
-                    XYZ axis = detail.RightDirection.Normalize();
-                    XYZ origin = detail.Origin;
-                    var span = FootingDrawingGeometry.WorldVertices(host)
-                        .Select(point => (point - origin).DotProduct(axis)).ToList();
-                    XYZ head = global::KStruct.Core.RebarTagPlacement.ProjectToView(callout, origin + axis * span.Min());
-                    XYZ tail = global::KStruct.Core.RebarTagPlacement.ProjectToView(callout, origin + axis * span.Max());
-                    var before = new HashSet<ElementId>(callout.GetReferenceSections());
-                    ViewSection.CreateReferenceSection(doc, callout.Id, detail.Id, head, tail);
-                    doc.Regenerate();
-                    ElementId markerId = callout.GetReferenceSections().Single(id => !before.Contains(id) &&
-                        ReferenceableViewUtils.GetReferencedViewId(doc, id) == detail.Id);
-                    FootingDrawingDetailState.Mark(doc.GetElement(markerId), host, callout, ReferenceKind, detail.UniqueId);
-                    if (attempt.Commit() != TransactionStatus.Committed)
-                        throw new InvalidOperationException("Revit không lưu ký hiệu tham chiếu.");
-                    if (!new FilteredElementCollector(doc, callout.Id).ToElementIds().Contains(markerId))
-                        warnings?.Add(callout.Name + ": ký hiệu của " + detail.Name +
-                            " đã tạo nhưng chưa xác minh hiển thị; kiểm tra crop và View Template.");
-                }
-                catch (Exception ex)
-                {
-                    if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
-                    warnings?.Add(callout.Name + ": không tạo được ký hiệu của " + detail.Name + ": " + ex.Message);
-                }
+                var visible = new HashSet<ElementId>(new FilteredElementCollector(doc, callout.Id).ToElementIds());
+                var names = new HashSet<string>(new FilteredElementCollector(doc, callout.Id)
+                    .OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType()
+                    .Select(element => element.Name), StringComparer.OrdinalIgnoreCase);
+                foreach (ViewSection detail in details)
+                    if (!visible.Contains(detail.Id) && !names.Contains(detail.Name))
+                        warnings?.Add(callout.Name + ": chưa xác minh hiển thị ký hiệu gốc của " + detail.Name +
+                            "; kiểm tra crop và View Template. Không tạo ký hiệu phụ để tránh trùng.");
             }
         }
+
     }
 }

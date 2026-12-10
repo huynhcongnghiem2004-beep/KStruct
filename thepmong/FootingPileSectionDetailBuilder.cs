@@ -34,6 +34,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Detail đang ẩn category Detail Items.");
 
+            if (double.TryParse(profile.PileDiameterParameterName,
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+                warnings.Add(view.Name + ": ô Tham số đường kính đang chứa '" + profile.PileDiameterParameterName +
+                    "'; ô này yêu cầu tên tham số của cọc, không phải trị số mm. Để trống để tự nhận diện hoặc nhập đúng tên tham số.");
+
             BoundingBoxXYZ capBox = FootingDrawingGeometry.LocalBounds(cap);
             Transform axis = capBox.Transform;
             double xmin = capBox.Min.X, xmax = capBox.Max.X;
@@ -52,6 +57,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
 
             var piles = FootingPileResolver.Resolve(doc, cap, profile.PileFamilyFilter, warnings);
+            if (piles.Count == 0)
+                warnings.Add(view.Name + ": không nhận diện được cọc thuộc đài bằng bộ lọc Family '" +
+                    profile.PileFamilyFilter + "'. Kiểm tra tên Family/Type, category Structural Foundations và cao độ cọc so với đáy đài.");
             var targets = new List<Tuple<FamilyInstance, XYZ, double>>();
             foreach (FamilyInstance pile in piles)
             {
@@ -80,7 +88,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     continue;
                 double low = vertices.Min(p => (p - origin).DotProduct(normal));
                 double high = vertices.Max(p => (p - origin).DotProduct(normal));
-                if (low > tol || high < -tol) continue;
+                if (low > tol || high < -tol)
+                {
+                    double distanceMm = UnitUtils.ConvertFromInternalUnits(
+                        Math.Min(Math.Abs(low), Math.Abs(high)), UnitTypeId.Millimeters);
+                    warnings.Add(view.Name + ": cọc " + pile.Id.Value + " không giao mặt cắt; mép gần nhất cách tuyến " +
+                        distanceMm.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " mm.");
+                    continue;
+                }
                 // A full-width centerline symbol must NEVER represent an eccentric cut.
                 XYZ pileCenter = axis.OfPoint(new XYZ(centerX, centerY, 0));
                 double centerDistanceMm = UnitUtils.ConvertFromInternalUnits(

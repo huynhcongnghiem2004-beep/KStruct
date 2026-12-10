@@ -504,7 +504,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             BreakLinePaddingPaperMm = ParseDouble(_breakPadding.Text, 1), ReverseBreakLineMask = _reverseBreak.IsChecked == true,
             UseDetailedLayout = true, DimensionFourSides = _fourSides.IsChecked == true,
             DimensionOffsetPaperMm = ParseDouble(_dimOffset.Text, 8), DimensionGapPaperMm = ParseDouble(_dimGap.Text, 6),
-            SectionDepthMm = ParseDouble(_sectionDepth.Text, 1200),
+            SectionDepthMm = ParseDouble(_sectionDepth.Text, 100),
             AutoAlignSectionXToPiles = _autoSectionX.IsChecked == true,
             AutoAlignSectionYToPiles = _autoSectionY.IsChecked == true,
             SectionXOffsetMm = ParseDouble(_sectionXOffset.Text, 0), SectionYOffsetMm = ParseDouble(_sectionYOffset.Text, 0),
@@ -552,7 +552,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _breakPadding.Text = p.BreakLinePaddingPaperMm.ToString("0.##"); SelectByPair(_breakLine, p.BreakLineFamily, p.BreakLineType);
             _fourSides.IsChecked = p.DimensionFourSides;
             _dimOffset.Text = p.DimensionOffsetPaperMm.ToString("0.##"); _dimGap.Text = p.DimensionGapPaperMm.ToString("0.##");
-            _sectionDepth.Text = p.SectionDepthMm.ToString("0.##");
+            // Migrate the former 1200 mm default; preserve other explicit profile values.
+            _sectionDepth.Text = (Math.Abs(p.SectionDepthMm - 1200) < 0.001 ? 100 : p.SectionDepthMm).ToString("0.##");
             _autoSectionX.IsChecked = p.AutoAlignSectionXToPiles;
             _autoSectionY.IsChecked = p.AutoAlignSectionYToPiles;
             _sectionXOffset.Text = p.SectionXOffsetMm.ToString("0.##"); _sectionYOffset.Text = p.SectionYOffsetMm.ToString("0.##");

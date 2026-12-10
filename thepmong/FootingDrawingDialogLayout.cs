@@ -30,7 +30,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly CheckBox _fourSides = new CheckBox { Content = "Dim hai lớp × bốn cạnh", IsChecked = true };
         private readonly CheckBox _reverseX = new CheckBox { Content = "Đảo chiều A–A" };
         private readonly CheckBox _reverseY = new CheckBox { Content = "Đảo chiều B–B" };
-        private readonly TextBox _sectionDepth = new TextBox { Text = "1200" };
+        private readonly TextBox _sectionDepth = new TextBox { Text = "100" };
         private readonly CheckBox _autoSectionX = new CheckBox
             { Content = "Tự căn A–A qua hàng tim cọc", IsChecked = true };
         private readonly CheckBox _autoSectionY = new CheckBox

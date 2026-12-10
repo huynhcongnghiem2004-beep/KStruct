@@ -236,6 +236,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
+                SetDetailFarClip(view, p.SectionDepthMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 result.Add(view);
             }
@@ -304,6 +305,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
+                SetDetailFarClip(view, p.SectionDepthMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
@@ -597,6 +599,40 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 targetMm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm.");
         }
 
+        internal static void SetDetailFarClip(ViewSection view, double depthMm, IList<string> warnings)
+        {
+            // Existing profiles saved the former 1200 mm default.
+            if (Math.Abs(depthMm - 1200) < 0.001) depthMm = 100;
+            if (depthMm <= 0 || double.IsNaN(depthMm) || double.IsInfinity(depthMm))
+                throw new InvalidOperationException("Far Clip Offset mặt cắt phải lớn hơn 0.");
+            double target = UnitUtils.ConvertToInternalUnits(depthMm, UnitTypeId.Millimeters);
+            Parameter mode = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING);
+            Parameter offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
+            try
+            {
+                if (mode != null && mode.AsInteger() == 0)
+                {
+                    if (mode.IsReadOnly)
+                    {
+                        warnings?.Add(view.Name + ": View Template khóa Far Clipping ở trạng thái không cắt.");
+                        return;
+                    }
+                    mode.Set(1);
+                }
+                if (offset == null || offset.IsReadOnly)
+                {
+                    if (offset == null || Math.Abs(offset.AsDouble() - target) > 1e-7)
+                        warnings?.Add(view.Name + ": View Template khóa Far Clip Offset; không thể đặt " + depthMm + " mm.");
+                    return;
+                }
+                offset.Set(target);
+                if (Math.Abs(offset.AsDouble() - target) > 1e-7)
+                    warnings?.Add(view.Name + ": Revit chưa áp dụng Far Clip Offset " + depthMm + " mm.");
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
+            { warnings?.Add(view.Name + ": không đặt được Far Clip Offset: " + ex.Message); }
+        }
+
         internal static void UpdateCrop(View view, FamilyInstance footing, double marginMm, string role, IList<string> warnings = null)
         {
             BoundingBoxXYZ source = footing.get_BoundingBox(null), prior = view.CropBox;
@@ -644,6 +680,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 };
                 view.CropBoxActive = true;
             }
+            if (view is ViewSection section && (role == "Detail-X" || role == "Detail-Y"))
+                SetDetailFarClip(section, saved?.SectionDepthMm ?? 100, warnings);
             if ((view is ViewPlan || view.IsCallout) && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {

@@ -50,6 +50,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingDrawingDetailState.Clear(view, host, TagKind);
                 return;
             }
+            if ((role == "Detail-X" || role == "Detail-Y") && view is ViewSection)
+            {
+                FamilySymbol columnTag = ResolveColumnSectionTag(doc, warnings, view);
+                if (columnTag != null)
+                {
+                    FootingDrawingDetailState.Clear(view, host, Kind);
+                    RefreshIndependentTags(doc, host, view, role, profile, columnTag, warnings, true);
+                    return;
+                }
+                warnings.Add(view.Name + ": không tìm thấy kiểu CrossMainTag đã lưu của thép cột; dùng lựa chọn tag thép móng.");
+            }
             ElementType rebarTagType = chosenRebarTag ?? (chosen == null && string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeUniqueId) &&
                 string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeName) ? ResolveRebarTagType(doc, profile) : null);
             if (rebarTagType != null)
@@ -162,6 +173,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
         }
+
+        private static FamilySymbol ResolveColumnSectionTag(Document doc, IList<string> warnings, View view)
+        {
+            try
+            {
+                var settings = global::ColumnRebarPro.V3.V3DeploymentControl.LoadSavedSettings(doc);
+                var entry = settings?.Entries?.FirstOrDefault(x => x.Name == "CrossMainTag");
+                if (entry == null) return null;
+                FamilySymbol symbol = string.IsNullOrWhiteSpace(entry.UniqueId) ? null : doc.GetElement(entry.UniqueId) as FamilySymbol;
+                if (symbol == null && string.IsNullOrWhiteSpace(entry.UniqueId) &&
+                    string.IsNullOrWhiteSpace(entry.FamilyName) && long.TryParse(entry.Value, out long legacyId) && legacyId > 0)
+                    symbol = doc.GetElement(new ElementId(legacyId)) as FamilySymbol;
+                if (symbol == null && !string.IsNullOrWhiteSpace(entry.FamilyName) && !string.IsNullOrWhiteSpace(entry.TypeName))
+                    symbol = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
+                        .WhereElementIsElementType().OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                        .FirstOrDefault(x => x.FamilyName == entry.FamilyName && x.Name == entry.TypeName);
+                return symbol?.Category?.Id.Value == (long)BuiltInCategory.OST_RebarTags ? symbol : null;
+            }
+            catch (Exception ex)
+            {
+                warnings.Add(view.Name + ": không đọc được cấu hình tag thép cột: " + ex.Message);
+                return null;
+            }
+        }
         internal static IndependentTag CreateTagWithLeader(Document doc, View view, ElementType type,
             Reference reference, TagOrientation orientation, XYZ anchor, XYZ head)
         {
@@ -176,13 +211,52 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return tag;
         }
 
-        private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
-            FootingDrawingProfile profile, ElementType tagType, IList<string> warnings)
+        private static IndependentTag CreateRebarTagWithFallback(Document doc, View view, ElementType type,
+            Rebar bar, TagOrientation orientation, XYZ anchor, XYZ head, Action<IndependentTag, Reference> place = null)
         {
-            profile.RebarTagFamily = tagType.FamilyName;
-            profile.RebarTagType = tagType.Name;
-            profile.RebarMultiTagTypeName = null;
-            profile.RebarMultiTagTypeUniqueId = null;
+            var references = new List<Reference> { new Reference(bar) };
+            try { references.AddRange(bar.GetSubelements().Select(x => x.GetReference()).Where(x => x != null)); }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            var errors = new List<string>();
+            foreach (Reference reference in references)
+            {
+                using (var attempt = new SubTransaction(doc))
+                {
+                    attempt.Start();
+                    try
+                    {
+                        IndependentTag tag = CreateTagWithLeader(doc, view, type, reference, orientation, anchor, head);
+                        if (place != null) place(tag, tag.GetTaggedReferences().FirstOrDefault() ?? reference);
+                        if (attempt.Commit() != TransactionStatus.Committed)
+                            throw new InvalidOperationException("Không commit được Rebar Tag.");
+                        return tag;
+                    }
+                    catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                    catch (Exception ex)
+                    {
+                        if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                        errors.Add(ex.Message);
+                    }
+                }
+            }
+            throw new InvalidOperationException("Không tag được reference bộ thép hoặc thanh con: " + string.Join(" | ", errors.Distinct()));
+        }
+
+        private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
+            FootingDrawingProfile profile, ElementType tagType, IList<string> warnings, bool useColumnPlacement = false)
+        {
+            if (!useColumnPlacement)
+            {
+                profile.RebarTagFamily = tagType.FamilyName;
+                profile.RebarTagType = tagType.Name;
+                profile.RebarMultiTagTypeName = null;
+                profile.RebarMultiTagTypeUniqueId = null;
+            }
+            if (tagType is FamilySymbol tagSymbol && !tagSymbol.IsActive)
+            {
+                tagSymbol.Activate();
+                doc.Regenerate();
+            }
             if (view.AreAnnotationCategoriesHidden)
             {
                 try { view.AreAnnotationCategoriesHidden = false; }
@@ -226,9 +300,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double minSepRight = UnitUtils.ConvertToInternalUnits(14.0 * view.Scale, UnitTypeId.Millimeters);
             double minSepUp = UnitUtils.ConvertToInternalUnits(4.5 * view.Scale, UnitTypeId.Millimeters);
             var occupiedHeads = new List<XYZ>();
+            var columnObstacles = useColumnPlacement ? global::ColumnRebarPro.V3.V3CrossMainTagEngine.DimensionBoxes(doc, view) : null;
+            var columnRows = new List<double>();
+            var columnHeads = new List<XYZ>();
+            var hostCorners = FootingDrawingGeometry.WorldVertices(host);
+            double halfWidth = (hostCorners.Max(p => p.DotProduct(right)) - hostCorners.Min(p => p.DotProduct(right))) / 2;
+            double halfHeight = (hostCorners.Max(p => p.DotProduct(up)) - hostCorners.Min(p => p.DotProduct(up))) / 2;
             for (int i = 0; i < bars.Count; i++)
             {
                 Rebar bar = bars[i];
+                int priorRows = columnRows.Count, priorHeads = columnHeads.Count;
                 using (var sub = new SubTransaction(doc))
                 {
                     sub.Start();
@@ -252,7 +333,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             int mult = (attemptShift + 1) / 2;
                             head = Project(view, mid + perp * offsetFt + (horizontal ? right : up) * (sign * mult * minSepRight));
                         }
-                        IndependentTag tag = CreateTagWithLeader(doc, view, tagType, new Reference(bar), orientation, mid, head);
+                        Action<IndependentTag, Reference> placement = null;
+                        if (useColumnPlacement && tagType is FamilySymbol symbol)
+                        {
+                            var cuts = global::ColumnRebarPro.V3.V3CrossMainTagEngine.CutPoints(bar, view);
+                            if (cuts.Count > 0) mid = cuts.OrderBy(p => p.DistanceTo(mid)).First();
+                            orientation = TagOrientation.Horizontal;
+                            XYZ anchor = mid;
+                            placement = (tag, reference) => global::ColumnRebarPro.V3.V3CrossMainTagEngine.Place(
+                                doc, view, tag, reference, symbol, anchor, hostCenter, halfWidth, halfHeight, 6,
+                                columnObstacles, columnRows, columnHeads);
+                        }
+                        IndependentTag tag = CreateRebarTagWithFallback(doc, view, tagType, bar, orientation, mid, head, placement);
                         doc.Regenerate();
                         if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
                             .ToElementIds().Contains(tag.Id))
@@ -265,6 +357,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     catch (Exception ex)
                     {
                         if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                        if (columnRows.Count > priorRows) columnRows.RemoveRange(priorRows, columnRows.Count - priorRows);
+                        if (columnHeads.Count > priorHeads) columnHeads.RemoveRange(priorHeads, columnHeads.Count - priorHeads);
                         warnings.Add(view.Name + " / thép " + bar.Id.Value + ": chưa gắn được Rebar Tag (" + ex.Message + ").");
                     }
                 }
