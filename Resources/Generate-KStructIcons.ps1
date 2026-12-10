@@ -132,6 +132,24 @@ function Draw-Family($g, $family) {
             Draw-Line $g $earth 1.5 12 24 12 27
             Draw-Line $g $earth 1.5 20 24 20 27
         }
+        'FootingRebar' {
+            Draw-Line $g $ivory 1.8 5 22 27 22
+            Draw-Line $g $ivory 1.8 8 16 24 16
+            Draw-Line $g $earth 1.8 9 13 9 25
+            Draw-Line $g $earth 1.8 15 13 15 25
+            Draw-Line $g $earth 1.8 21 13 21 25
+            Draw-Line $g $ivory 1.6 5 10 27 10
+        }
+        'FootingStripDrawing' {
+            Draw-Document $g $line $ivory $earth
+            Draw-Line $g $earth 2 10 24 22 24
+            Draw-Line $g $earth 1.5 11 21 21 21
+        }
+        'FootingIsolatedDrawing' {
+            Draw-Document $g $line $ivory $earth
+            Draw-RoundedRectangle $g $accent 11 19 9 6 1
+            Draw-Line $g $earth 1.5 15.5 19 15.5 25
+        }
         'Wall' {
             Draw-RoundedRectangle $g $line 6 8 20 16 1
             Draw-Line $g $earth 1.7 6 15 26 15
@@ -278,6 +296,16 @@ foreach ($family in $families) {
 foreach ($entry in $icons.GetEnumerator()) {
     $id = $entry.Key
     $family = Get-IconFamily $id $entry.Value
+    # Dedicated silhouettes distinguish rebar, strip drawings and isolated footing sheets.
+    switch ($id) {
+        'KStruct_FootingRebar' { $family = 'FootingRebar' }
+        'KStruct_UpdateFootingRebar' { $family = 'FootingRebar' }
+        'KStruct_CreateStripFootingDrawings' { $family = 'FootingStripDrawing' }
+        'KStruct_UpdateStripFootingDrawings' { $family = 'FootingStripDrawing' }
+        'KStruct_CreateIsolatedFootingSheets' { $family = 'FootingIsolatedDrawing' }
+        'KStruct_UpdateIsolatedFootingSheets' { $family = 'FootingIsolatedDrawing' }
+        'KStruct_DeleteFoundationDrawingViews' { $family = 'Document' }
+    }
     $action = Get-Action $id
     foreach ($size in @(16,32)) {
         Save-Icon (Join-Path $ribbonDir ($id + '_' + $size + '.png')) $family $action $size

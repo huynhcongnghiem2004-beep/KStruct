@@ -49,23 +49,25 @@ internal static class Program
             Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
         }
 
-        // All seven footing commands are directly accessible in compact stacks.
-        var footingStacks = Regex.Matches(source, @"footingRebarPanel\.AddStackedItems\((?<items>[^;]+)\);");
-        string[][] expectedFootingStacks = {
-            new[] { "KStruct_FootingRebar", "KStruct_UpdateFootingRebar", "KStruct_CreateStripFootingDrawings" },
-            new[] { "KStruct_UpdateStripFootingDrawings", "KStruct_CreateIsolatedFootingSheets" },
-            new[] { "KStruct_UpdateIsolatedFootingSheets", "KStruct_DeleteFoundationDrawingViews" }
+        // Large buttons display their labels beneath the icons in Revit.
+        string[] expectedFootingIds = {
+            "KStruct_FootingRebar", "KStruct_UpdateFootingRebar",
+            "KStruct_CreateStripFootingDrawings", "KStruct_UpdateStripFootingDrawings",
+            "KStruct_CreateIsolatedFootingSheets", "KStruct_UpdateIsolatedFootingSheets",
+            "KStruct_DeleteFoundationDrawingViews"
         };
-        Require(footingStacks.Count == expectedFootingStacks.Length, "Footing panel must have three compact stacks");
-        for (int i = 0; i < footingStacks.Count; i++)
+        var footingIds = Regex.Matches(source, @"Add\(footingRebarPanel,\s*dll,\s*""(?<id>KStruct_[^""]+)""")
+            .Cast<Match>().Select(match => match.Groups["id"].Value);
+        Require(footingIds.SequenceEqual(expectedFootingIds), "Footing panel must expose all seven labeled buttons in order");
+        Require(!source.Contains("footingRebarPanel.AddStackedItems") && !source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
+            "Footing buttons must use the full-size labeled ribbon layout");
+        foreach (int size in new[] { 16, 32 })
         {
-            var ids = Regex.Matches(footingStacks[i].Groups["items"].Value,
-                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)""")
-                .Cast<Match>().Select(match => match.Groups["id"].Value);
-            Require(ids.SequenceEqual(expectedFootingStacks[i]), "Footing stack commands or order changed");
+            var hashes = expectedFootingIds.Select(id => Convert.ToBase64String(
+                System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(directory.FullName,
+                    "Resources", "Ribbon", id + "_" + size + ".png")))));
+            Require(hashes.Distinct().Count() == expectedFootingIds.Length, "Footing icons must be distinct at " + size + "px");
         }
-        Require(!source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
-            "Footing commands must not be hidden in a dropdown");
 
         var removedPanels = new[]
         {
@@ -121,7 +123,7 @@ internal static class Program
             source.Contains("typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand)") &&
             source.Contains("typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand)"),
             "Unified release must retain V4 column, beam and footing engines");
-        Console.WriteLine($"PASS: All {buttons.Count} commands and the footing dropdown use embedded Navy/Earth PNG icons at both sizes.");
+        Console.WriteLine($"PASS: All {buttons.Count} commands use embedded Navy/Earth PNG icons at both sizes.");
     }
 
     private static void Require(bool condition, string message)
