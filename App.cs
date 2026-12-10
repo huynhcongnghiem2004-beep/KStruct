@@ -57,6 +57,7 @@ namespace SDK_HD.KStruct
                     Button(dll, "KStruct_CreateIsolatedFootingSheets", "Vẽ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing"),
                     Button(dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings"),
                     Button(dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings"));
+                FootingRibbonText.EnableOnIdle(app);
                 var beamPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "KStruct Dầm")
                     ?? app.CreateRibbonPanel(tab, "KStruct Dầm");
                 var beamSplit = beamPanel.AddItem(new SplitButtonData("KStruct_BeamRebarSplit", "Thép dầm")) as SplitButton;
