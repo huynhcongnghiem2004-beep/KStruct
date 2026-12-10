@@ -175,9 +175,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không commit được cập nhật.");
                 }
                 string report = "Đã cập nhật crop/view range của " + updated + " view; khôi phục ký hiệu Detail gốc, gỡ reference phụ của KStruct và làm mới Breakline có mã sở hữu. Làm mới MultiTag của lệnh và căn giữa title viewport; tag/dimension thủ công được giữ nguyên.";
-                if (warnings.Count > 0) report += "\nCảnh báo:\n" + string.Join("\n", warnings.Distinct().Take(10));
+                if (warnings.Count > 0) report += "\nCảnh báo: " + warnings.Count + ". Xem toàn bộ chi tiết bên dưới.";
                 if (skipped.Count > 0) report += "\nBỏ qua:\n" + string.Join("\n", skipped.Take(10));
-                TaskDialog.Show("KStruct - Cập nhật hồ sơ móng", report);
+                FootingDrawingReport.Show("KStruct - Cập nhật hồ sơ móng", report, warnings, skipped);
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException) { return Result.Cancelled; }
