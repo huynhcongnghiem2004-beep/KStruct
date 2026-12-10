@@ -129,6 +129,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             warnings.Add(view.Name + ": một số Detail View liên kết đã bị xóa thủ công; tiếp tục cập nhật " + targets.Count + " Detail View còn lại.");
                                         FootingDrawingDetailLinks.Refresh(doc, footing, view, targets, warnings);
                                     }
+                                    if (tagRole == "Detail-X" || tagRole == "Detail-Y")
+                                    {
+                                        var dimensionType = new FilteredElementCollector(doc).OfClass(typeof(DimensionType))
+                                            .Cast<DimensionType>().FirstOrDefault(t => t.StyleType == DimensionStyleType.Linear && t.Name == options.DimensionTypeName);
+                                        FootingDrawingDimensions.RefreshSection(doc, footing, view, dimensionType, options, warnings);
+                                    }
                                     if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
@@ -175,6 +181,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không commit được cập nhật.");
                 }
                 string report = "Đã cập nhật crop/view range của " + updated + " view; khôi phục ký hiệu Detail gốc, gỡ reference phụ của KStruct và làm mới Breakline có mã sở hữu. Làm mới MultiTag của lệnh và căn giữa title viewport; tag/dimension thủ công được giữ nguyên.";
+                if (warnings.Count > 0 || skipped.Count > 0)
+                    report += "\nHồ sơ còn mục cần kiểm tra; chưa xác nhận đủ để phát hành.";
                 if (warnings.Count > 0) report += "\nCảnh báo: " + warnings.Count + ". Xem toàn bộ chi tiết bên dưới.";
                 if (skipped.Count > 0) report += "\nBỏ qua:\n" + string.Join("\n", skipped.Take(10));
                 FootingDrawingReport.Show("KStruct - Cập nhật hồ sơ móng", report, warnings, skipped);
