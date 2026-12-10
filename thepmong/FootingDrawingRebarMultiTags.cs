@@ -176,6 +176,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return tag;
         }
 
+        private static IndependentTag CreateRebarTagWithFallback(Document doc, View view, ElementType type,
+            Rebar bar, TagOrientation orientation, XYZ anchor, XYZ head)
+        {
+            var references = new List<Reference> { new Reference(bar) };
+            try { references.AddRange(bar.GetSubelements().Select(x => x.GetReference()).Where(x => x != null)); }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            var errors = new List<string>();
+            foreach (Reference reference in references)
+            {
+                using (var attempt = new SubTransaction(doc))
+                {
+                    attempt.Start();
+                    try
+                    {
+                        IndependentTag tag = CreateTagWithLeader(doc, view, type, reference, orientation, anchor, head);
+                        if (attempt.Commit() != TransactionStatus.Committed)
+                            throw new InvalidOperationException("Không commit được Rebar Tag.");
+                        return tag;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                        errors.Add(ex.Message);
+                    }
+                }
+            }
+            throw new InvalidOperationException("Không tag được reference bộ thép hoặc thanh con: " + string.Join(" | ", errors.Distinct()));
+        }
+
         private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
             FootingDrawingProfile profile, ElementType tagType, IList<string> warnings)
         {
@@ -252,7 +281,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             int mult = (attemptShift + 1) / 2;
                             head = Project(view, mid + perp * offsetFt + (horizontal ? right : up) * (sign * mult * minSepRight));
                         }
-                        IndependentTag tag = CreateTagWithLeader(doc, view, tagType, new Reference(bar), orientation, mid, head);
+                        IndependentTag tag = CreateRebarTagWithFallback(doc, view, tagType, bar, orientation, mid, head);
                         doc.Regenerate();
                         if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
                             .ToElementIds().Contains(tag.Id))
