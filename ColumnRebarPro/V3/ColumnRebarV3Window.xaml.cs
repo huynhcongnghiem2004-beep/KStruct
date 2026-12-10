@@ -88,7 +88,7 @@ namespace ColumnRebarPro.V3
         public bool Accepted { get; private set; }
         internal V3FoundationAnchorSettings FoundationAnchorSettings { get; private set; }
         public bool OpenAnchorModel => FoundationAnchorCheck.IsChecked == true && OpenAnchorModelCheck.IsChecked == true;
-        public bool ReplaceOld { get { return OverwriteCheck.IsChecked == true; } }
+        public bool ReplaceOld { get { return (QuickOverwriteCheck != null ? QuickOverwriteCheck.IsChecked : OverwriteCheck?.IsChecked) == true; } }
         public Dictionary<long, V3RebarConfig> Configurations
         {
             get { return _configs.ToDictionary(kv => kv.Key, kv => kv.Value.Copy()); }
@@ -157,6 +157,16 @@ namespace ColumnRebarPro.V3
                     System.Diagnostics.Debug.WriteLine("KStruct column settings autosave: " + ex.Message);
                 }
             };
+            int existingV3Count = document != null
+                ? V3RebarBuilder.CountExistingRebar(document, _segments.Select(s => s.Id))
+                : 0;
+            if (OverwriteCheck != null) OverwriteCheck.IsChecked = true;
+            if (QuickOverwriteCheck != null)
+            {
+                QuickOverwriteCheck.IsChecked = true;
+                if (existingV3Count > 0)
+                    QuickOverwriteCheck.Content = "Ghi đè thép cũ (" + existingV3Count + " nhóm)";
+            }
             var workArea = SystemParameters.WorkArea;
             MinWidth = Math.Min(MinWidth, workArea.Width);
             MinHeight = Math.Min(MinHeight, workArea.Height);
@@ -614,6 +624,8 @@ namespace ColumnRebarPro.V3
                 QuickStarterCheck.IsChecked = MainStarterCheck.IsChecked == true;
                 QuickJointTiesCheck.IsChecked = ActiveConfig.ShowJointTies;
                 QuickTieStyleBox.SelectedIndex = LoopRadio.IsChecked == true ? 1 : 0;
+                if (QuickOverwriteCheck != null && OverwriteCheck != null)
+                    QuickOverwriteCheck.IsChecked = OverwriteCheck.IsChecked == true;
                 QuickDrawingCheck.IsChecked = _deployment != null && _deployment.IsDeploymentEnabled;
             }
             finally { _compactSync = false; }
@@ -760,6 +772,32 @@ namespace ColumnRebarPro.V3
             SyncCompactFromLegacy();
             ShowAdvanced(false);
         }
+        private void QuickOverwrite_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || _compactSync) return;
+            ClearActionStatus();
+            _compactSync = true;
+            try
+            {
+                if (OverwriteCheck != null && QuickOverwriteCheck != null)
+                    OverwriteCheck.IsChecked = QuickOverwriteCheck.IsChecked;
+            }
+            finally { _compactSync = false; }
+        }
+
+        private void LegacyOverwrite_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || _compactSync) return;
+            ClearActionStatus();
+            _compactSync = true;
+            try
+            {
+                if (QuickOverwriteCheck != null && OverwriteCheck != null)
+                    QuickOverwriteCheck.IsChecked = OverwriteCheck.IsChecked;
+            }
+            finally { _compactSync = false; }
+        }
+
         private void QuickDrawing_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading || _compactSync || _deployment == null) return;
@@ -1169,9 +1207,36 @@ namespace ColumnRebarPro.V3
                     "KStruct - Kiểm tra cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            if (_document != null && !ReplaceOld)
+            {
+                int existingCount = V3RebarBuilder.CountExistingRebar(_document, _segments.Select(s => s.Id));
+                if (existingCount > 0)
+                {
+                    var answer = MessageBox.Show(this,
+                        "Tuyến cột đang chọn đã có " + existingCount + " nhóm/thanh thép KStruct cũ.\n\n" +
+                        "Bạn có muốn bật 'Ghi đè thép cũ' để thay thế bộ thép cũ (tránh tạo trùng) không?",
+                        "KStruct V4 - Cột đã có thép",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (answer == MessageBoxResult.Yes)
+                    {
+                        _compactSync = true;
+                        try
+                        {
+                            if (OverwriteCheck != null) OverwriteCheck.IsChecked = true;
+                            if (QuickOverwriteCheck != null) QuickOverwriteCheck.IsChecked = true;
+                        }
+                        finally { _compactSync = false; }
+                    }
+                    else
+                    {
+                        SetActionBlocker("Tuyến cột đã có thép KStruct cũ. Bật 'Ghi đè thép cũ' ở thanh dưới để thay thế.");
+                        return;
+                    }
+                }
+            }
             try
             {
-                if(_document != null)new V3DrawingBuilder(DeploymentSettings).Validate(_document,new List<V3SegmentWork>());
+                if(_document != null)new V3DrawingBuilder(DeploymentSettings, replaceSheet: ReplaceOld).Validate(_document,new List<V3SegmentWork>());
             }
             catch(Exception ex)
             {

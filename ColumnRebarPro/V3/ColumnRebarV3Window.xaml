@@ -200,21 +200,22 @@
         <!-- Persistent command bar matches mockup; legacy controls are retained inside advanced tabs. -->
         <Border DockPanel.Dock="Bottom" Background="#FFF0F4FA" BorderBrush="#FFD2D8E0" BorderThickness="0,1,0,0" Padding="14,9">
             <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <CheckBox Grid.Column="0" Content="Tạo thép 3D" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" Margin="0,0,22,0" ToolTip="Chế độ KStruct V4 hiện tạo Rebar 3D trước khi triển khai bản vẽ."/>
-                <CheckBox Grid.Column="1" x:Name="QuickDrawingCheck" Content="Tạo bản vẽ triển khai" VerticalAlignment="Center" Margin="0,0,22,0" Checked="QuickDrawing_Changed" Unchecked="QuickDrawing_Changed"/>
-                <CheckBox Grid.Column="2" x:Name="QuickAdvancedCheck" Visibility="Collapsed" Content="Mở thiết lập chi tiết" VerticalAlignment="Center" Checked="QuickAdvanced_Changed" Unchecked="QuickAdvanced_Changed"/>
-                <Border x:Name="ActionStatusBanner" Grid.Column="3" Style="{StaticResource BlockerNotice}"
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <CheckBox Grid.Column="0" Content="Tạo thép 3D" IsChecked="True" IsEnabled="False" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Chế độ KStruct V4 hiện tạo Rebar 3D trước khi triển khai bản vẽ."/>
+                <CheckBox Grid.Column="1" x:Name="QuickOverwriteCheck" Content="Ghi đè thép cũ" IsChecked="True" VerticalAlignment="Center" Margin="0,0,18,0" ToolTip="Tự thay thế các thanh Rebar thuộc Partition KStruct_V3 của tuyến cột đang chọn để tránh tạo trùng (bảo vệ Tag/Dim)." Checked="QuickOverwrite_Changed" Unchecked="QuickOverwrite_Changed"/>
+                <CheckBox Grid.Column="2" x:Name="QuickDrawingCheck" Content="Tạo bản vẽ triển khai" VerticalAlignment="Center" Margin="0,0,18,0" Checked="QuickDrawing_Changed" Unchecked="QuickDrawing_Changed"/>
+                <CheckBox Grid.Column="3" x:Name="QuickAdvancedCheck" Visibility="Collapsed" Content="Mở thiết lập chi tiết" VerticalAlignment="Center" Checked="QuickAdvanced_Changed" Unchecked="QuickAdvanced_Changed"/>
+                <Border x:Name="ActionStatusBanner" Grid.Column="4" Style="{StaticResource BlockerNotice}"
                         Margin="8,0" Padding="8,4" Visibility="Collapsed" VerticalAlignment="Center">
                     <StackPanel>
                         <TextBlock Text="KHÔNG THỂ TẠO" Style="{StaticResource StatusHeading}" Foreground="#FF9B2525"/>
                         <TextBlock x:Name="ActionStatusText" Foreground="#FF7F1D1D" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Border>
-                <Button Grid.Column="4" Style="{StaticResource FlatButton}" Content="Kiểm tra V5" Width="110" Click="V5Review_Click" Margin="0,0,5,0"/>
-                <Button Grid.Column="5" Style="{StaticResource FlatButton}" Content="Xem trước dữ liệu" Width="155" Click="QuickPreview_Click"/>
-                <Button Grid.Column="6" x:Name="RunButton" Content="⚙  KIỂM TRA &amp; TẠO THÉP" FontWeight="SemiBold" Foreground="White" Background="#FFE58A21" BorderBrush="#FFD97816" Padding="21,9" Margin="8,0,4,0" IsDefault="True" Click="Run_Click"/>
-                <Button Grid.Column="7" Style="{StaticResource FlatButton}" Content="Hủy" IsCancel="True" Click="Cancel_Click"/>
+                <Button Grid.Column="5" Style="{StaticResource FlatButton}" Content="Kiểm tra V5" Width="110" Click="V5Review_Click" Margin="0,0,5,0"/>
+                <Button Grid.Column="6" Style="{StaticResource FlatButton}" Content="Xem trước dữ liệu" Width="155" Click="QuickPreview_Click"/>
+                <Button Grid.Column="7" x:Name="RunButton" Content="⚙  KIỂM TRA &amp; TẠO THÉP" FontWeight="SemiBold" Foreground="White" Background="#FFE58A21" BorderBrush="#FFD97816" Padding="21,9" Margin="8,0,4,0" IsDefault="True" Click="Run_Click"/>
+                <Button Grid.Column="8" Style="{StaticResource FlatButton}" Content="Hủy" IsCancel="True" Click="Cancel_Click"/>
             </Grid>
         </Border>
         <Grid Margin="10,6">
@@ -425,7 +426,7 @@
                     </GroupBox>
 
                             <StackPanel Grid.Column="2" Grid.Row="1" Margin="12">
-                                <CheckBox x:Name="OverwriteCheck" Content="Thay thép V3 cũ (bảo vệ Tag/Dim)" ToolTip="Chỉ thay các Rebar thuộc đúng Partition KStruct của cột đã chọn."/>
+                                <CheckBox x:Name="OverwriteCheck" IsChecked="True" Content="Thay thép V3 cũ (bảo vệ Tag/Dim)" ToolTip="Chỉ thay các Rebar thuộc đúng Partition KStruct của cột đã chọn." Checked="LegacyOverwrite_Changed" Unchecked="LegacyOverwrite_Changed"/>
                                 <RadioButton x:Name="DistributedRadio" IsChecked="True" Content="Phân bố đều" Visibility="Collapsed"/>
                                 <RadioButton x:Name="HookRadio" GroupName="TieShape" Content="Đai móc 135°" Checked="TieStyle_Changed" Margin="0,5"/>
                                 <RadioButton x:Name="LoopRadio" GroupName="TieShape" Content="Đai lồng kín" Checked="TieStyle_Changed" Margin="0,5"/>
