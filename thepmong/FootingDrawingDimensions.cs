@@ -7,6 +7,106 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingDimensions
     {
+        private const string SectionKind = "SectionDimension";
+
+        internal static void RefreshSection(Document doc, FamilyInstance host, View view, DimensionType type,
+            FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (!profile.CreateDimensions)
+            {
+                FootingDrawingDetailState.Clear(view, host, SectionKind);
+                return;
+            }
+            if (type == null)
+            {
+                warnings.Add(view.Name + ": thiếu kiểu kích thước mặt cắt.");
+                return;
+            }
+            using (var attempt = new SubTransaction(doc))
+            {
+                attempt.Start();
+                try
+                {
+                    FootingDrawingDetailState.Clear(view, host, SectionKind);
+                    var bounds = FootingDrawingGeometry.LocalBounds(host);
+                    var vertices = FootingDrawingGeometry.WorldVertices(host);
+                    var faces = new List<PlaneReference>();
+                    var geometryOptions = new Options { ComputeReferences = true, View = view };
+                    Collect(host.get_Geometry(geometryOptions), Transform.Identity, faces);
+                    XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
+                    foreach (XYZ axis in new[] { right, up })
+                    {
+                        XYZ outward = axis == right ? up : right;
+                        var chain = faces.Where(f => f.Reference != null && Math.Abs(f.Normal.DotProduct(axis)) > 0.9999)
+                            .Select(f => new MeasuredReference { Reference = f.Reference, Coordinate = f.Point.DotProduct(axis) })
+                            .OrderBy(f => f.Coordinate).ToList();
+                        if (chain.Count < 2) throw new InvalidOperationException("Thiếu reference mép móng.");
+                        var first = chain.First();
+                        var last = chain.Last();
+                        if (axis == right)
+                        {
+                            var related = new FilteredElementCollector(doc, view.Id).OfClass(typeof(FamilyInstance))
+                                .Cast<FamilyInstance>().Where(f => f.Id != host.Id &&
+                                    (f.Category?.Id.Value == (long)BuiltInCategory.OST_StructuralColumns ||
+                                     f.Category?.Id.Value == (long)BuiltInCategory.OST_StructuralFoundation) && TouchesHost(f, bounds));
+                            foreach (var item in related)
+                            {
+                                if (!(item.Location is LocationPoint location)) continue;
+                                Transform axes = item.GetTransform();
+                                FamilyInstanceReferenceType referenceType;
+                                if (Math.Abs(axes.BasisX.Normalize().DotProduct(axis)) > 0.9999)
+                                    referenceType = FamilyInstanceReferenceType.CenterLeftRight;
+                                else if (Math.Abs(axes.BasisY.Normalize().DotProduct(axis)) > 0.9999)
+                                    referenceType = FamilyInstanceReferenceType.CenterFrontBack;
+                                else continue;
+                                var reference = item.GetReferences(referenceType).FirstOrDefault();
+                                double coordinate = location.Point.DotProduct(axis);
+                                if (reference != null && coordinate > first.Coordinate && coordinate < last.Coordinate)
+                                    chain.Add(new MeasuredReference { Reference = reference, Coordinate = coordinate });
+                            }
+                        }
+                        double tolerance = doc.Application.ShortCurveTolerance;
+                        var inner = new List<MeasuredReference> { first };
+                        foreach (var item in chain.OrderBy(x => x.Coordinate))
+                            if (item.Coordinate - inner.Last().Coordinate > tolerance && last.Coordinate - item.Coordinate > tolerance)
+                                inner.Add(item);
+                        inner.Add(last);
+                        if (inner.Count == 2)
+                            warnings.Add(view.Name + ": không có reference trung gian cho dim " + (axis == right ? "ngang" : "đứng") + ".");
+                        double edge = vertices.Max(p => p.DotProduct(outward));
+                        double offset = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm * view.Scale, UnitTypeId.Millimeters);
+                        double gap = UnitUtils.ConvertToInternalUnits(Math.Max(1, profile.DimensionGapPaperMm) * view.Scale, UnitTypeId.Millimeters);
+                        if (inner.Count > 2) AddSectionDimension(doc, host, view, type, axis, outward, edge + offset, inner);
+                        AddSectionDimension(doc, host, view, type, axis, outward, edge + offset + gap, new[] { first, last });
+                    }
+                    if (attempt.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không lưu kích thước.");
+                }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Exception ex)
+                {
+                    if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                    warnings.Add(view.Name + ": không làm mới dim mặt cắt; giữ dim cũ nếu có. " + ex.Message);
+                }
+            }
+        }
+
+        private static void AddSectionDimension(Document doc, FamilyInstance host, View view, DimensionType type,
+            XYZ axis, XYZ outward, double ordinate, IList<MeasuredReference> items)
+        {
+            var keys = new HashSet<string>(items.Select(item => item.Reference.ConvertToStableRepresentation(doc)), StringComparer.Ordinal);
+            bool alreadyMeasured = new FilteredElementCollector(doc).OwnedByView(view.Id).OfClass(typeof(Dimension))
+                .Cast<Dimension>().Any(d => d.References != null && d.References.Size == items.Count &&
+                    keys.SetEquals(d.References.Cast<Reference>().Select(r => r.ConvertToStableRepresentation(doc))));
+            if (alreadyMeasured) return;
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ origin = outward * ordinate + normal * view.Origin.DotProduct(normal);
+            var references = new ReferenceArray();
+            foreach (var item in items) references.Append(item.Reference);
+            var dimension = doc.Create.NewDimension(view, Line.CreateBound(origin + axis * items.First().Coordinate,
+                origin + axis * items.Last().Coordinate), references, type);
+            if (dimension == null) throw new InvalidOperationException("Revit không tạo được dim mặt cắt.");
+            FootingDrawingDetailState.Mark(dimension, host, view, SectionKind, host.UniqueId);
+        }
         private sealed class PlaneReference
         {
             internal Reference Reference;

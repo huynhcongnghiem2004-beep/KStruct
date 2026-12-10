@@ -354,6 +354,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (config.Profile.UseDetailedLayout && IsPlanRole(role) && config.Profile.DimensionFourSides)
                     FootingDrawingDimensions.Create(doc, footing, view, config.DimensionType, config.Profile, warnings);
+                else if (role == "Detail-X" || role == "Detail-Y")
+                    FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
                 else CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
             }
             if (!config.Profile.CreateTags)

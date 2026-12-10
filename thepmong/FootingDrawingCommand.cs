@@ -111,7 +111,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (tx.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không commit được hồ sơ móng.");
                 }
                 ui.Selection.SetElementIds(createdSheets);
-                string report = "Đã tạo hồ sơ cho " + (footings.Count - skipped.Count) + "/" + footings.Count + " móng.";
+                string report = "Đã tạo sheet và view cho " + (footings.Count - skipped.Count) + "/" + footings.Count + " móng.";
+                if (warnings.Count > 0 || skipped.Count > 0)
+                    report += "\nHồ sơ còn mục cần kiểm tra; chưa xác nhận đủ để phát hành.";
                 if (skipped.Count > 0) report += "\nBỏ qua:\n" + string.Join("\n", skipped.Take(10));
                 if (warnings.Count > 0) report += "\nCần kiểm tra bố cục/annotation/template (" + warnings.Count + "). Xem toàn bộ chi tiết bên dưới.";
                 FootingDrawingReport.Show("KStruct - Hồ sơ móng", report, warnings, skipped);

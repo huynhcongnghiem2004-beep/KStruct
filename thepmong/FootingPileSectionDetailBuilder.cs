@@ -15,11 +15,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingProfile profile, IList<string> warnings)
         {
             var existing = FootingDrawingDetailState.Annotations(view, cap, Kind).OfType<FamilyInstance>().ToList();
+            var previousProfile = FootingDrawingDetailState.Read(view, cap, out _);
+            var hiddenByKStruct = new HashSet<string>(previousProfile?.HiddenSectionPileIds ?? new List<string>(), StringComparer.Ordinal);
+            var replaced = new HashSet<string>(StringComparer.Ordinal);
+            profile.HiddenSectionPileIds = new List<string>();
             bool pileCap = FootingDrawingLayerPolicy.IsPileCap(profile.FootingKindMode,
                 FootingDrawingBuilder.IsPileCapForPolicy(cap));
             if (!profile.CreatePileSectionSymbols || !pileCap)
             {
                 if (existing.Count != 0) FootingDrawingDetailState.Clear(view, cap, Kind);
+                RestorePiles(doc, view, hiddenByKStruct);
                 return;
             }
             if (!profile.PileSymbolOriginConfirmed)
@@ -163,6 +168,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         " sau khi cập nhật.");
                 FootingPileSectionDiameter.Verify(placed, diameter);
                 kept.Add(placed.Id.Value);
+                if (placed.IsHidden(view) || placed.get_BoundingBox(view) == null ||
+                    !new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_DetailComponents)
+                        .WhereElementIsNotElementType().ToElementIds().Contains(placed.Id))
+                {
+                    warnings.Add(view.Name + ": chưa xác minh hiển thị Cọc 2D cho cọc " + pile.Id.Value + "; giữ cọc mô hình.");
+                    continue;
+                }
+                if (!pile.IsHidden(view) && pile.CanBeHidden(view))
+                {
+                    view.HideElements(new[] { pile.Id });
+                    hiddenByKStruct.Add(pile.UniqueId);
+                }
+                if (hiddenByKStruct.Contains(pile.UniqueId)) replaced.Add(pile.UniqueId);
+                if (!pile.IsHidden(view))
+                    warnings.Add(view.Name + ": không ẩn được cọc mô hình " + pile.Id.Value + ".");
             }
             // Delete only KStruct-owned extra symbols, including piles moved away from the cut.
             foreach (var outdated in existing.Where(x => !kept.Contains(x.Id.Value)))
@@ -171,6 +191,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (deleted.Any(id => id.Value != outdated.Id.Value))
                     throw new InvalidOperationException("Xóa ký hiệu cọc cũ ảnh hưởng đối tượng khác; đã hủy cập nhật.");
             }
+            RestorePiles(doc, view, hiddenByKStruct.Except(replaced));
+            profile.HiddenSectionPileIds = replaced.ToList();
+        }
+
+        private static void RestorePiles(Document doc, View view, IEnumerable<string> ids)
+        {
+            var hidden = ids.Select(id => doc.GetElement(id)).OfType<FamilyInstance>()
+                .Where(pile => pile.IsHidden(view)).Select(pile => pile.Id).ToList();
+            if (hidden.Count > 0) view.UnhideElements(hidden);
         }
 
     }

@@ -79,6 +79,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public string FootingKindMode { get; set; } = "Auto";
         // Opt-in for old projects: only use a loaded point-placeable Detail Item family.
         public bool CreatePileSectionSymbols { get; set; }
+        public List<string> HiddenSectionPileIds { get; set; } = new List<string>();
         // Explicit user verification of view-based Family graphical origin (not only LocationPoint).
         public bool PileSymbolOriginConfirmed { get; set; }
         // Empty parameter name: only unique, clearly named diameter parameters are accepted.
