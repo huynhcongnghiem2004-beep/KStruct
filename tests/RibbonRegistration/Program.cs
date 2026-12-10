@@ -49,23 +49,23 @@ internal static class Program
             Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
         }
 
-        // Footing must occupy exactly one Ribbon surface control with seven drop-down entries.
-        Require(Regex.IsMatch(source,
-            @"footingRebarPanel\.AddItem\(\s*new PulldownButtonData\(""KStruct_FootingDropdown"""),
-            "Footing panel must contain the single pull-down button");
-        var footingIds = Regex.Matches(source,
-            @"\bAdd\(footingDropdown,\s*dll,\s*""(?<id>KStruct_[^""]+)""")
-            .Cast<Match>().Select(match => match.Groups["id"].Value).ToArray();
-        string[] expectedFootingIds = {
-            "KStruct_FootingRebar", "KStruct_UpdateFootingRebar",
-            "KStruct_CreateStripFootingDrawings", "KStruct_UpdateStripFootingDrawings",
-            "KStruct_CreateIsolatedFootingSheets", "KStruct_UpdateIsolatedFootingSheets",
-            "KStruct_DeleteFoundationDrawingViews"
+        // All seven footing commands are directly accessible in compact stacks.
+        var footingStacks = Regex.Matches(source, @"footingRebarPanel\.AddStackedItems\((?<items>[^;]+)\);");
+        string[][] expectedFootingStacks = {
+            new[] { "KStruct_FootingRebar", "KStruct_UpdateFootingRebar", "KStruct_CreateStripFootingDrawings" },
+            new[] { "KStruct_UpdateStripFootingDrawings", "KStruct_CreateIsolatedFootingSheets" },
+            new[] { "KStruct_UpdateIsolatedFootingSheets", "KStruct_DeleteFoundationDrawingViews" }
         };
-        Require(footingIds.SequenceEqual(expectedFootingIds),
-            "Footing pull-down must preserve seven commands in their original order");
-        Require(!Regex.IsMatch(source, @"\bAdd\(footingRebarPanel,\s*dll,"),
-            "Footing panel must not show standalone command buttons");
+        Require(footingStacks.Count == expectedFootingStacks.Length, "Footing panel must have three compact stacks");
+        for (int i = 0; i < footingStacks.Count; i++)
+        {
+            var ids = Regex.Matches(footingStacks[i].Groups["items"].Value,
+                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)""")
+                .Cast<Match>().Select(match => match.Groups["id"].Value);
+            Require(ids.SequenceEqual(expectedFootingStacks[i]), "Footing stack commands or order changed");
+        }
+        Require(!source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
+            "Footing commands must not be hidden in a dropdown");
 
         var removedPanels = new[]
         {
@@ -110,9 +110,6 @@ internal static class Program
                     "Missing " + size + "px Ribbon PNG for " + id);
         Require(Directory.GetFiles(ribbonDirectory, "*.png").Length == iconIds.Length * 2,
             "Each KStruct Ribbon command and the footing dropdown must have exactly two PNG sizes");
-        Require(source.Contains("footingDropdown.Image = FlatRibbonIcons.Create") &&
-                source.Contains("footingDropdown.LargeImage = FlatRibbonIcons.Create"),
-                "Footing group icon must be regenerated at both native sizes");
         Require(source.Split(new[] { "data.Image = FlatRibbonIcons.Create(id, icon, 16);" }, StringSplitOptions.None).Length == 2,
                 "The shared button factory must set 16px flat icons");
         Require(source.Split(new[] { "data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);" }, StringSplitOptions.None).Length == 2,
