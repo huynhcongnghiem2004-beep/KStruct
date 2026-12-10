@@ -24,6 +24,8 @@ internal static class Program
     }
     private static void Main()
     {
+        Check(new FootingDrawingProfile().SectionDepthMm == 100,
+            "New footing profiles must default to a 100 mm section far clip");
         string directory = Path.Combine(Path.GetTempPath(), "KStruct-tests-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try
