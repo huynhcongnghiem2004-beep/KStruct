@@ -220,7 +220,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static IndependentTag CreateRebarTagWithFallback(Document doc, View view, ElementType type,
-            Rebar bar, TagOrientation orientation, XYZ anchor, XYZ head, Action<IndependentTag, Reference> place = null)
+            Rebar bar, TagOrientation orientation, XYZ anchor, XYZ head,
+            Action<IndependentTag, Reference> place = null, IList<string> placementNotes = null)
         {
             var references = new List<Reference> { new Reference(bar) };
             try { references.AddRange(bar.GetSubelements().Select(x => x.GetReference()).Where(x => x != null)); }
@@ -234,7 +235,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     try
                     {
                         IndependentTag tag = CreateTagWithLeader(doc, view, type, reference, orientation, anchor, head);
-                        if (place != null) place(tag, tag.GetTaggedReferences().FirstOrDefault() ?? reference);
+                        if (place != null)
+                        {
+                            using (var layoutAttempt = new SubTransaction(doc))
+                            {
+                                layoutAttempt.Start();
+                                try
+                                {
+                                    place(tag, tag.GetTaggedReferences().FirstOrDefault() ?? reference);
+                                    if (layoutAttempt.Commit() != TransactionStatus.Committed)
+                                        layoutAttempt.RollBack();
+                                }
+                                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                                catch (Exception layoutEx)
+                                {
+                                    // Keep the valid Revit tag with its clean fallback leader rather than rolling back and losing the tag.
+                                    if (layoutAttempt.GetStatus() == TransactionStatus.Started) layoutAttempt.RollBack();
+                                    placementNotes?.Add(layoutEx.Message);
+                                }
+                            }
+                        }
                         if (attempt.Commit() != TransactionStatus.Committed)
                             throw new InvalidOperationException("Không commit được Rebar Tag.");
                         return tag;
@@ -303,7 +323,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double baseOffsetMm = profile.CreateDimensions
                 ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
                 : 8.0;
-            ExpandAnnotationCrop(view, bars.Count, baseOffsetMm, warnings);
+            ExpandAnnotationCrop(view, bars.Count, baseOffsetMm, warnings, stackGroups: false);
             XYZ normal = view.ViewDirection.Normalize();
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
@@ -352,9 +372,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             if (cuts.Count > 0) mid = cuts.OrderBy(p => p.DistanceTo(mid)).First();
                             orientation = TagOrientation.Horizontal;
                             XYZ anchor = mid;
-                            placement = (tag, reference) => global::ColumnRebarPro.V3.V3CrossMainTagEngine.Place(
-                                doc, view, tag, reference, symbol, anchor, hostCenter, halfWidth, halfHeight, 6,
-                                columnObstacles, columnRows, columnHeads);
+                            placement = (tag, reference) =>
+                            {
+                                // V3CrossMainTagEngine.MeasureLabel probes +-60 mm on paper; temporarily suspend
+                                // Annotation Crop during measurement so Revit does not clip the tag and return null BoundingBox.
+                                Parameter annCrop = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                                bool toggledCrop = false;
+                                int priorCrop = 0;
+                                if (annCrop != null && !annCrop.IsReadOnly && annCrop.AsInteger() != 0)
+                                {
+                                    priorCrop = annCrop.AsInteger();
+                                    annCrop.Set(0);
+                                    toggledCrop = true;
+                                }
+                                try
+                                {
+                                    global::ColumnRebarPro.V3.V3CrossMainTagEngine.Place(
+                                        doc, view, tag, reference, symbol, anchor, hostCenter, halfWidth, halfHeight, 6,
+                                        columnObstacles, columnRows, columnHeads);
+                                }
+                                finally
+                                {
+                                    if (toggledCrop) annCrop.Set(priorCrop);
+                                }
+                            };
                         }
                         IndependentTag tag = CreateRebarTagWithFallback(doc, view, tagType, bar, orientation, mid, head, placement);
                         doc.Regenerate();
@@ -364,7 +405,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         FootingDrawingDetailState.Mark(tag, host, view, TagKind, bar.UniqueId);
                         if (sub.Commit() != TransactionStatus.Committed)
                             throw new InvalidOperationException("Không commit được Rebar Tag.");
-                        occupiedHeads.Add(head);
+                        occupiedHeads.Add(tag.TagHeadPosition);
                     }
                     catch (Exception ex)
                     {
@@ -448,14 +489,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if(longest.GetLength()>1e-7)add(view.ViewDirection.CrossProduct(longest));
             add(view.RightDirection);add(view.UpDirection);return result;
         }
-        private static void ExpandAnnotationCrop(View view,int groups,double baseOffsetMm=8.0,IList<string> warnings=null)
+        private static void ExpandAnnotationCrop(View view,int groups,double baseOffsetMm=8.0,IList<string> warnings=null,bool stackGroups=true)
         {
             var manager=view.GetCropRegionShapeManager();if(manager==null||!manager.CanHaveAnnotationCrop)return;
             try
             {
                 Parameter active=view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
                 if(active!=null&&!active.IsReadOnly)active.Set(1);
-                double space=UnitUtils.ConvertToInternalUnits(baseOffsetMm+Math.Max(0,groups-1)*6+10,UnitTypeId.Millimeters);
+                double extraMm = stackGroups ? Math.Min(Math.Max(0, groups - 1), 4) * 5.0 + 10.0 : 12.0;
+                double space=UnitUtils.ConvertToInternalUnits(baseOffsetMm+extraMm,UnitTypeId.Millimeters);
                 manager.LeftAnnotationCropOffset=Math.Max(manager.LeftAnnotationCropOffset,space);
                 manager.RightAnnotationCropOffset=Math.Max(manager.RightAnnotationCropOffset,space);
                 manager.TopAnnotationCropOffset=Math.Max(manager.TopAnnotationCropOffset,space);

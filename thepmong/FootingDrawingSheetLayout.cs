@@ -64,8 +64,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     FootingDrawingViewportTitles.Center(viewport, warnings);
                     extent = Extent(viewport);
                 }
-                if (!hasExistingContent && (extent.MinimumPoint.X < x0 || extent.MaximumPoint.X > x1 || extent.MinimumPoint.Y < y0 || extent.MaximumPoint.Y > y1))
-                    warnings.Add("View " + views[i].Name + " (1:" + views[i].Scale + ") vượt ô bố trí trên sheet " + sheet.SheetNumber + "; có thể chỉnh lại vị trí viewport/tiêu đề.");
+                if (occupied.Any(o => Intersects(extent, o, gap / 2)))
+                {
+                    double vpW = extent.MaximumPoint.X - extent.MinimumPoint.X;
+                    double vpH = extent.MaximumPoint.Y - extent.MinimumPoint.Y;
+                    XYZ freeSlot = FindFreeSlot(left, right, bottom, top, vpW, vpH, gap, occupied);
+                    if (freeSlot != null)
+                    {
+                        XYZ curCenter = (extent.MinimumPoint + extent.MaximumPoint) * 0.5;
+                        viewport.SetBoxCenter(viewport.GetBoxCenter() + freeSlot - new XYZ(curCenter.X, curCenter.Y, 0));
+                        doc.Regenerate();
+                        FootingDrawingViewportTitles.Center(viewport, warnings);
+                        extent = Extent(viewport);
+                    }
+                }
+                if (!hasExistingContent && !occupied.Any(o => Intersects(extent, o, gap / 2)) &&
+                    (extent.MinimumPoint.X < left || extent.MaximumPoint.X > right || extent.MinimumPoint.Y < bottom || extent.MaximumPoint.Y > top))
+                    warnings.Add("View " + views[i].Name + " (1:" + views[i].Scale + ") vượt vùng bố trí trên sheet " + sheet.SheetNumber + "; có thể chỉnh lại vị trí viewport/tiêu đề.");
                 if (occupied.Any(o => Intersects(extent, o, gap / 2)))
                     warnings.Add("View " + views[i].Name + " gần hoặc chạm nội dung khác trên sheet " + sheet.SheetNumber + "; hãy kiểm tra bố cục.");
                 occupied.Add(extent);
@@ -80,7 +95,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double minCx = left + halfW, maxCx = right - halfW;
             double minCy = bottom + halfH, maxCy = top - halfH;
             if (minCx > maxCx || minCy > maxCy) return null;
-            int stepsX = 8, stepsY = 6;
+            int stepsX = 12, stepsY = 10;
             for (int ry = 0; ry <= stepsY; ry++)
             {
                 double cy = maxCy - (maxCy - minCy) * ry / stepsY;
