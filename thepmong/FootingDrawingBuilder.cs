@@ -294,8 +294,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 XYZ origin = center + across * offset;
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
-                // Section starts at the chosen cut plane, looking into the host rather than moving the cut to the rear edge.
-                double depth = UnitUtils.ConvertToInternalUnits(p.SectionDepthMm, UnitTypeId.Millimeters);
+                // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
+                double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
                 var crop = new BoundingBoxXYZ { Transform = t,
                     Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-margin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
@@ -305,7 +305,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
-                SetDetailFarClip(view, p.SectionDepthMm, warnings);
+                SetDetailFarClip(view, SectionFarClipMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
@@ -607,13 +607,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 targetMm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm.");
         }
 
+        internal const double SectionFarClipMm = 100.0;
+
         internal static void SetDetailFarClip(ViewSection view, double depthMm, IList<string> warnings)
         {
-            // Existing profiles saved the former 1200 mm default.
-            if (Math.Abs(depthMm - 1200) < 0.001) depthMm = 100;
-            if (depthMm <= 0 || double.IsNaN(depthMm) || double.IsInfinity(depthMm))
-                throw new InvalidOperationException("Far Clip Offset mặt cắt phải lớn hơn 0.");
-            double target = UnitUtils.ConvertToInternalUnits(depthMm, UnitTypeId.Millimeters);
+            double targetMm = SectionFarClipMm;
+            double target = UnitUtils.ConvertToInternalUnits(targetMm, UnitTypeId.Millimeters);
             Parameter mode = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING);
             Parameter offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
             try
@@ -626,16 +625,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         return;
                     }
                     mode.Set(1);
+                    view.Document.Regenerate();
+                    offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
                 }
                 if (offset == null || offset.IsReadOnly)
                 {
                     if (offset == null || Math.Abs(offset.AsDouble() - target) > 1e-7)
-                        warnings?.Add(view.Name + ": View Template khóa Far Clip Offset; không thể đặt " + depthMm + " mm.");
+                        warnings?.Add(view.Name + ": View Template khóa Far Clip Offset; không thể đặt " + targetMm + " mm.");
                     return;
                 }
                 offset.Set(target);
+                view.Document.Regenerate();
                 if (Math.Abs(offset.AsDouble() - target) > 1e-7)
-                    warnings?.Add(view.Name + ": Revit chưa áp dụng Far Clip Offset " + depthMm + " mm.");
+                    warnings?.Add(view.Name + ": Revit chưa áp dụng Far Clip Offset " + targetMm + " mm.");
             }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
             { warnings?.Add(view.Name + ": không đặt được Far Clip Offset: " + ex.Message); }
