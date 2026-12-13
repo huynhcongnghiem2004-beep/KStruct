@@ -62,6 +62,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         var first = chain.First();
                         var last = chain.Last();
                         bool usedSideFaceFallback = false;
+                        var pileSymbolRefs = new HashSet<string>(StringComparer.Ordinal);
                         if (axis == right)
                         {
                             var related = new FilteredElementCollector(doc, view.Id).OfClass(typeof(FamilyInstance))
@@ -94,6 +95,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         if (reference != null && coordinate > first.Coordinate + 1e-6 && coordinate < last.Coordinate - 1e-6)
                                         {
                                             chain.Add(new MeasuredReference { Reference = reference, Coordinate = coordinate });
+                                            if (isPileSymbol) pileSymbolRefs.Add(reference.ConvertToStableRepresentation(doc));
                                             addedCenter = true;
                                         }
                                     }
@@ -127,8 +129,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         double edge = vertices.Max(p => p.DotProduct(outward));
                         double offset = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm * view.Scale, UnitTypeId.Millimeters);
                         double gap = UnitUtils.ConvertToInternalUnits(Math.Max(1, profile.DimensionGapPaperMm) * view.Scale, UnitTypeId.Millimeters);
-                        if (inner.Count > 2) AddSectionDimension(doc, host, view, type, axis, outward, edge + offset, inner);
-                        AddSectionDimension(doc, host, view, type, axis, outward, edge + offset + gap, new[] { first, last });
+                        if (inner.Count > 2)
+                        {
+                            if (!TryAddSectionDimension(doc, host, view, type, axis, outward, edge + offset, inner, out string innerError))
+                            {
+                                var withoutSymbols = inner.Where(x => !pileSymbolRefs.Contains(x.Reference.ConvertToStableRepresentation(doc))).ToList();
+                                if (withoutSymbols.Count <= 2 || !TryAddSectionDimension(doc, host, view, type, axis, outward, edge + offset, withoutSymbols, out _))
+                                    warnings.Add(view.Name + ": bỏ qua dim chi tiết " + (axis == right ? "ngang" : "đứng") + " (" + innerError + ").");
+                            }
+                        }
+                        if (!TryAddSectionDimension(doc, host, view, type, axis, outward, edge + offset + gap, new[] { first, last }, out string overallError))
+                            warnings.Add(view.Name + ": bỏ qua dim tổng thể " + (axis == right ? "ngang" : "đứng") + " (" + overallError + ").");
                     }
                     if (attempt.Commit() != TransactionStatus.Committed) throw new InvalidOperationException("Revit không lưu kích thước.");
                 }
@@ -182,6 +193,33 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return new FilteredElementCollector(doc).OwnedByView(view.Id).OfClass(typeof(Dimension))
                 .Cast<Dimension>().Any(d => d.References != null && d.References.Size == references.Count &&
                     keys.SetEquals(d.References.Cast<Reference>().Select(r => r.ConvertToStableRepresentation(doc))));
+        }
+
+        private static bool TryAddSectionDimension(Document doc, FamilyInstance host, View view, DimensionType type,
+            XYZ axis, XYZ outward, double ordinate, IList<MeasuredReference> items, out string error)
+        {
+            error = null;
+            using (var sub = new SubTransaction(doc))
+            {
+                sub.Start();
+                try
+                {
+                    AddSectionDimension(doc, host, view, type, axis, outward, ordinate, items);
+                    if (sub.Commit() != TransactionStatus.Committed)
+                    {
+                        error = "Revit không commit được dim mặt cắt.";
+                        return false;
+                    }
+                    return true;
+                }
+                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                catch (Exception ex)
+                {
+                    if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                    error = ex.Message;
+                    return false;
+                }
+            }
         }
 
         private static void AddSectionDimension(Document doc, FamilyInstance host, View view, DimensionType type,

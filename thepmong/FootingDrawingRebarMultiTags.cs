@@ -398,6 +398,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             };
                         }
                         IndependentTag tag = CreateRebarTagWithFallback(doc, view, tagType, bar, orientation, mid, head, placement);
+                        EnsureAnnotationCropIncludes(view, tag.TagHeadPosition);
                         doc.Regenerate();
                         if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
                             .ToElementIds().Contains(tag.Id))
@@ -507,6 +508,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 warnings?.Add(view.Name+": View Template đang khóa Annotation Crop; không tự mở rộng vùng ghi chú.");
             }
+        }
+
+        private static void EnsureAnnotationCropIncludes(View view, XYZ headPosition)
+        {
+            if (headPosition == null) return;
+            var manager = view.GetCropRegionShapeManager();
+            if (manager == null || !manager.CanHaveAnnotationCrop) return;
+            BoundingBoxXYZ crop = view.CropBox;
+            if (crop == null || crop.Transform == null) return;
+            try
+            {
+                int scale = Math.Max(1, view.Scale);
+                XYZ local = crop.Transform.Inverse.OfPoint(headPosition);
+                double padPaper = UnitUtils.ConvertToInternalUnits(12.0, UnitTypeId.Millimeters);
+                double needLeft = Math.Max(0, (crop.Min.X - local.X) / scale) + padPaper;
+                double needRight = Math.Max(0, (local.X - crop.Max.X) / scale) + padPaper;
+                double needBottom = Math.Max(0, (crop.Min.Y - local.Y) / scale) + padPaper;
+                double needTop = Math.Max(0, (local.Y - crop.Max.Y) / scale) + padPaper;
+                if (needLeft > manager.LeftAnnotationCropOffset) manager.LeftAnnotationCropOffset = needLeft;
+                if (needRight > manager.RightAnnotationCropOffset) manager.RightAnnotationCropOffset = needRight;
+                if (needBottom > manager.BottomAnnotationCropOffset) manager.BottomAnnotationCropOffset = needBottom;
+                if (needTop > manager.TopAnnotationCropOffset) manager.TopAnnotationCropOffset = needTop;
+            }
+            catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
         }
     }
 }
