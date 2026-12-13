@@ -83,9 +83,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             foreach (ViewOutput output in outputs)
             {
                 View view = output.View;
-                ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
+                ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 FootingDrawingBeamBreaks.Refresh(doc, footing, view, p, warnings);
                 FootingDrawingDetailState.Save(view, footing, p, IsPlanRole(output.Role) ? linkedDetails : null);
                 FootingDrawingStorage.Mark(view, footing.UniqueId, output.Role, p.CropMarginMm, 3);
@@ -294,8 +294,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 XYZ origin = center + across * offset;
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
-                // Section starts at the chosen cut plane, looking into the host rather than moving the cut to the rear edge.
-                double depth = UnitUtils.ConvertToInternalUnits(p.SectionDepthMm, UnitTypeId.Millimeters);
+                // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
+                double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
                 var crop = new BoundingBoxXYZ { Transform = t,
                     Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-margin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
@@ -305,7 +305,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 names.Add(view.Name);
                 FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
-                SetDetailFarClip(view, p.SectionDepthMm, warnings);
+                SetDetailFarClip(view, SectionFarClipMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
                 TrySetSectionDisplay(view, warnings);
                 if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_Rebar)))
@@ -336,8 +336,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                bool isSection = view is ViewSection && !view.IsCallout;
+                if (isSection)
+                {
+                    // Match Mr Khoa reference sections: keep Annotation Crop off so section tags/dims
+                    // are never clipped and viewport boxes stay compact on A3 sheets.
+                    if (active != null && !active.IsReadOnly && active.AsInteger() != 0) active.Set(0);
+                    return;
+                }
                 if (active != null && !active.IsReadOnly) active.Set(1);
-                double paper = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10, UnitTypeId.Millimeters);
+                double paper = UnitUtils.ConvertToInternalUnits(
+                    Math.Max(25.4, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10), UnitTypeId.Millimeters);
                 manager.LeftAnnotationCropOffset = paper; manager.RightAnnotationCropOffset = paper;
                 manager.TopAnnotationCropOffset = paper; manager.BottomAnnotationCropOffset = paper;
             }
@@ -350,13 +359,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static void ApplyAnnotations(Document doc, FamilyInstance footing, View view, string role,
             FootingDrawingConfiguration config, BoundingBoxXYZ hostBox, IList<string> warnings)
         {
-            if (config.Profile.CreateDimensions && config.DimensionType != null)
+            if (IsPlanRole(role))
             {
-                if (config.Profile.UseDetailedLayout && IsPlanRole(role) && config.Profile.DimensionFourSides)
-                    FootingDrawingDimensions.Create(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                else if (role == "Detail-X" || role == "Detail-Y")
+                if (config.Profile.CreateDimensions || config.DimensionType != null)
+                    FootingDrawingDimensions.RefreshPlan(doc, footing, view, config.DimensionType, config.Profile, warnings);
+            }
+            else if (role == "Detail-X" || role == "Detail-Y")
+            {
+                if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                else CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
+            }
+            else if (config.Profile.CreateDimensions && config.DimensionType != null)
+            {
+                CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
             }
             if (!config.Profile.CreateTags)
             {
@@ -601,35 +616,44 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 targetMm.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " mm.");
         }
 
+        internal const double SectionFarClipMm = 100.0;
+
         internal static void SetDetailFarClip(ViewSection view, double depthMm, IList<string> warnings)
         {
-            // Existing profiles saved the former 1200 mm default.
-            if (Math.Abs(depthMm - 1200) < 0.001) depthMm = 100;
-            if (depthMm <= 0 || double.IsNaN(depthMm) || double.IsInfinity(depthMm))
-                throw new InvalidOperationException("Far Clip Offset mặt cắt phải lớn hơn 0.");
-            double target = UnitUtils.ConvertToInternalUnits(depthMm, UnitTypeId.Millimeters);
+            double targetMm = SectionFarClipMm;
+            double target = UnitUtils.ConvertToInternalUnits(targetMm, UnitTypeId.Millimeters);
             Parameter mode = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_FAR_CLIPPING);
             Parameter offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
             try
             {
-                if (mode != null && mode.AsInteger() == 0)
+                if (mode != null && mode.AsInteger() != 2)
                 {
                     if (mode.IsReadOnly)
                     {
-                        warnings?.Add(view.Name + ": View Template khóa Far Clipping ở trạng thái không cắt.");
-                        return;
+                        if (mode.AsInteger() == 0)
+                        {
+                            warnings?.Add(view.Name + ": View Template khóa Far Clipping ở trạng thái không cắt.");
+                            return;
+                        }
                     }
-                    mode.Set(1);
+                    else
+                    {
+                        // Mode 2 = Clip without line (matches Mr Khoa reference sections).
+                        mode.Set(2);
+                        view.Document.Regenerate();
+                        offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
+                    }
                 }
                 if (offset == null || offset.IsReadOnly)
                 {
                     if (offset == null || Math.Abs(offset.AsDouble() - target) > 1e-7)
-                        warnings?.Add(view.Name + ": View Template khóa Far Clip Offset; không thể đặt " + depthMm + " mm.");
+                        warnings?.Add(view.Name + ": View Template khóa Far Clip Offset; không thể đặt " + targetMm + " mm.");
                     return;
                 }
                 offset.Set(target);
+                view.Document.Regenerate();
                 if (Math.Abs(offset.AsDouble() - target) > 1e-7)
-                    warnings?.Add(view.Name + ": Revit chưa áp dụng Far Clip Offset " + depthMm + " mm.");
+                    warnings?.Add(view.Name + ": Revit chưa áp dụng Far Clip Offset " + targetMm + " mm.");
             }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
             { warnings?.Add(view.Name + ": không đặt được Far Clip Offset: " + ex.Message); }
