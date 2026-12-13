@@ -221,7 +221,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static IndependentTag CreateRebarTagWithFallback(Document doc, View view, ElementType type,
             Rebar bar, TagOrientation orientation, XYZ anchor, XYZ head,
-            Action<IndependentTag, Reference> place = null, IList<string> placementNotes = null)
+            Action<IndependentTag, Reference> place = null, Action<IndependentTag, Reference> fallbackPlace = null,
+            IList<string> placementNotes = null)
         {
             var references = new List<Reference> { new Reference(bar) };
             try { references.AddRange(bar.GetSubelements().Select(x => x.GetReference()).Where(x => x != null)); }
@@ -235,6 +236,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     try
                     {
                         IndependentTag tag = CreateTagWithLeader(doc, view, type, reference, orientation, anchor, head);
+                        Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? reference;
+                        bool primaryPlaced = false;
                         if (place != null)
                         {
                             using (var layoutAttempt = new SubTransaction(doc))
@@ -242,16 +245,35 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 layoutAttempt.Start();
                                 try
                                 {
-                                    place(tag, tag.GetTaggedReferences().FirstOrDefault() ?? reference);
-                                    if (layoutAttempt.Commit() != TransactionStatus.Committed)
+                                    place(tag, taggedRef);
+                                    if (layoutAttempt.Commit() == TransactionStatus.Committed)
+                                        primaryPlaced = true;
+                                    else
                                         layoutAttempt.RollBack();
                                 }
                                 catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
                                 catch (Exception layoutEx)
                                 {
-                                    // Keep the valid Revit tag with its clean fallback leader rather than rolling back and losing the tag.
                                     if (layoutAttempt.GetStatus() == TransactionStatus.Started) layoutAttempt.RollBack();
                                     placementNotes?.Add(layoutEx.Message);
+                                }
+                            }
+                        }
+                        if (!primaryPlaced && fallbackPlace != null)
+                        {
+                            using (var fallbackAttempt = new SubTransaction(doc))
+                            {
+                                fallbackAttempt.Start();
+                                try
+                                {
+                                    fallbackPlace(tag, taggedRef);
+                                    if (fallbackAttempt.Commit() != TransactionStatus.Committed)
+                                        fallbackAttempt.RollBack();
+                                }
+                                catch (Autodesk.Revit.Exceptions.RegenerationFailedException) { throw; }
+                                catch
+                                {
+                                    if (fallbackAttempt.GetStatus() == TransactionStatus.Started) fallbackAttempt.RollBack();
                                 }
                             }
                         }
@@ -328,19 +350,51 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
             XYZ hostCenter = Project(view, (hostBox.Min + hostBox.Max) * 0.5);
-            double offsetFt = UnitUtils.ConvertToInternalUnits(3.2 * view.Scale, UnitTypeId.Millimeters);
-            double minSepRight = UnitUtils.ConvertToInternalUnits(14.0 * view.Scale, UnitTypeId.Millimeters);
-            double minSepUp = UnitUtils.ConvertToInternalUnits(4.5 * view.Scale, UnitTypeId.Millimeters);
             var occupiedHeads = new List<XYZ>();
             var columnObstacles = useColumnPlacement ? global::ColumnRebarPro.V3.V3CrossMainTagEngine.DimensionBoxes(doc, view) : null;
             var columnRows = new List<double>();
             var columnHeads = new List<XYZ>();
             var hostCorners = FootingDrawingGeometry.WorldVertices(host);
-            double halfWidth = (hostCorners.Max(p => p.DotProduct(right)) - hostCorners.Min(p => p.DotProduct(right))) / 2;
+            double hostMinU = hostCorners.Min(p => p.DotProduct(right));
+            double hostMaxU = hostCorners.Max(p => p.DotProduct(right));
+            double halfWidth = (hostMaxU - hostMinU) / 2;
             double halfHeight = (hostCorners.Max(p => p.DotProduct(up)) - hostCorners.Min(p => p.DotProduct(up))) / 2;
-            for (int i = 0; i < bars.Count; i++)
+            // Follow the shared column Rebar Tag family/type naming rules (T = Left, P = Right, TOP/BOT/MID).
+            int tagSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(tagType.FamilyName, tagType.Name, 1);
+            double headOffsetMm = Math.Max(15.0, profile.CreateDimensions
+                ? profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 4.0
+                : 15.0);
+
+            // Precompute bar anchors and sort bottom-to-top along View.UpDirection so leaders never cross.
+            var orderedBars = new List<Tuple<Rebar, XYZ>>();
+            foreach (Rebar bar in bars)
             {
-                Rebar bar = bars[i];
+                try
+                {
+                    var points = RepresentativeBarPoints(bar);
+                    XYZ mid = Project(view, points.Aggregate(XYZ.Zero, (s, p) => s + p) / points.Count);
+                    if (useColumnPlacement)
+                    {
+                        var cuts = global::ColumnRebarPro.V3.V3CrossMainTagEngine.CutPoints(bar, view);
+                        if (cuts.Count > 0) mid = cuts.OrderBy(p => p.DistanceTo(mid)).First();
+                    }
+                    orderedBars.Add(Tuple.Create(bar, mid));
+                }
+                catch
+                {
+                    orderedBars.Add(Tuple.Create(bar, hostCenter));
+                }
+            }
+            orderedBars = orderedBars
+                .OrderBy(item => item.Item2.DotProduct(up))
+                .ThenBy(item => item.Item2.DotProduct(right) * tagSide)
+                .ThenBy(item => item.Item1.Id.Value)
+                .ToList();
+
+            for (int i = 0; i < orderedBars.Count; i++)
+            {
+                Rebar bar = orderedBars[i].Item1;
+                XYZ anchor = orderedBars[i].Item2;
                 int priorRows = columnRows.Count, priorHeads = columnHeads.Count;
                 using (var sub = new SubTransaction(doc))
                 {
@@ -349,29 +403,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         bar.SetUnobscuredInView(view, true);
                         FootingDrawingDetailState.Clear(view, host, TagKind, bar.UniqueId);
-                        var points = RepresentativeBarPoints(bar);
-                        XYZ mid = Project(view, points.Aggregate(XYZ.Zero, (s, p) => s + p) / points.Count);
-                        XYZ mainDir = VisualDirectionInView(view, bar, points);
-                        bool horizontal = Math.Abs(mainDir.DotProduct(right)) >= Math.Abs(mainDir.DotProduct(up));
-                        TagOrientation orientation = horizontal ? TagOrientation.Horizontal : TagOrientation.Vertical;
-                        XYZ perp = normal.CrossProduct(mainDir).Normalize();
-                        if (perp.DotProduct(mid - hostCenter) < 0) perp = -perp;
-                        XYZ head = Project(view, mid + perp * offsetFt);
-                        for (int attemptShift = 1; attemptShift <= 4 && occupiedHeads.Any(h =>
-                            Math.Abs((h - head).DotProduct(right)) < minSepRight &&
-                            Math.Abs((h - head).DotProduct(up)) < minSepUp); attemptShift++)
+                        TagOrientation orientation = TagOrientation.Horizontal;
+                        XYZ alignedHead = global::KStruct.Core.RebarTagPlacement.AlignedHead(
+                            view, anchor, hostMinU, hostMaxU, headOffsetMm, tagSide);
+                        XYZ head = global::KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
+                            view, alignedHead, occupiedHeads, 5.5);
+
+                        Action<IndependentTag, Reference> fallbackPlacement = (tag, reference) =>
                         {
-                            double sign = (attemptShift % 2 == 1) ? 1.0 : -1.0;
-                            int mult = (attemptShift + 1) / 2;
-                            head = Project(view, mid + perp * offsetFt + (horizontal ? right : up) * (sign * mult * minSepRight));
-                        }
+                            tag.TagOrientation = TagOrientation.Horizontal;
+                            global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(
+                                doc, view, tag, reference, anchor, head);
+                        };
                         Action<IndependentTag, Reference> placement = null;
                         if (useColumnPlacement && tagType is FamilySymbol symbol)
                         {
-                            var cuts = global::ColumnRebarPro.V3.V3CrossMainTagEngine.CutPoints(bar, view);
-                            if (cuts.Count > 0) mid = cuts.OrderBy(p => p.DistanceTo(mid)).First();
-                            orientation = TagOrientation.Horizontal;
-                            XYZ anchor = mid;
                             placement = (tag, reference) =>
                             {
                                 // V3CrossMainTagEngine.MeasureLabel probes +-60 mm on paper; temporarily suspend
@@ -397,7 +443,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 }
                             };
                         }
-                        IndependentTag tag = CreateRebarTagWithFallback(doc, view, tagType, bar, orientation, mid, head, placement);
+                        else
+                        {
+                            placement = fallbackPlacement;
+                            fallbackPlacement = null;
+                        }
+                        IndependentTag tag = CreateRebarTagWithFallback(
+                            doc, view, tagType, bar, orientation, anchor, head, placement, fallbackPlacement);
                         EnsureAnnotationCropIncludes(view, tag.TagHeadPosition);
                         doc.Regenerate();
                         if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
