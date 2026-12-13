@@ -83,9 +83,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             foreach (ViewOutput output in outputs)
             {
                 View view = output.View;
-                ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
+                ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 FootingDrawingBeamBreaks.Refresh(doc, footing, view, p, warnings);
                 FootingDrawingDetailState.Save(view, footing, p, IsPlanRole(output.Role) ? linkedDetails : null);
                 FootingDrawingStorage.Mark(view, footing.UniqueId, output.Role, p.CropMarginMm, 3);
@@ -350,13 +350,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static void ApplyAnnotations(Document doc, FamilyInstance footing, View view, string role,
             FootingDrawingConfiguration config, BoundingBoxXYZ hostBox, IList<string> warnings)
         {
-            if (config.Profile.CreateDimensions && config.DimensionType != null)
+            if (IsPlanRole(role))
             {
-                if (config.Profile.UseDetailedLayout && IsPlanRole(role) && config.Profile.DimensionFourSides)
-                    FootingDrawingDimensions.Create(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                else if (role == "Detail-X" || role == "Detail-Y")
+                if (config.Profile.CreateDimensions || config.DimensionType != null)
+                    FootingDrawingDimensions.RefreshPlan(doc, footing, view, config.DimensionType, config.Profile, warnings);
+            }
+            else if (role == "Detail-X" || role == "Detail-Y")
+            {
+                if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                else CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
+            }
+            else if (config.Profile.CreateDimensions && config.DimensionType != null)
+            {
+                CreateHostDimensions(doc, footing, view, config.DimensionType, hostBox, warnings);
             }
             if (!config.Profile.CreateTags)
             {

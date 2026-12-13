@@ -50,24 +50,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingDrawingDetailState.Clear(view, host, TagKind);
                 return;
             }
-            if ((role == "Detail-X" || role == "Detail-Y") && view is ViewSection)
+            bool isSection = (role == "Detail-X" || role == "Detail-Y") && view is ViewSection;
+            bool prefersMultiTag = chosen != null || (chosenRebarTag == null &&
+                (!string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeUniqueId) ||
+                 !string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeName)));
+            if (!prefersMultiTag)
             {
-                FamilySymbol columnTag = ResolveColumnSectionTag(doc, warnings, view);
-                if (columnTag != null)
+                ElementType rebarTagType = chosenRebarTag ?? ResolveRebarTagType(doc, profile);
+                if (rebarTagType != null)
                 {
                     FootingDrawingDetailState.Clear(view, host, Kind);
-                    RefreshIndependentTags(doc, host, view, role, profile, columnTag, warnings, true);
+                    RefreshIndependentTags(doc, host, view, role, profile, rebarTagType, warnings,
+                        useColumnPlacement: isSection && rebarTagType is FamilySymbol, persistSelection: true);
                     return;
                 }
-                warnings.Add(view.Name + ": không tìm thấy kiểu CrossMainTag đã lưu của thép cột; dùng lựa chọn tag thép móng.");
-            }
-            ElementType rebarTagType = chosenRebarTag ?? (chosen == null && string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeUniqueId) &&
-                string.IsNullOrWhiteSpace(profile.RebarMultiTagTypeName) ? ResolveRebarTagType(doc, profile) : null);
-            if (rebarTagType != null)
-            {
-                FootingDrawingDetailState.Clear(view, host, Kind);
-                RefreshIndependentTags(doc, host, view, role, profile, rebarTagType, warnings);
-                return;
+                if (isSection)
+                {
+                    FamilySymbol columnTag = ResolveColumnSectionTag(doc, warnings, view);
+                    if (columnTag != null)
+                    {
+                        FootingDrawingDetailState.Clear(view, host, Kind);
+                        RefreshIndependentTags(doc, host, view, role, profile, columnTag, warnings,
+                            useColumnPlacement: true, persistSelection: false);
+                        return;
+                    }
+                    warnings.Add(view.Name + ": chưa chọn Tag thép móng và không tìm thấy CrossMainTag của thép cột; chuyển sang MultiTag nếu có.");
+                }
             }
             FootingDrawingDetailState.Clear(view, host, TagKind);
             MultiReferenceAnnotationType type=chosen??Resolve(doc,profile);
@@ -243,9 +251,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static void RefreshIndependentTags(Document doc, FamilyInstance host, View view, string role,
-            FootingDrawingProfile profile, ElementType tagType, IList<string> warnings, bool useColumnPlacement = false)
+            FootingDrawingProfile profile, ElementType tagType, IList<string> warnings,
+            bool useColumnPlacement = false, bool persistSelection = true)
         {
-            if (!useColumnPlacement)
+            if (persistSelection)
             {
                 profile.RebarTagFamily = tagType.FamilyName;
                 profile.RebarTagType = tagType.Name;
@@ -291,7 +300,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 warnings.Add(view.Name + ": không có thép móng hiển thị để gắn Rebar Tag.");
                 return;
             }
-            ExpandAnnotationCrop(view, bars.Count, 8.0);
+            double baseOffsetMm = profile.CreateDimensions
+                ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
+                : 8.0;
+            ExpandAnnotationCrop(view, bars.Count, baseOffsetMm, warnings);
             XYZ normal = view.ViewDirection.Normalize();
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
