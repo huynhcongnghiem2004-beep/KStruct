@@ -139,6 +139,7 @@ namespace SDK_HD.KStruct
                 Add(nativeDocumentationPanel, dll, "KStruct_TagElementAtPickedPoint", "Gắn tag cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.TagElementAtPickedPointCommand), "Settings");
                 Add(nativeDocumentationPanel, dll, "KStruct_AuditModel", "Kiểm tra\nmô hình", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelCommand), "Settings");
                 Add(nativeDocumentationPanel, dll, "KStruct_AuditModelV2", "Audit V2\nRebar & Geometry", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelV2Command), "Settings");
+                Add(nativeDocumentationPanel, dll, "KStruct_ExportSheetSampleJson", "Xuất mẫu\nSheet JSON", typeof(global::SDK_HD.KStruct.NativeDocumentation.ExportSheetSampleJsonCommand), "Settings");
                 var dimTagPanel = app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == "Dim & Tag")
                     ?? app.CreateRibbonPanel(tab, "Dim & Tag");
                 dimTagPanel.AddStackedItems(
