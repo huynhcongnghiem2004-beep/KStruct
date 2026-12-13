@@ -342,24 +342,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 warnings.Add(view.Name + ": không có thép móng hiển thị để gắn Rebar Tag.");
                 return;
             }
-            double baseOffsetMm = profile.CreateDimensions
-                ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
-                : 8.0;
-            ExpandAnnotationCrop(view, bars.Count, baseOffsetMm, warnings, stackGroups: false);
+            bool isSectionView = view is ViewSection && !view.IsCallout;
+            if (!isSectionView)
+            {
+                double baseOffsetMm = profile.CreateDimensions
+                    ? Math.Max(14.0, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 6.0)
+                    : 8.0;
+                ExpandAnnotationCrop(view, bars.Count, baseOffsetMm, warnings, stackGroups: false);
+            }
             XYZ normal = view.ViewDirection.Normalize();
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
             XYZ hostCenter = Project(view, (hostBox.Min + hostBox.Max) * 0.5);
             var occupiedHeads = new List<XYZ>();
-            var columnObstacles = useColumnPlacement ? global::ColumnRebarPro.V3.V3CrossMainTagEngine.DimensionBoxes(doc, view) : null;
-            var columnRows = new List<double>();
-            var columnHeads = new List<XYZ>();
             var hostCorners = FootingDrawingGeometry.WorldVertices(host);
             double hostMinU = hostCorners.Min(p => p.DotProduct(right));
             double hostMaxU = hostCorners.Max(p => p.DotProduct(right));
-            double halfWidth = (hostMaxU - hostMinU) / 2;
-            double halfHeight = (hostCorners.Max(p => p.DotProduct(up)) - hostCorners.Min(p => p.DotProduct(up))) / 2;
-            // Follow the shared column Rebar Tag family/type naming rules (T = Left, P = Right, TOP/BOT/MID).
+            // Follow the shared column Rebar Tag family/type naming rules (T = Left, P = Right, TOP/BOT/MID)
+            // and Mr Khoa reference section alignment (single column at ~15-18.5 mm outside footing edge, 90-degree L-leader).
             int tagSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(tagType.FamilyName, tagType.Name, 1);
             double headOffsetMm = Math.Max(15.0, profile.CreateDimensions
                 ? profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 4.0
@@ -395,7 +395,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 Rebar bar = orderedBars[i].Item1;
                 XYZ anchor = orderedBars[i].Item2;
-                int priorRows = columnRows.Count, priorHeads = columnHeads.Count;
                 using (var sub = new SubTransaction(doc))
                 {
                     sub.Start();
@@ -409,48 +408,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         XYZ head = global::KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
                             view, alignedHead, occupiedHeads, 5.5);
 
-                        Action<IndependentTag, Reference> fallbackPlacement = (tag, reference) =>
+                        Action<IndependentTag, Reference> placement = (tag, reference) =>
                         {
                             tag.TagOrientation = TagOrientation.Horizontal;
                             global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(
                                 doc, view, tag, reference, anchor, head);
                         };
-                        Action<IndependentTag, Reference> placement = null;
-                        if (useColumnPlacement && tagType is FamilySymbol symbol)
-                        {
-                            placement = (tag, reference) =>
-                            {
-                                // V3CrossMainTagEngine.MeasureLabel probes +-60 mm on paper; temporarily suspend
-                                // Annotation Crop during measurement so Revit does not clip the tag and return null BoundingBox.
-                                Parameter annCrop = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
-                                bool toggledCrop = false;
-                                int priorCrop = 0;
-                                if (annCrop != null && !annCrop.IsReadOnly && annCrop.AsInteger() != 0)
-                                {
-                                    priorCrop = annCrop.AsInteger();
-                                    annCrop.Set(0);
-                                    toggledCrop = true;
-                                }
-                                try
-                                {
-                                    global::ColumnRebarPro.V3.V3CrossMainTagEngine.Place(
-                                        doc, view, tag, reference, symbol, anchor, hostCenter, halfWidth, halfHeight, 6,
-                                        columnObstacles, columnRows, columnHeads);
-                                }
-                                finally
-                                {
-                                    if (toggledCrop) annCrop.Set(priorCrop);
-                                }
-                            };
-                        }
-                        else
-                        {
-                            placement = fallbackPlacement;
-                            fallbackPlacement = null;
-                        }
                         IndependentTag tag = CreateRebarTagWithFallback(
-                            doc, view, tagType, bar, orientation, anchor, head, placement, fallbackPlacement);
-                        EnsureAnnotationCropIncludes(view, tag.TagHeadPosition);
+                            doc, view, tagType, bar, orientation, anchor, head, placement);
+                        if (!isSectionView) EnsureAnnotationCropIncludes(view, tag.TagHeadPosition);
                         doc.Regenerate();
                         if (!new FilteredElementCollector(doc, view.Id).OfCategory(BuiltInCategory.OST_RebarTags)
                             .ToElementIds().Contains(tag.Id))
@@ -463,8 +429,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     catch (Exception ex)
                     {
                         if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
-                        if (columnRows.Count > priorRows) columnRows.RemoveRange(priorRows, columnRows.Count - priorRows);
-                        if (columnHeads.Count > priorHeads) columnHeads.RemoveRange(priorHeads, columnHeads.Count - priorHeads);
                         warnings.Add(view.Name + " / thép " + bar.Id.Value + ": chưa gắn được Rebar Tag (" + ex.Message + ").");
                     }
                 }

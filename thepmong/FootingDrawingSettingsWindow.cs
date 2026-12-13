@@ -94,8 +94,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly CheckBox _noteBot = new CheckBox { Content = "Ghi chú nhóm thép BOT", IsChecked = true };
         private readonly CheckBox _noteTop = new CheckBox { Content = "Ghi chú nhóm thép TOP (móng cọc)", IsChecked = true };
         private readonly CheckBox _newSheet = new CheckBox { Content = "Tạo sheet mới cho từng móng", IsChecked = true };
-        private readonly TextBox _planScale = new TextBox { Text = "20", MinWidth = 90 };
-        private readonly TextBox _sectionScale = new TextBox { Text = "20", MinWidth = 90 };
+        private readonly TextBox _planScale = new TextBox { Text = "25", MinWidth = 90 };
+        private readonly TextBox _sectionScale = new TextBox { Text = "25", MinWidth = 90 };
         private readonly TextBox _cropMargin = new TextBox { Text = "6", MinWidth = 90 };
         private readonly TextBox _cropBottomMargin = new TextBox { Text = "500", MinWidth = 90 };
         private readonly TextBox _sheetPrefix = new TextBox { Text = "KSMD-", MinWidth = 240 };
@@ -192,12 +192,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x })
                 .Concat(FootingDrawingRebarMultiTags.Types(doc)
                     .Select(x => new Item { Text = "[MultiTag] " + x.Name, Element = x }));
-            Populate(_rebarTag, rebarTagItems, "RT_MID", true);
+            Populate(_rebarTag, rebarTagItems, "A3_P_RT_DK&KC_MID", true);
+            if (Selected(_rebarTag) == null) Populate(_rebarTag, rebarTagItems, "RT_MID", true);
             if (Selected(_rebarTag) == null && _rebarTag.Items.Count > 1) _rebarTag.SelectedIndex = 1;
             Populate(_foundationTag, new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_StructuralFoundationTags).WhereElementIsElementType().Cast<ElementType>()
                 .Select(x => new Item { Text = x.FamilyName + " : " + x.Name, Element = x }), null, true);
             Populate(_dimension, new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>().Where(x => x.StyleType == DimensionStyleType.Linear)
-                .Select(x => new Item { Text = x.Name, Element = x }), null, true);
+                .Select(x => new Item { Text = x.Name, Element = x }), "IR_ 2.0", true);
             Populate(_existingSheet, new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
                 .Where(x => !x.IsPlaceholder).Select(x => new Item { Text = x.SheetNumber + " | " + x.Name, Element = x }), null, true);
 
@@ -497,13 +498,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FoundationTagFamily = FamilyName(Selected(_foundationTag)), FoundationTagType = TypeName(Selected(_foundationTag)),
             DimensionTypeName = TypeName(Selected(_dimension)), OutputLayers = _topLayer.IsChecked == true ? (_bottomLayer.IsChecked == true ? "Both" : "Top") : (_bottomLayer.IsChecked == true ? "Bot" : "None"),
             SheetPrefix = _sheetPrefix.Text.Trim(), SheetNamePattern = _sheetName.Text.Trim(), ViewNamePattern = _viewName.Text.Trim(),
-            PlanScale = ParseInt(_planScale.Text, 20), SectionScale = ParseInt(_sectionScale.Text, 20), CropMarginMm = ParseDouble(_cropMargin.Text, 6),
+            PlanScale = ParseInt(_planScale.Text, 25), SectionScale = ParseInt(_sectionScale.Text, 25), CropMarginMm = ParseDouble(_cropMargin.Text, 6),
             CropBottomMarginMm = ParseDouble(_cropBottomMargin.Text, 500),
             ApplyViewTemplatesOnce = _templateOnce.IsChecked == true,
             CreateBeamBreakLines = _beamBreaks.IsChecked == true, BreakLineFamily = FamilyName(Selected(_breakLine)), BreakLineType = TypeName(Selected(_breakLine)),
             BreakLinePaddingPaperMm = ParseDouble(_breakPadding.Text, 1), ReverseBreakLineMask = _reverseBreak.IsChecked == true,
             UseDetailedLayout = true, DimensionFourSides = _fourSides.IsChecked == true,
-            DimensionOffsetPaperMm = ParseDouble(_dimOffset.Text, 8), DimensionGapPaperMm = ParseDouble(_dimGap.Text, 6),
+            DimensionOffsetPaperMm = ParseDouble(_dimOffset.Text, 8), DimensionGapPaperMm = ParseDouble(_dimGap.Text, 6.5),
             SectionDepthMm = ParseDouble(_sectionDepth.Text, 100),
             AutoAlignSectionXToPiles = _autoSectionX.IsChecked == true,
             AutoAlignSectionYToPiles = _autoSectionY.IsChecked == true,

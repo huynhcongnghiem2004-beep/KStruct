@@ -258,6 +258,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .Where(f => f.Id != host.Id && f.Category != null &&
                     (f.Category.Id.Value == (long)BuiltInCategory.OST_StructuralColumns || f.Category.Id.Value == (long)BuiltInCategory.OST_StructuralFoundation))
                 .Where(f => TouchesHost(f, bounds)).ToList();
+            var grids = new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>().ToList();
             XYZ[] axes = { bounds.Transform.BasisX.Normalize(), bounds.Transform.BasisY.Normalize() };
             for (int axisIndex = 0; axisIndex < 2; axisIndex++)
             {
@@ -272,6 +273,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 PlaneReference low = candidates.First(), high = candidates.Last();
                 double a = low.Point.DotProduct(axis), b = high.Point.DotProduct(axis);
                 var inner = new List<MeasuredReference> { new MeasuredReference { Reference = low.Reference, Coordinate = a } };
+                foreach (Grid grid in grids)
+                {
+                    if (!(grid.Curve is Line gridLine)) continue;
+                    if (Math.Abs(gridLine.Direction.Normalize().DotProduct(perpendicular)) < 0.999) continue;
+                    double coordinate = gridLine.Origin.DotProduct(axis);
+                    if (coordinate > a + 1e-6 && coordinate < b - 1e-6)
+                        inner.Add(new MeasuredReference { Reference = new Reference(grid), Coordinate = coordinate });
+                }
                 bool usedSideFaceFallback = false;
                 foreach (FamilyInstance instance in related)
                 {

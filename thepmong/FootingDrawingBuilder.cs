@@ -336,8 +336,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 Parameter active = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                bool isSection = view is ViewSection && !view.IsCallout;
+                if (isSection)
+                {
+                    // Match Mr Khoa reference sections: keep Annotation Crop off so section tags/dims
+                    // are never clipped and viewport boxes stay compact on A3 sheets.
+                    if (active != null && !active.IsReadOnly && active.AsInteger() != 0) active.Set(0);
+                    return;
+                }
                 if (active != null && !active.IsReadOnly) active.Set(1);
-                double paper = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10, UnitTypeId.Millimeters);
+                double paper = UnitUtils.ConvertToInternalUnits(
+                    Math.Max(25.4, profile.DimensionOffsetPaperMm + profile.DimensionGapPaperMm + 10), UnitTypeId.Millimeters);
                 manager.LeftAnnotationCropOffset = paper; manager.RightAnnotationCropOffset = paper;
                 manager.TopAnnotationCropOffset = paper; manager.BottomAnnotationCropOffset = paper;
             }
@@ -617,16 +626,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Parameter offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
             try
             {
-                if (mode != null && mode.AsInteger() == 0)
+                if (mode != null && mode.AsInteger() != 2)
                 {
                     if (mode.IsReadOnly)
                     {
-                        warnings?.Add(view.Name + ": View Template khóa Far Clipping ở trạng thái không cắt.");
-                        return;
+                        if (mode.AsInteger() == 0)
+                        {
+                            warnings?.Add(view.Name + ": View Template khóa Far Clipping ở trạng thái không cắt.");
+                            return;
+                        }
                     }
-                    mode.Set(1);
-                    view.Document.Regenerate();
-                    offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
+                    else
+                    {
+                        // Mode 2 = Clip without line (matches Mr Khoa reference sections).
+                        mode.Set(2);
+                        view.Document.Regenerate();
+                        offset = view.get_Parameter(BuiltInParameter.VIEWER_BOUND_OFFSET_FAR);
+                    }
                 }
                 if (offset == null || offset.IsReadOnly)
                 {

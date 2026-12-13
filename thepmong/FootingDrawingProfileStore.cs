@@ -62,7 +62,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public bool UseDetailedLayout { get; set; }
         public bool DimensionFourSides { get; set; }
         public double DimensionOffsetPaperMm { get; set; } = 8;
-        public double DimensionGapPaperMm { get; set; } = 6;
+        public double DimensionGapPaperMm { get; set; } = 6.5;
         public double SheetRightReserveMm { get; set; } = 70;
         public double SheetBottomReserveMm { get; set; } = 35;
         public double SheetMarginMm { get; set; } = 10;
@@ -96,8 +96,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public string SheetPrefix { get; set; } = "KSMD-";
         public string SheetNamePattern { get; set; } = "Móng đơn - {Mark}";
         public string ViewNamePattern { get; set; } = FootingDrawingViewNameFormatter.DefaultPattern;
-        public int PlanScale { get; set; } = 20;
-        public int SectionScale { get; set; } = 20;
+        public int PlanScale { get; set; } = 25;
+        public int SectionScale { get; set; } = 25;
         public double CropMarginMm { get; set; } = 6;
         public double CropBottomMarginMm { get; set; } = 500;
         public bool CreateCallouts { get; set; } = true;
