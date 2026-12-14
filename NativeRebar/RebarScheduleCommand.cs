@@ -61,12 +61,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     if (added.Count == 0)
                         throw new InvalidOperationException("Revit không cung cấp các trường thống kê cốt thép trong project này.");
 
-                    var bending = schedulable.FirstOrDefault(field =>
-                        field.FieldType == ScheduleFieldType.CustomField &&
-                        field.GetCustomFieldData()?.GetCustomFieldProperties() is BendingDetailCustomFieldProperties);
-                    if (bending != null)
-                        definition.AddField(bending).ColumnHeading = "Chi tiết uốn";
-                    else
+                    if (TryAddBendingDetailField(definition, schedulable, "Chi tiết uốn") == null)
                         missing.Add("Chi tiết uốn");
                     foreach (var field in added.Take(2))
                         if (definition.CanSortByField(field.FieldId))
@@ -88,6 +83,34 @@ namespace SDK_HD.KStruct.NativeRebar
                 TaskDialog.Show("KStruct - Thống kê cốt thép", ex.Message);
                 return Result.Failed;
             }
+        }
+
+        private static ScheduleField TryAddBendingDetailField(ScheduleDefinition definition,
+            System.Collections.Generic.IList<SchedulableField> schedulable, string heading)
+        {
+            foreach (SchedulableField field in schedulable)
+            {
+                if (field.FieldType != ScheduleFieldType.CustomField) continue;
+                ScheduleField added = null;
+                try
+                {
+                    added = definition.AddField(field);
+                    if (added.GetCustomFieldData()?.GetCustomFieldProperties() is BendingDetailCustomFieldProperties)
+                    {
+                        added.ColumnHeading = heading;
+                        return added;
+                    }
+                    definition.RemoveField(added.FieldId);
+                }
+                catch
+                {
+                    if (added != null)
+                    {
+                        try { definition.RemoveField(added.FieldId); } catch { }
+                    }
+                }
+            }
+            return null;
         }
 
         private static string UniqueScheduleName(Document doc, string baseName)

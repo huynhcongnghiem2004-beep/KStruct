@@ -42,6 +42,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly TextBox _reserveRight = new TextBox { Text = "70" };
         private readonly TextBox _reserveBottom = new TextBox { Text = "35" };
         private readonly TextBox _sheetMargin = new TextBox { Text = "10" };
+        private readonly CheckBox _rebarSchedule = new CheckBox { Content = "Tạo bảng thống kê cốt thép (lọc theo Mark)", IsChecked = true, Margin = new Thickness(0, 6, 0, 2) };
+        private readonly TextBox _scheduleWidth = new TextBox { Text = "120" };
         private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         private readonly TextBlock _hostSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         private readonly TextBlock _layerSummary = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, FontWeight = FontWeights.SemiBold };
@@ -146,12 +148,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 box.MinWidth = 0;
 
             foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap,
-                _reserveRight, _reserveBottom, _sheetMargin, _sheetPrefix, _sheetName, _planCoverMm, _pileDiameterParameter })
+                _reserveRight, _reserveBottom, _sheetMargin, _scheduleWidth, _sheetPrefix, _sheetName, _planCoverMm, _pileDiameterParameter })
                 box.TextChanged += (s, e) => RefreshPreviews();
             foreach (TextBox box in _planExpressions)
                 box.TextChanged += (s, e) => RefreshPreviews();
             _pileFamilyFilter.TextChanged += (s, e) => { _previewPiles.Clear(); RefreshPreviews(); };
             foreach (CheckBox box in new[] { _fourSides, _reverseX, _reverseY, _autoSectionX, _autoSectionY, _beamBreaks, _reverseBreak,
+                _rebarSchedule,
                 _noteBot, _noteTop, _alignRebarCover, _readHostCover })
             {
                 box.Checked += (s, e) => RefreshPreviews();
@@ -519,6 +522,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Field(existWrap, "Sheet có sẵn (chỉ hỗ trợ 1 móng mỗi lần)", _existingSheet);
             _existingSheetField = existWrap;
             sheetBox.Children.Add(existWrap);
+            sheetBox.Children.Add(_rebarSchedule);
             rootStack.Children.Add(SectionBox(sheetBox));
 
             // 5. Annotations (2 checkboxes + auto-detected tag note)
@@ -630,10 +634,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             noteRow.Children.Add(_noteBot); noteRow.Children.Add(_noteTop); noteRow.Children.Add(_reverseBreak);
             fineAnnoBody.Children.Add(noteRow);
             var marginGrid = new Grid { Margin = new Thickness(0, 4, 0, 2) };
-            for (int c = 0; c < 3; c++) marginGrid.ColumnDefinitions.Add(new ColumnDefinition());
+            for (int c = 0; c < 4; c++) marginGrid.ColumnDefinitions.Add(new ColumnDefinition());
             AddCompactField(marginGrid, 0, "Lề sheet (mm)", _sheetMargin, "Lề khổ giấy (mm giấy)");
             AddCompactField(marginGrid, 1, "Chừa phải (mm)", _reserveRight, "Vùng dành cho khung tên bên phải");
             AddCompactField(marginGrid, 2, "Chừa dưới (mm)", _reserveBottom, "Vùng dành cho ghi chú phía dưới");
+            AddCompactField(marginGrid, 3, "Rộng TKCT (mm)", _scheduleWidth, "Chiều rộng vùng dành cho bảng thống kê thép");
             fineAnnoBody.Children.Add(marginGrid);
             advAnno.Children.Add(new Expander
             {
@@ -1002,15 +1007,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private bool ValidateExtraFields()
         {
-            foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap, _reserveRight, _reserveBottom, _sheetMargin })
+            foreach (TextBox box in new[] { _breakPadding, _sectionDepth, _sectionXOffset, _sectionYOffset, _dimOffset, _dimGap, _reserveRight, _reserveBottom, _sheetMargin, _scheduleWidth })
             {
                 if ((!AnyDetailSelected && box == _sectionDepth) ||
+                    (box == _scheduleWidth && _rebarSchedule.IsChecked != true) ||
                     (box == _sectionXOffset && (_detailA.IsChecked != true || _autoSectionX.IsChecked == true)) ||
                     (box == _sectionYOffset && (_detailB.IsChecked != true || _autoSectionY.IsChecked == true))) continue;
                 double value = ParseDouble(box.Text, double.NaN);
                 if (double.IsNaN(value) || double.IsInfinity(value) ||
                     (box != _sectionXOffset && box != _sectionYOffset && value < 0))
                 { MessageBox.Show(this, "Offset phải hữu hạn; khoảng cách dim và lề sheet không được âm.", "Thông số chưa hợp lệ"); box.Focus(); return false; }
+            }
+            if (_rebarSchedule.IsChecked == true)
+            {
+                double schedW = ParseDouble(_scheduleWidth.Text, 0);
+                if (schedW < FootingRebarSchedulePolicy.MinScheduleWidthMm || schedW > FootingRebarSchedulePolicy.MaxScheduleWidthMm)
+                {
+                    MessageBox.Show(this, "Chiều rộng bảng thống kê cốt thép phải trong khoảng " +
+                        FootingRebarSchedulePolicy.MinScheduleWidthMm + "–" + FootingRebarSchedulePolicy.MaxScheduleWidthMm + " mm.",
+                        "Thông số chưa hợp lệ");
+                    _scheduleWidth.Focus();
+                    return false;
+                }
             }
             if (AnyDetailSelected && ParseDouble(_sectionDepth.Text, 0) <= 0)
             { MessageBox.Show(this, "Chiều sâu nhìn phải lớn hơn 0.", "Chiều sâu mặt cắt"); return false; }
@@ -1171,8 +1189,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 double uLeft = sx + mPxX + 6;
                 double uTop = sy + mPxY + 6;
-                double uW = Math.Max(120, tbX - uLeft - 6);
+                double fullUsableW = Math.Max(120, tbX - uLeft - 6);
                 double uH = Math.Max(120, (sy + sh - mPxY - resBotPx) - uTop - 6);
+                double uW = fullUsableW;
+                if (_rebarSchedule.IsChecked == true)
+                {
+                    double schedPx = Math.Max(58, Math.Min(fullUsableW * 0.42,
+                        FootingRebarSchedulePolicy.ClampScheduleWidthMm(ParseDouble(_scheduleWidth.Text, FootingRebarSchedulePolicy.DefaultScheduleWidthMm)) * mmToPxX));
+                    double schedGap = 6;
+                    if (fullUsableW - schedPx - schedGap >= 110)
+                    {
+                        uW = fullUsableW - schedPx - schedGap;
+                        double schedX = uLeft + uW + schedGap;
+                        double schedH = Math.Min(uH, 150);
+                        AddRect(canvas, schedX, uTop, schedPx, schedH, pal.ReserveFill, pal.SheetOuterStroke, 0.9);
+                        DrawLine(canvas, schedX, uTop + 16, schedX + schedPx, uTop + 16, pal.SheetOuterStroke, false);
+                        DrawLine(canvas, schedX, uTop + 30, schedX + schedPx, uTop + 30, pal.SheetInnerStroke, false);
+                        for (int rLine = 1; rLine <= 4; rLine++)
+                            DrawLine(canvas, schedX, uTop + 30 + rLine * 22, schedX + schedPx, uTop + 30 + rLine * 22, pal.SheetInnerStroke, false);
+                        AddCanvasText(canvas, schedX + 4, uTop + 3, "TKCT - " + mark, 7.5, pal.AccentText, true);
+                        AddCanvasText(canvas, schedX + 4, uTop + 19, "SH | Ø | Hình | L | SL", 6.5, pal.TextMuted);
+                    }
+                }
                 int cols = Math.Min(2, Math.Max(1, views.Count));
                 int rows = (views.Count + cols - 1) / cols;
                 double cellW = uW / cols;

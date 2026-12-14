@@ -92,11 +92,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (!names.Contains(view.Name)) names.Add(view.Name);
                 index++;
             }
-            if (p.UseDetailedLayout) FootingDrawingSheetLayout.Place(doc, sheet, outputs.Select(x => x.View).ToList(), p, warnings);
+            ViewSchedule rebarSchedule = FootingRebarScheduleBuilder.CreateForFooting(doc, footing, p, names, warnings);
+            if (p.UseDetailedLayout) FootingDrawingSheetLayout.Place(doc, sheet, outputs.Select(x => x.View).ToList(), p, warnings, rebarSchedule);
             else
             {
-                PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings);
-                FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList(), warnings);
+                PlaceViewports(doc, sheet, outputs.Select(x => x.View).ToList(), batchIndex, warnings, rebarSchedule != null);
+                if (rebarSchedule != null)
+                    FootingDrawingSheetLayout.PlaceScheduleFallback(doc, sheet, rebarSchedule, p, warnings);
+                FootingDrawingSheetLayout.ValidateNoOverlap(doc, sheet, outputs.Select(x => x.View).ToList(), warnings, rebarSchedule);
             }
             // Use the final viewport scales when checking marker visibility.
             if (linkedDetails.Count > 0)
@@ -720,21 +723,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
             }
         }
-        private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex, IList<string> warnings)
+        private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex,
+            IList<string> warnings, bool reserveRightForSchedule = false)
         {
             BoundingBoxUV outline = sheet.Outline;
             double minX = outline.Min.U, maxX = outline.Max.U, minY = outline.Min.V, maxY = outline.Max.V;
             double width = maxX - minX, height = maxY - minY;
             if (width <= 0 || height <= 0) throw new InvalidOperationException("Khổ sheet không hợp lệ.");
 
+            double usableRight = reserveRightForSchedule ? maxX - width * 0.28 : maxX;
+            double usableWidth = Math.Max(width * 0.45, usableRight - minX);
             int columns = 2, rows = (views.Count + columns - 1) / columns;
-            double cellWidth = width * 0.42;
+            double cellWidth = usableWidth * 0.42;
             double usableTop = maxY - height * 0.10, usableBottom = minY + height * 0.10;
             double cellHeight = (usableTop - usableBottom) / Math.Max(1, rows);
             double targetWidth = cellWidth * 0.92;
             double targetHeight = cellHeight * 0.76;
-            double leftCenter = minX + width * 0.28;
-            double rightCenter = maxX - width * 0.28;
+            double leftCenter = minX + usableWidth * 0.28;
+            double rightCenter = minX + usableWidth * 0.72;
 
             for (int i = 0; i < views.Count; i++)
             {

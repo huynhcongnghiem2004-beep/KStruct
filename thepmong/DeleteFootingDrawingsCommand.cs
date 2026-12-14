@@ -21,6 +21,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 return;
             }
             if (element is Viewport viewport) element = doc.GetElement(viewport.ViewId);
+            else if (element is ScheduleSheetInstance ssi) element = doc.GetElement(ssi.ScheduleId);
             if (FootingDrawingStorage.TryRead(element, out string host, out string role, out double margin))
                 hostIds.Add(host);
         }
@@ -42,6 +43,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         foreach (ElementId vpId in activeSheet.GetAllViewports())
                             AddHost(doc.GetElement(vpId), doc, hostIds);
+                        foreach (ScheduleSheetInstance ssi in new FilteredElementCollector(doc, activeSheet.Id)
+                            .OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>()
+                            .Where(s => !s.IsTitleblockRevisionSchedule))
+                            AddHost(ssi, doc, hostIds);
                     }
                 }
                 if (hostIds.Count == 0)
@@ -71,10 +76,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 var sheetIds = new HashSet<long>();
                 foreach (View view in views)
+                {
                     foreach (Viewport port in new FilteredElementCollector(doc)
                         .OfClass(typeof(Viewport)).Cast<Viewport>()
                         .Where(x => x.ViewId.Value == view.Id.Value))
                         sheetIds.Add(port.SheetId.Value);
+                    if (view is ViewSchedule)
+                    {
+                        foreach (ScheduleSheetInstance ssi in new FilteredElementCollector(doc)
+                            .OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>()
+                            .Where(x => !x.IsTitleblockRevisionSchedule && x.ScheduleId.Value == view.Id.Value))
+                            sheetIds.Add(ssi.OwnerViewId.Value);
+                    }
+                }
 
                 var confirm = new TaskDialog("KStruct - Xóa hồ sơ móng")
                 {

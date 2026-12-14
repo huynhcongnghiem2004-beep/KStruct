@@ -512,6 +512,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ReverseSectionX = _reverseX.IsChecked == true, ReverseSectionY = _reverseY.IsChecked == true,
             SheetRightReserveMm = ParseDouble(_reserveRight.Text, 70), SheetBottomReserveMm = ParseDouble(_reserveBottom.Text, 35),
             SheetMarginMm = ParseDouble(_sheetMargin.Text, 10), SourceViewUniqueId = Selected(_sourcePlan)?.UniqueId,
+            CreateRebarSchedule = _rebarSchedule.IsChecked == true,
+            ScheduleWidthMm = ParseDouble(_scheduleWidth.Text, FootingRebarSchedulePolicy.DefaultScheduleWidthMm),
             CreateCallouts = _callouts.IsChecked == true, CreateSections = AnyDetailSelected, CreateDetailA = _detailA.IsChecked == true, CreateDetailB = _detailB.IsChecked == true,
             CreateDimensions = _dimensions.IsChecked == true, CreateTags = _tags.IsChecked == true,
             FootingKindMode = SelectedFootingKindMode(),
@@ -560,6 +562,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _reverseX.IsChecked = p.ReverseSectionX; _reverseY.IsChecked = p.ReverseSectionY;
             _reserveRight.Text = p.SheetRightReserveMm.ToString("0.##"); _reserveBottom.Text = p.SheetBottomReserveMm.ToString("0.##");
             _sheetMargin.Text = p.SheetMarginMm.ToString("0.##");
+            _rebarSchedule.IsChecked = p.CreateRebarSchedule;
+            _scheduleWidth.Text = FootingRebarSchedulePolicy.ClampScheduleWidthMm(p.ScheduleWidthMm).ToString("0.##");
             if (!string.IsNullOrWhiteSpace(p.SourceViewUniqueId))
             {
                 var recovered = _sourcePlan.Items.Cast<Item>()
