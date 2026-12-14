@@ -20,7 +20,7 @@ internal static class Program
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 101, "Expected exactly 101 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 102, "Expected exactly 102 registered KStruct commands; found " + buttons.Count);
         Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),
@@ -100,6 +100,7 @@ internal static class Program
             "Rebar & Thống kê must group rebar utilities into three pulldown menus instead of sprawling large buttons");
         Require(source.Contains("Split(rebarStatsPanel, \"KStruct_RebarScheduleSplit\""),
             "Rebar & Thống kê must expose a prominent SplitButton for rebar schedules");
+        Require(buttons.Contains("KStruct_ExportSheetSampleJson"), "Missing export sheet sample JSON command");
 
         // Every Ribbon path must load its lightweight embedded PNG, generated in the shared palette.
         string iconRenderer = File.ReadAllText(Path.Combine(directory.FullName, "Core", "FlatRibbonIcons.cs"));

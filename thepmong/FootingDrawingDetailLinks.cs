@@ -130,9 +130,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType()
                     .Select(element => element.Name), StringComparer.OrdinalIgnoreCase);
                 foreach (ViewSection detail in details)
-                    if (!visible.Contains(detail.Id) && !names.Contains(detail.Name))
+                {
+                    var viewerIds = detail.GetDependentElements(new ElementCategoryFilter(BuiltInCategory.OST_Viewers));
+                    bool viewerVisible = viewerIds != null && viewerIds.Any(visible.Contains);
+                    if (!visible.Contains(detail.Id) && !viewerVisible && !names.Contains(detail.Name))
                         warnings?.Add(callout.Name + ": chưa xác minh hiển thị ký hiệu gốc của " + detail.Name +
                             "; kiểm tra crop và View Template. Không tạo ký hiệu phụ để tránh trùng.");
+                }
             }
         }
 
