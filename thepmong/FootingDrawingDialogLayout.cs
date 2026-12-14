@@ -38,7 +38,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly TextBox _sectionXOffset = new TextBox { Text = "0" };
         private readonly TextBox _sectionYOffset = new TextBox { Text = "0" };
         private readonly TextBox _dimOffset = new TextBox { Text = "8" };
-        private readonly TextBox _dimGap = new TextBox { Text = "6" };
+        private readonly TextBox _dimGap = new TextBox { Text = "6.5" };
         private readonly TextBox _reserveRight = new TextBox { Text = "70" };
         private readonly TextBox _reserveBottom = new TextBox { Text = "35" };
         private readonly TextBox _sheetMargin = new TextBox { Text = "10" };

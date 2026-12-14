@@ -21,7 +21,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
             IList<RibbonPanel> panels = data.Application.GetRibbonPanels("KStruct");
-            List<RibbonPanel> managed = panels.Where(p => p.Name != "KStruct Thiết lập").ToList();
+            List<RibbonPanel> managed = panels.Where(p => p.Name != "Hồ sơ, Dim & Thiết lập").ToList();
             if (managed.Count == 0)
             {
                 TaskDialog.Show("KStruct", "Không tìm thấy panel KStruct để quản lý.");

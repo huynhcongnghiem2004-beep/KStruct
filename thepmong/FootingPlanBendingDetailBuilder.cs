@@ -411,8 +411,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     sub.Start();
                     try
                     {
-                        IndependentTag tag = FootingDrawingRebarMultiTags.CreateTagWithLeader(doc, view, tagType,
-                            candidate, orientation, anchor, head);
+                        // Match Mr Khoa reference plan views: leaderless tag aligned parallel to the bar right beside the detail.
+                        IndependentTag tag = IndependentTag.Create(doc, tagType.Id, view.Id, candidate, false, orientation, head);
+                        if (tag == null) throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+                        tag.TagHeadPosition = head;
                         doc.Regenerate();
                         var visibleTags = new FilteredElementCollector(doc, view.Id)
                             .OfCategory(BuiltInCategory.OST_RebarTags).ToElementIds();

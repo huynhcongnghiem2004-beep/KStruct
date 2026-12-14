@@ -63,8 +63,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             var piles = FootingPileResolver.Resolve(doc, cap, profile.PileFamilyFilter, warnings);
             if (piles.Count == 0)
-                warnings.Add(view.Name + ": không nhận diện được cọc thuộc đài bằng bộ lọc Family '" +
-                    profile.PileFamilyFilter + "'. Kiểm tra tên Family/Type, category Structural Foundations và cao độ cọc so với đáy đài.");
+            {
+                var foundNames = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_StructuralFoundation)
+                    .OfClass(typeof(FamilyInstance)).Cast<FamilyInstance>()
+                    .Where(p => p.Id.Value != cap.Id.Value && p.Location is LocationPoint && p.get_BoundingBox(null) != null)
+                    .Where(p =>
+                    {
+                        XYZ c = axis.Inverse.OfPoint(((LocationPoint)p.Location).Point);
+                        BoundingBoxXYZ ext = p.get_BoundingBox(null);
+                        return FootingPileIdentityPolicy.InCap(c.X, c.Y, ext.Min.Z, ext.Max.Z,
+                            xmin, xmax, ymin, ymax, capBottom, UnitUtils.ConvertToInternalUnits(2, UnitTypeId.Millimeters));
+                    })
+                    .Select(p => p.Symbol?.FamilyName ?? p.Name)
+                    .Where(n => !string.IsNullOrWhiteSpace(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Take(4).ToList();
+                string hint = foundNames.Count > 0
+                    ? " Phát hiện Family cọc 3D dưới đài: '" + string.Join("', '", foundNames) +
+                      "' — hãy nhập tên Family cọc 3D (mặc định 'cọc,coc,pile'), không nhập tên Family Cọc 2D."
+                    : " Kiểm tra tên Family/Type cọc 3D (mặc định 'cọc,coc,pile'), category Structural Foundations và cao độ cọc so với đáy đài.";
+                warnings.Add(view.Name + ": không nhận diện được cọc 3D thuộc đài bằng bộ lọc Family '" +
+                    profile.PileFamilyFilter + "'." + hint);
+            }
             var targets = new List<Tuple<FamilyInstance, XYZ, double>>();
             foreach (FamilyInstance pile in piles)
             {
