@@ -163,15 +163,21 @@ namespace SDK_HD.KStruct
                 Add(docsAuditMenu, dll, "KStruct_AuditModel", "Kiểm tra mô hình", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelCommand), "Settings");
                 Add(docsAuditMenu, dll, "KStruct_AuditModelV2", "Audit V2 Rebar & Geometry", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelV2Command), "Settings");
                 Add(docsAuditMenu, dll, "KStruct_ExportSheetSampleJson", "Xuất mẫu Sheet JSON", typeof(global::SDK_HD.KStruct.NativeDocumentation.ExportSheetSampleJsonCommand), "Settings");
-                var settingsMenu = Pulldown(docsDimSettingsPanel, "KStruct_SettingsMenu", "Thiết\nlập", "KStruct_RibbonPanelManager", "Settings", "KStruct - Quản lý panel, Shared Parameter & thông tin");
+                var settingsMenu = Pulldown(docsDimSettingsPanel, "KStruct_SettingsMenu", "Thiết\nlập", "KStruct_RibbonPanelManager", "Settings", "KStruct - Quản lý panel, Shared Parameter, MCP & thông tin");
                 Add(settingsMenu, dll, "KStruct_RibbonPanelManager", "Quản lý panel", typeof(global::SDK_HD.KStruct.NativeDocumentation.RibbonPanelManagerCommand), "Settings");
                 Add(settingsMenu, dll, "KStruct_CreateSharedParameter", "Tạo Shared Parameter", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSharedParameterCommand), "Settings");
+                Add(settingsMenu, dll, "KStruct_McpServer", "Kết nối MCP", typeof(global::SDK_HD.KStruct.Mcp.McpServerCommand), "Settings");
                 Add(settingsMenu, dll, "KStruct_Settings", "Thông tin KStruct", typeof(SettingsCommand), "Settings");
+                try { global::SDK_HD.KStruct.Mcp.RevitMcpBridge.Instance.InitializeAndStart(); } catch { }
                 return Result.Succeeded;
             }
             catch (Exception ex) { TaskDialog.Show("KStruct - Startup", ex.ToString()); return Result.Failed; }
         }
-        public Result OnShutdown(UIControlledApplication app) => Result.Succeeded;
+        public Result OnShutdown(UIControlledApplication app)
+        {
+            try { global::SDK_HD.KStruct.Mcp.RevitMcpBridge.Instance.Shutdown(); } catch { }
+            return Result.Succeeded;
+        }
         private static RibbonPanel Panel(UIControlledApplication app, string tab, string name)
             => app.GetRibbonPanels(tab).FirstOrDefault(p => p.Name == name) ?? app.CreateRibbonPanel(tab, name);
 
