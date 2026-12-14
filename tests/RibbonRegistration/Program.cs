@@ -20,7 +20,8 @@ internal static class Program
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 102, "Expected exactly 102 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 103, "Expected exactly 103 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Contains("KStruct_McpServer"), "Missing Revit MCP server command");
         Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),

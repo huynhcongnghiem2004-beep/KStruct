@@ -49,3 +49,10 @@ Trên tab **KStruct**, panel **Dim & Tag** có sáu nút trực tiếp trên rib
 - **Tag Tọa Độ Cột**: chọn điểm trên mặt cột rồi chọn vị trí đặt Spot Coordinate.
 
 Kiểm tra khai báo ribbon: `dotnet run --project tests/RibbonRegistration/RibbonRegistration.csproj -c Release`. Build add-in: `dotnet build KStruct.csproj -c Release` với Revit 2024 đã cài. Các bước thử trong Revit nằm trong [ma trận nghiệm thu](docs/REVIT2024_RUNTIME_ACCEPTANCE.md).
+
+## Revit MCP Server
+
+KStruct tích hợp sẵn cầu nối MCP (`Mcp/RevitMcpBridge.cs`) lắng nghe tại `127.0.0.1:9878` thông qua `ExternalEvent` (tự động khởi chạy cùng Revit 2024, bật/tắt tại **Tab KStruct > Hồ sơ, Dim & Thiết lập > Thiết lập > Kết nối MCP**) và proxy Node.js STDIO (`Mcp/revit-mcp-server.js`) không phụ thuộc gói npm ngoài.
+
+- Cài đặt proxy và đăng ký server `revit` cho Antigravity (`~/.gemini/config/mcp_config.json`): `powershell -ExecutionPolicy Bypass -File Mcp/Install-RevitMcp.ps1`
+- Kiểm tra độc lập giao thức JSON, TCP và Node.js STDIO proxy: `dotnet run --project tests/McpProtocol/McpProtocol.csproj --configuration Release`
