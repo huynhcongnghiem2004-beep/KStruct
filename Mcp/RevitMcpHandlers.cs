@@ -50,9 +50,11 @@ namespace SDK_HD.KStruct.Mcp
                 case "measure_and_takeoff":
                     return MeasureAndTakeoff(doc, p);
                 case "execute_action":
-                    return ExecuteAction(uiDoc, doc, p);
+                    return ExecuteAction(uiApp, uiDoc, doc, p);
                 case "batch_execute":
-                    return BatchExecute(uiDoc, doc, p);
+                    return BatchExecute(uiApp, uiDoc, doc, p);
+                case "run_csharp":
+                    return RevitMcpCSharpRunner.Execute(uiApp, uiDoc, doc, p);
                 default:
                     throw new NotSupportedException($"Method không được hỗ trợ: {request.Method}");
             }
@@ -391,7 +393,7 @@ namespace SDK_HD.KStruct.Mcp
             };
         }
 
-        private static object ExecuteAction(UIDocument uiDoc, Document doc, Dictionary<string, object> p)
+        private static object ExecuteAction(UIApplication uiApp, UIDocument uiDoc, Document doc, Dictionary<string, object> p)
         {
             string action = (RevitMcpJson.GetString(p, "action") ?? string.Empty).Trim().ToLowerInvariant();
             Dictionary<string, object> args = RevitMcpJson.GetDict(p, "parameters") ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
@@ -416,12 +418,16 @@ namespace SDK_HD.KStruct.Mcp
                     return ActionCreateBeam(doc, args);
                 case "delete_elements":
                     return ActionDeleteElements(doc, args);
+                case "run_csharp":
+                    return RevitMcpCSharpRunner.Execute(uiApp, uiDoc, doc, args);
                 default:
+                    if (RevitMcpExtendedActions.TryExecute(uiApp, uiDoc, doc, action, args, out object extResult))
+                        return extResult;
                     throw new NotSupportedException($"Action không được hỗ trợ: '{action}'. Gọi revit_get_api_docs để xem danh sách action.");
             }
         }
 
-        private static object BatchExecute(UIDocument uiDoc, Document doc, Dictionary<string, object> p)
+        private static object BatchExecute(UIApplication uiApp, UIDocument uiDoc, Document doc, Dictionary<string, object> p)
         {
             List<Dictionary<string, object>> actions = RevitMcpJson.GetDictList(p, "actions");
             if (actions.Count == 0)
@@ -436,7 +442,7 @@ namespace SDK_HD.KStruct.Mcp
                 string actionName = RevitMcpJson.GetString(step, "action") ?? string.Empty;
                 try
                 {
-                    object res = ExecuteAction(uiDoc, doc, step);
+                    object res = ExecuteAction(uiApp, uiDoc, doc, step);
                     succeeded++;
                     results.Add(new Dictionary<string, object>
                     {
@@ -715,7 +721,7 @@ namespace SDK_HD.KStruct.Mcp
         {
             return new Dictionary<string, object>
             {
-                ["server"] = "KStruct Revit MCP Bridge (Revit 2024)",
+                ["server"] = "KStruct Revit MCP Bridge v2 (Revit 2024)",
                 ["transport"] = "STDIO JSON-RPC 2.0 -> TCP 127.0.0.1:9878",
                 ["units"] = "Coordinates/lengths in mm; takeoff in m, m2, m3, kg",
                 ["methods"] = new[]
@@ -727,19 +733,43 @@ namespace SDK_HD.KStruct.Mcp
                     "measure_and_takeoff",
                     "execute_action",
                     "batch_execute",
+                    "run_csharp",
                     "get_api_docs"
                 },
                 ["actions"] = new Dictionary<string, object>
                 {
-                    ["select_elements"] = new { parameters = new { elementIds = "long[]" } },
-                    ["zoom_to_elements"] = new { parameters = new { elementIds = "long[]" } },
-                    ["set_active_view"] = new { parameters = new { viewId = "long?", viewName = "string?" } },
-                    ["set_parameter"] = new { parameters = new { elementIds = "long[]", parameterName = "string", value = "string|number|bool" } },
-                    ["create_level"] = new { parameters = new { elevationMm = "number", name = "string?" } },
-                    ["create_grid"] = new { parameters = new { startMm = "[x, y]", endMm = "[x, y]", name = "string?" } },
-                    ["create_column"] = new { parameters = new { pointMm = "[x, y]", baseLevel = "string?", topLevel = "string?", typeName = "string?" } },
-                    ["create_beam"] = new { parameters = new { startMm = "[x, y]", endMm = "[x, y]", levelName = "string?", typeName = "string?" } },
-                    ["delete_elements"] = new { parameters = new { elementIds = "long[]" } }
+                    ["reinforce_column"] = "mark|elementIds, cx, cy, mainDiameterMm, tieDiameterMm, tieSpacingMm, tieSpacingMidMm?, endZoneMm?, coverMm?, tieStyle?, replaceExisting?",
+                    ["list_rebar_types"] = "{}",
+                    ["create_rebar_from_curves"] = "hostId, pointsMm: [[x,y,z],...], diameterMm?, barTypeName?, normal?, style?, quantity?, spacingMm?, arrayLengthMm?",
+                    ["select_elements"] = "elementIds: long[]",
+                    ["zoom_to_elements"] = "elementIds: long[]",
+                    ["set_active_view"] = "viewId? | viewName?",
+                    ["set_parameter"] = "elementIds: long[], parameterName, value",
+                    ["set_type_parameter"] = "typeIds|elementIds, parameterName, value",
+                    ["change_type"] = "elementIds: long[], typeId? | typeName?",
+                    ["move_elements"] = "elementIds: long[], translationMm: [dx,dy,dz]",
+                    ["copy_elements"] = "elementIds: long[], translationMm: [dx,dy,dz]",
+                    ["rotate_elements"] = "elementIds: long[], axisPointMm: [x,y,z?], angleDeg",
+                    ["mirror_elements"] = "elementIds: long[], planeOriginMm: [x,y,z], planeNormal: [nx,ny,nz], copy?",
+                    ["pin_elements"] = "elementIds: long[], pinned: bool",
+                    ["create_level"] = "elevationMm, name?",
+                    ["create_grid"] = "startMm: [x,y], endMm: [x,y], name?",
+                    ["create_column"] = "pointMm: [x,y], baseLevel?, topLevel?, typeName?",
+                    ["create_beam"] = "startMm: [x,y], endMm: [x,y], levelName?, typeName?",
+                    ["create_wall"] = "startMm: [x,y], endMm: [x,y], levelName?, heightMm?, wallTypeName?, structural?",
+                    ["create_floor"] = "pointsMm: [[x,y],...], levelName?, floorTypeName?, structural?",
+                    ["place_family_instance"] = "pointMm: [x,y,z?], familyName?, typeName?, levelName?, rotationDeg?",
+                    ["create_text_note"] = "pointMm: [x,y], text, viewId?",
+                    ["create_detail_line"] = "startMm: [x,y], endMm: [x,y], viewId?",
+                    ["delete_elements"] = "elementIds: long[]",
+                    ["list_views"] = "viewType?, nameContains?, maxCount?",
+                    ["list_family_types"] = "category?, nameContains?, maxCount?",
+                    ["hide_elements"] = "elementIds: long[], viewId?",
+                    ["unhide_elements"] = "elementIds: long[], viewId?",
+                    ["isolate_elements"] = "elementIds: long[], viewId?",
+                    ["reset_temporary_hide_isolate"] = "{}",
+                    ["post_command"] = "commandName (PostableCommand or RevitCommandId)",
+                    ["run_csharp"] = "code: string, useTransaction?: bool, transactionName?: string, usings?: string[]"
                 }
             };
         }
@@ -873,7 +903,7 @@ namespace SDK_HD.KStruct.Mcp
             }
         }
 
-        private static bool TrySetParameterValue(Parameter param, object rawValue)
+        internal static bool TrySetParameterValue(Parameter param, object rawValue)
         {
             string strVal = rawValue == null ? string.Empty : Convert.ToString(rawValue, CultureInfo.InvariantCulture);
             switch (param.StorageType)
@@ -930,7 +960,7 @@ namespace SDK_HD.KStruct.Mcp
             return symbols.FirstOrDefault();
         }
 
-        private static bool TryResolveCategory(string input, out BuiltInCategory bic)
+        internal static bool TryResolveCategory(string input, out BuiltInCategory bic)
         {
             string key = input.Trim().Replace(" ", string.Empty).Replace("_", string.Empty).ToLowerInvariant();
             switch (key)

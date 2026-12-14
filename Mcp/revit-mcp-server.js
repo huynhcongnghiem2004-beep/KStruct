@@ -78,7 +78,7 @@ const TOOLS = [
   },
   {
     name: 'revit_execute_action',
-    description: 'Thuc thi thao tac trong Revit (trong Transaction an toan): select_elements, zoom_to_elements, set_active_view, set_parameter, create_level, create_grid, create_column, create_beam, delete_elements.',
+    description: 'Thuc thi 30+ thao tac Revit & KStruct (trong Transaction an toan): reinforce_column, list_rebar_types, create_rebar_from_curves, select_elements, zoom_to_elements, set_active_view, set_parameter, set_type_parameter, change_type, move_elements, copy_elements, rotate_elements, mirror_elements, pin_elements, create_level, create_grid, create_column, create_beam, create_wall, create_floor, place_family_instance, create_text_note, create_detail_line, delete_elements, list_views, list_family_types, hide_elements, unhide_elements, isolate_elements, reset_temporary_hide_isolate, post_command.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -86,6 +86,21 @@ const TOOLS = [
         parameters: { type: 'object', description: 'Tham so cho action (don vi toa do/chieu dai la mm)' }
       },
       required: ['action']
+    }
+  },
+  {
+    name: 'revit_run_csharp',
+    description: 'Bien dich va thuc thi truc tiep ma C# Revit API 2024 va KStruct API (co san uiApp, uiDoc, doc, args, Mm(), Ft() va tu dong boc Transaction) de thuc hien bat ky lenh/thao tac Revit nao.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'Than ham C# (co bien uiApp, uiDoc, doc, args; tra ve object/string/Dictionary)' },
+        useTransaction: { type: 'boolean', description: 'Tu dong boc trong Transaction (mac dinh true)' },
+        transactionName: { type: 'string', description: 'Ten Transaction trong Revit (tuy chon)' },
+        usings: { type: 'array', items: { type: 'string' }, description: 'Danh sach namespace using bo sung (tuy chon)' },
+        arguments: { type: 'object', description: 'Bien dau vao truyen qua Dictionary args (tuy chon)' }
+      },
+      required: ['code']
     }
   },
   {
@@ -200,6 +215,8 @@ async function handleToolCall(toolName, args) {
       });
     case 'revit_batch_execute':
       return await sendToRevit('batch_execute', args || {});
+    case 'revit_run_csharp':
+      return await sendToRevit('run_csharp', args || {});
     case 'revit_get_api_docs':
       return await sendToRevit('get_api_docs', {});
     default:

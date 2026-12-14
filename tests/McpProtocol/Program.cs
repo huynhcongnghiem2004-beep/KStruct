@@ -111,16 +111,19 @@ internal static class Program
             proc.StandardInput.WriteLine("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
             proc.StandardInput.WriteLine("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}");
             proc.StandardInput.WriteLine("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"revit_get_model_info\",\"arguments\":{}}}");
+            proc.StandardInput.WriteLine("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"revit_run_csharp\",\"arguments\":{\"code\":\"return doc.Title;\"}}}");
             proc.StandardInput.Close();
 
             string line1 = proc.StandardOutput.ReadLine();
             string line2 = proc.StandardOutput.ReadLine();
             string line3 = proc.StandardOutput.ReadLine();
+            string line4 = proc.StandardOutput.ReadLine();
             proc.WaitForExit(5000);
 
             Require(line1 != null && line1.Contains("kstruct-revit-mcp"), "initialize response invalid: " + line1);
-            Require(line2 != null && line2.Contains("revit_get_model_info") && line2.Contains("revit_execute_action"), "tools/list response invalid: " + line2);
+            Require(line2 != null && line2.Contains("revit_get_model_info") && line2.Contains("revit_execute_action") && line2.Contains("revit_run_csharp"), "tools/list response invalid: " + line2);
             Require(line3 != null && line3.Contains("KStruct_Demo.rvt") && line3.Contains("\"isError\":false"), "tools/call response invalid: " + line3);
+            Require(line4 != null && line4.Contains("run_csharp") && line4.Contains("\"isError\":false"), "revit_run_csharp response invalid: " + line4);
         }
         finally
         {
