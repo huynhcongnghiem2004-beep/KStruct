@@ -768,6 +768,7 @@ namespace SDK_HD.KStruct.Mcp
                     ["unhide_elements"] = "elementIds: long[], viewId?",
                     ["isolate_elements"] = "elementIds: long[], viewId?",
                     ["reset_temporary_hide_isolate"] = "{}",
+                    ["set_view_crop"] = "viewId?, widthMm?, trimLeftMm?, trimRightMm?, trimBottomMm?, trimTopMm?",
                     ["post_command"] = "commandName (PostableCommand or RevitCommandId)",
                     ["run_csharp"] = "code: string, useTransaction?: bool, transactionName?: string, usings?: string[]"
                 }

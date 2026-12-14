@@ -112,8 +112,8 @@ namespace SDK_HD.KStruct.Mcp
             sb.AppendLine("{");
             sb.AppendLine("    public static class Runner");
             sb.AppendLine("    {");
-            sb.AppendLine("        private static double Mm(double ft) => ft * 304.8;");
-            sb.AppendLine("        private static double Ft(double mm) => mm / 304.8;");
+            sb.AppendLine("        private static double Mm(double ft) { return ft * 304.8; }");
+            sb.AppendLine("        private static double Ft(double mm) { return mm / 304.8; }");
             sb.AppendLine("        public static object Run(UIApplication uiApp, UIDocument uiDoc, Document doc, Dictionary<string, object> args)");
             sb.AppendLine("        {");
             sb.AppendLine(userCode);

@@ -52,7 +52,7 @@ namespace SDK_HD.KStruct
                 Add(footingRebarSplit, dll, "KStruct_ReinforceIsolatedFootings", "Thép móng / đài cọc (nhanh)", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceIsolatedFootingsCommand), "RebarColumnV3");
                 Add(footingRebarSplit, dll, "KStruct_ReinforceStripFootings", "Cốt thép móng băng", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStripFootingsCommand), "RebarColumnV3");
                 var footingDrawingSplit = Split(footingRebarPanel, "KStruct_FootingDrawingSplit", "Hồ sơ\nmóng", "KStruct_CreateIsolatedFootingSheets", "Footing", "KStruct - Triển khai, cập nhật & xóa hồ sơ móng cọc, đơn");
-                Add(footingDrawingSplit, dll, "KStruct_CreateIsolatedFootingSheets", "Vẽ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing");
+                Add(footingDrawingSplit, dll, "KStruct_CreateIsolatedFootingSheets", "Tạo hồ sơ Móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing");
                 Add(footingDrawingSplit, dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings");
                 Add(footingDrawingSplit, dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings");
                 footingRebarPanel.AddSeparator();

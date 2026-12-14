@@ -70,6 +70,8 @@ namespace SDK_HD.KStruct.Mcp
                     result = ActionIsolateElements(uiDoc, doc, args); return true;
                 case "reset_temporary_hide_isolate":
                     result = ActionResetTemporaryHideIsolate(uiDoc, doc); return true;
+                case "set_view_crop":
+                    result = ActionSetViewCrop(uiDoc, doc, args); return true;
                 case "post_command":
                     result = ActionPostCommand(uiApp, args); return true;
 
@@ -146,6 +148,14 @@ namespace SDK_HD.KStruct.Mcp
                 }
             }
 
+            bool foundationAnchor = RevitMcpJson.GetBool(args, "foundationAnchorEnabled", false);
+            double foundationCover = RevitMcpJson.GetDouble(args, "foundationCoverMm", 50.0);
+            double foundationAnchorLen = RevitMcpJson.GetDouble(args, "foundationAnchorLengthMm", 400.0);
+            string anchorDirStr = (RevitMcpJson.GetString(args, "foundationAnchorDirection", "Outward") ?? "Outward").Trim();
+            V3AnchorDirection anchorDir = string.Equals(anchorDirStr, "Inward", StringComparison.OrdinalIgnoreCase)
+                ? V3AnchorDirection.Inward
+                : V3AnchorDirection.Outward;
+
             var works = new List<V3SegmentWork>();
             foreach (FamilyInstance col in columns)
             {
@@ -171,12 +181,23 @@ namespace SDK_HD.KStruct.Mcp
                     Splice = V3SpliceStyle.None
                 };
 
-                works.Add(new V3SegmentWork
+                var work = new V3SegmentWork
                 {
                     Column = col,
                     Geometry = geo,
                     Config = cfg
-                });
+                };
+                if (foundationAnchor)
+                {
+                    V3FoundationAnchor.Attach(doc, work, new V3FoundationAnchorSettings
+                    {
+                        Enabled = true,
+                        CoverMm = foundationCover,
+                        AnchorLengthMm = foundationAnchorLen,
+                        Direction = anchorDir
+                    });
+                }
+                works.Add(work);
             }
 
             V3BuildReport report;
@@ -725,6 +746,67 @@ namespace SDK_HD.KStruct.Mcp
                 tx.Commit();
             }
             return new Dictionary<string, object> { ["ok"] = true, ["view"] = view.Name };
+        }
+
+        private static object ActionSetViewCrop(UIDocument uiDoc, Document doc, Dictionary<string, object> args)
+        {
+            View view = ResolveView(uiDoc, doc, args);
+            BoundingBoxXYZ box = view.CropBox;
+            if (box == null)
+                throw new InvalidOperationException($"View '{view.Name}' không có CropBox.");
+
+            double minX = box.Min.X;
+            double maxX = box.Max.X;
+            double minY = box.Min.Y;
+            double maxY = box.Max.Y;
+
+            double trimLeftMm = RevitMcpJson.GetDouble(args, "trimLeftMm", 0.0);
+            double trimRightMm = RevitMcpJson.GetDouble(args, "trimRightMm", 0.0);
+            double trimBottomMm = RevitMcpJson.GetDouble(args, "trimBottomMm", 0.0);
+            double trimTopMm = RevitMcpJson.GetDouble(args, "trimTopMm", 0.0);
+            double targetWidthMm = RevitMcpJson.GetDouble(args, "widthMm", 0.0);
+
+            if (targetWidthMm > 0)
+            {
+                double midX = (minX + maxX) * 0.5;
+                double half = (targetWidthMm * MmToFeet) * 0.5;
+                minX = midX - half;
+                maxX = midX + half;
+            }
+            else
+            {
+                minX += trimLeftMm * MmToFeet;
+                maxX -= trimRightMm * MmToFeet;
+            }
+
+            minY += trimBottomMm * MmToFeet;
+            maxY -= trimTopMm * MmToFeet;
+
+            if (maxX <= minX + 1e-3 || maxY <= minY + 1e-3)
+                throw new ArgumentException("Kích thước CropBox sau khi điều chỉnh không hợp lệ.");
+
+            using (var tx = new Transaction(doc, "KStruct MCP: Set View CropBox"))
+            {
+                tx.Start();
+                view.CropBoxActive = true;
+                var updated = new BoundingBoxXYZ
+                {
+                    Transform = box.Transform,
+                    Min = new XYZ(minX, minY, box.Min.Z),
+                    Max = new XYZ(maxX, maxY, box.Max.Z)
+                };
+                view.CropBox = updated;
+                tx.Commit();
+            }
+
+            BoundingBoxXYZ after = view.CropBox;
+            return new Dictionary<string, object>
+            {
+                ["viewId"] = view.Id.Value,
+                ["viewName"] = view.Name,
+                ["widthMm"] = Math.Round((after.Max.X - after.Min.X) * FeetToMm, 1),
+                ["heightMm"] = Math.Round((after.Max.Y - after.Min.Y) * FeetToMm, 1)
+            };
         }
 
         private static object ActionPostCommand(UIApplication uiApp, Dictionary<string, object> args)

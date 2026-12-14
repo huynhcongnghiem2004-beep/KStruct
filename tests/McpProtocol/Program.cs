@@ -114,11 +114,19 @@ internal static class Program
             proc.StandardInput.WriteLine("{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"revit_run_csharp\",\"arguments\":{\"code\":\"return doc.Title;\"}}}");
             proc.StandardInput.Close();
 
-            string line1 = proc.StandardOutput.ReadLine();
-            string line2 = proc.StandardOutput.ReadLine();
-            string line3 = proc.StandardOutput.ReadLine();
-            string line4 = proc.StandardOutput.ReadLine();
+            var lines = new[]
+            {
+                proc.StandardOutput.ReadLine(),
+                proc.StandardOutput.ReadLine(),
+                proc.StandardOutput.ReadLine(),
+                proc.StandardOutput.ReadLine()
+            };
             proc.WaitForExit(5000);
+
+            string line1 = Array.Find(lines, l => l != null && l.Contains("\"id\":1"));
+            string line2 = Array.Find(lines, l => l != null && l.Contains("\"id\":2"));
+            string line3 = Array.Find(lines, l => l != null && l.Contains("\"id\":3"));
+            string line4 = Array.Find(lines, l => l != null && l.Contains("\"id\":4"));
 
             Require(line1 != null && line1.Contains("kstruct-revit-mcp"), "initialize response invalid: " + line1);
             Require(line2 != null && line2.Contains("revit_get_model_info") && line2.Contains("revit_execute_action") && line2.Contains("revit_run_csharp"), "tools/list response invalid: " + line2);
