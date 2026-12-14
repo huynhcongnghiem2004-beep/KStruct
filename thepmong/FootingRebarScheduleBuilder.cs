@@ -189,13 +189,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static bool TryAddShapeField(ScheduleDefinition definition, IList<SchedulableField> schedulable)
         {
-            SchedulableField bending = schedulable.FirstOrDefault(field =>
-                field.FieldType == ScheduleFieldType.CustomField &&
-                field.GetCustomFieldData()?.GetCustomFieldProperties() is BendingDetailCustomFieldProperties);
-            if (bending != null)
+            foreach (SchedulableField field in schedulable)
             {
-                definition.AddField(bending).ColumnHeading = "Hình dạng";
-                return true;
+                if (field.FieldType != ScheduleFieldType.CustomField) continue;
+                ScheduleField added = null;
+                try
+                {
+                    added = definition.AddField(field);
+                    if (added.GetCustomFieldData()?.GetCustomFieldProperties() is BendingDetailCustomFieldProperties)
+                    {
+                        added.ColumnHeading = "Hình dạng";
+                        return true;
+                    }
+                    definition.RemoveField(added.FieldId);
+                }
+                catch
+                {
+                    if (added != null)
+                    {
+                        try { definition.RemoveField(added.FieldId); } catch { }
+                    }
+                }
             }
 
             ElementId shapeParamId = new ElementId(BuiltInParameter.REBAR_SHAPE);
