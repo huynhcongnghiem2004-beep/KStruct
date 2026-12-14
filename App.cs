@@ -22,18 +22,18 @@ namespace SDK_HD.KStruct
                 {
                     try { app.CreateRibbonTab(tab); } catch (Autodesk.Revit.Exceptions.ArgumentException) { }
                 }
-                var modelingPanel = Panel(app, tab, "Dựng hình");
                 string dll = Assembly.GetExecutingAssembly().Location;
-                modelingPanel.AddStackedItems(
-                    Button(dll, "KStruct_Column", "Vẽ cột", typeof(DrawColumnsCommand), "Column"),
-                    Button(dll, "KStruct_SplitColumnsByLevel", "Tách cột theo tầng", typeof(global::SDK_HD.KStruct.NativeDocumentation.SplitStructuralColumnAtLevelCommand), "Column"));
-                modelingPanel.AddStackedItems(
-                    Button(dll, "KStruct_Beam", "Vẽ dầm", typeof(DrawBeamsCommand), "Beam"),
-                    Button(dll, "KStruct_Floor", "Vẽ sàn", typeof(DrawFloorCommand), "Floor"));
-                modelingPanel.AddStackedItems(
-                    Button(dll, "KStruct_Footing", "Móng dưới cột", typeof(DrawFootingsCommand), "Footing"),
-                    Button(dll, "KStruct_PlaceSpreadFootings", "Rải móng đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.PlaceSpreadFootingsCommand), "Footing"),
-                    Button(dll, "KStruct_CreateStripFootings", "Móng băng theo tường", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateStripFootingsCommand), "Footing"));
+
+                var modelingPanel = Panel(app, tab, "Dựng hình");
+                var frameModelMenu = Pulldown(modelingPanel, "KStruct_ModelFrameMenu", "Cột/Dầm\n& Sàn", "KStruct_Column", "Column", "KStruct - Dựng nhanh cột, dầm, sàn");
+                Add(frameModelMenu, dll, "KStruct_Column", "Vẽ cột", typeof(DrawColumnsCommand), "Column");
+                Add(frameModelMenu, dll, "KStruct_SplitColumnsByLevel", "Tách cột theo tầng", typeof(global::SDK_HD.KStruct.NativeDocumentation.SplitStructuralColumnAtLevelCommand), "Column");
+                Add(frameModelMenu, dll, "KStruct_Beam", "Vẽ dầm", typeof(DrawBeamsCommand), "Beam");
+                Add(frameModelMenu, dll, "KStruct_Floor", "Vẽ sàn", typeof(DrawFloorCommand), "Floor");
+                var footingModelMenu = Pulldown(modelingPanel, "KStruct_ModelFootingMenu", "Đặt\nmóng", "KStruct_Footing", "Footing", "KStruct - Đặt móng dưới cột, rải móng đơn & móng băng");
+                Add(footingModelMenu, dll, "KStruct_Footing", "Móng dưới cột", typeof(DrawFootingsCommand), "Footing");
+                Add(footingModelMenu, dll, "KStruct_PlaceSpreadFootings", "Rải móng đơn hàng loạt", typeof(global::SDK_HD.KStruct.NativeDocumentation.PlaceSpreadFootingsCommand), "Footing");
+                Add(footingModelMenu, dll, "KStruct_CreateStripFootings", "Tạo móng băng theo tường", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateStripFootingsCommand), "Footing");
 
                 var columnPanel = Panel(app, tab, "Cột");
                 var columnRebarSplit = Split(columnPanel, "KStruct_ColumnRebarSplit", "Thép\ncột", "KStruct_ColumnRebarV3", "RebarColumnV3", "KStruct - Tạo cốt thép cột");
@@ -46,23 +46,19 @@ namespace SDK_HD.KStruct
                 Add(columnDrawingMenu, dll, "KStruct_ColumnRebarSchedule", "Thống kê cốt thép cột", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
 
                 var footingRebarPanel = Panel(app, tab, "Móng");
-                // Compact labeled buttons, grouped by reinforcement and drawing type.
-                footingRebarPanel.AddStackedItems(
-                    Button(dll, "KStruct_FootingRebar", "Thép móng cọc, đơn", typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand), "Footing"),
-                    Button(dll, "KStruct_UpdateFootingRebar", "Cập nhật thép móng", typeof(global::SDK_HD.KStruct.FootingRebar.UpdateFootingRebarCommand), "Footing"));
+                var footingRebarSplit = Split(footingRebarPanel, "KStruct_FootingRebarSplit", "Thép\nmóng", "KStruct_FootingRebar", "Footing", "KStruct - Bố trí và cập nhật cốt thép móng");
+                Add(footingRebarSplit, dll, "KStruct_FootingRebar", "Thép móng cọc, đơn", typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand), "Footing");
+                Add(footingRebarSplit, dll, "KStruct_UpdateFootingRebar", "Cập nhật thép móng", typeof(global::SDK_HD.KStruct.FootingRebar.UpdateFootingRebarCommand), "Footing");
+                Add(footingRebarSplit, dll, "KStruct_ReinforceIsolatedFootings", "Thép móng / đài cọc (nhanh)", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceIsolatedFootingsCommand), "RebarColumnV3");
+                Add(footingRebarSplit, dll, "KStruct_ReinforceStripFootings", "Cốt thép móng băng", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStripFootingsCommand), "RebarColumnV3");
+                var footingDrawingSplit = Split(footingRebarPanel, "KStruct_FootingDrawingSplit", "Hồ sơ\nmóng", "KStruct_CreateIsolatedFootingSheets", "Footing", "KStruct - Triển khai, cập nhật & xóa hồ sơ móng cọc, đơn");
+                Add(footingDrawingSplit, dll, "KStruct_CreateIsolatedFootingSheets", "Vẽ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing");
+                Add(footingDrawingSplit, dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings");
+                Add(footingDrawingSplit, dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings");
                 footingRebarPanel.AddSeparator();
                 footingRebarPanel.AddStackedItems(
                     Button(dll, "KStruct_CreateStripFootingDrawings", "Vẽ móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateStripFootingDrawingsCommand), "Settings"),
                     Button(dll, "KStruct_UpdateStripFootingDrawings", "Cập nhật móng băng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateStripFootingDrawingsCommand), "Settings"));
-                footingRebarPanel.AddSeparator();
-                footingRebarPanel.AddStackedItems(
-                    Button(dll, "KStruct_CreateIsolatedFootingSheets", "Vẽ móng cọc, đơn", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDrawingCommand), "Footing"),
-                    Button(dll, "KStruct_UpdateIsolatedFootingSheets", "Cập nhật hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.UpdateFootingDrawingsCommand), "Settings"),
-                    Button(dll, "KStruct_DeleteFoundationDrawingViews", "Xóa hồ sơ móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.DeleteFootingDrawingsCommand), "Settings"));
-                footingRebarPanel.AddSeparator();
-                var footingQuickMenu = Pulldown(footingRebarPanel, "KStruct_FootingQuickRebarMenu", "Thép móng\nnhanh", "KStruct_ReinforceIsolatedFootings", "Footing", "KStruct - Tạo nhanh cốt thép móng đơn / móng băng");
-                Add(footingQuickMenu, dll, "KStruct_ReinforceIsolatedFootings", "Thép móng / đài cọc", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceIsolatedFootingsCommand), "RebarColumnV3");
-                Add(footingQuickMenu, dll, "KStruct_ReinforceStripFootings", "Cốt thép móng băng", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStripFootingsCommand), "RebarColumnV3");
                 FootingRibbonText.EnableOnIdle(app);
 
                 var beamPanel = Panel(app, tab, "Dầm");
@@ -100,8 +96,8 @@ namespace SDK_HD.KStruct
                 Add(wallStairMenu, dll, "KStruct_ReinforceRetainingWall", "Cốt thép tường chắn", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceRetainingWallCommand), "RebarColumnV3");
                 Add(wallStairMenu, dll, "KStruct_ReinforceStraightStair", "Cốt thép cầu thang (vế & chiếu nghỉ)", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightStairCommand), "RebarColumnV3");
 
-                var rebarToolsPanel = Panel(app, tab, "Công cụ Rebar");
-                var rebarEditMenu = Pulldown(rebarToolsPanel, "KStruct_RebarEditMenu", "Sửa\nRebar", "KStruct_SplitStraightRebar", "RebarColumnV3", "KStruct - Chỉnh sửa hình học, móc & thuộc tính Rebar");
+                var rebarStatsPanel = Panel(app, tab, "Rebar & Thống kê");
+                var rebarEditMenu = Pulldown(rebarStatsPanel, "KStruct_RebarEditMenu", "Sửa\nRebar", "KStruct_SplitStraightRebar", "RebarColumnV3", "KStruct - Chỉnh sửa hình học, móc & thuộc tính Rebar");
                 Add(rebarEditMenu, dll, "KStruct_SplitStraightRebar", "Chia thanh thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.SplitStraightRebarCommand), "RebarColumnV3");
                 Add(rebarEditMenu, dll, "KStruct_ExtendStraightRebar", "Kéo dài thanh thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.ExtendStraightRebarCommand), "RebarColumnV3");
                 Add(rebarEditMenu, dll, "KStruct_BendStraightRebar", "Bẻ Rebar theo đoạn thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.BendStraightRebarCommand), "RebarColumnV3");
@@ -113,7 +109,7 @@ namespace SDK_HD.KStruct
                 Add(rebarEditMenu, dll, "KStruct_CopySelectedRebar", "Sao chép thép", typeof(global::SDK_HD.KStruct.NativeRebar.CopySelectedRebarCommand), "RebarColumnV3");
                 Add(rebarEditMenu, dll, "KStruct_DeleteSelectedRebar", "Xóa thép đã chọn", typeof(global::SDK_HD.KStruct.NativeRebar.DeleteSelectedRebarCommand), "RebarColumnV3");
 
-                var rebarSelectMenu = Pulldown(rebarToolsPanel, "KStruct_RebarSelectViewMenu", "Chọn &\nHiển thị", "KStruct_FilterRebar", "RebarColumnV3", "KStruct - Chọn, lọc, tô màu & quản lý hiển thị Rebar");
+                var rebarSelectMenu = Pulldown(rebarStatsPanel, "KStruct_RebarSelectViewMenu", "Chọn &\nHiển thị", "KStruct_FilterRebar", "RebarColumnV3", "KStruct - Chọn, lọc, tô màu & quản lý hiển thị Rebar");
                 Add(rebarSelectMenu, dll, "KStruct_SelectRebarByMark", "Chọn thép theo mã", typeof(global::SDK_HD.KStruct.NativeRebar.SelectRebarByMarkCommand), "RebarColumnV3");
                 Add(rebarSelectMenu, dll, "KStruct_SelectRebarByNumber", "Chọn thép theo Rebar Number", typeof(global::SDK_HD.KStruct.NativeRebar.SelectRebarByNumberCommand), "RebarColumnV3");
                 Add(rebarSelectMenu, dll, "KStruct_SelectRebarByDiameter", "Chọn thép cùng đường kính", typeof(global::SDK_HD.KStruct.NativeRebar.SelectRebarByDiameterCommand), "RebarColumnV3");
@@ -127,7 +123,7 @@ namespace SDK_HD.KStruct
                 Add(rebarSelectMenu, dll, "KStruct_ShowRebarGroupName", "Xem tên nhóm thép", typeof(global::SDK_HD.KStruct.NativeRebar.ShowRebarGroupNameCommand), "RebarColumnV3");
                 Add(rebarSelectMenu, dll, "KStruct_AssignRebarPartition", "Gán Partition", typeof(global::SDK_HD.KStruct.NativeRebar.AssignRebarPartitionCommand), "RebarColumnV3");
 
-                var rebar2DTagMenu = Pulldown(rebarToolsPanel, "KStruct_Rebar2DTagMenu", "Hình 2D &\nTag thép", "KStruct_DrawRebarShape2D", "RebarColumnV3", "KStruct - Tag thép, hình thép 2D & đo chiều dài");
+                var rebar2DTagMenu = Pulldown(rebarStatsPanel, "KStruct_Rebar2DTagMenu", "Hình 2D &\nTag thép", "KStruct_DrawRebarShape2D", "RebarColumnV3", "KStruct - Tag thép, hình thép 2D & đo chiều dài");
                 Add(rebar2DTagMenu, dll, "KStruct_TagSelectedRebar", "Gắn tag cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.TagSelectedRebarCommand), "RebarColumnV3");
                 Add(rebar2DTagMenu, dll, "KStruct_DistributedRebarTag", "Dàn đều tag thép", typeof(global::SDK_HD.KStruct.NativeRebar.DistributedRebarTagCommand), "RebarColumnV3");
                 Add(rebar2DTagMenu, dll, "KStruct_TagSlabRebarSets", "Tag bộ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.TagSlabRebarSetsCommand), "RebarColumnV3");
@@ -140,37 +136,36 @@ namespace SDK_HD.KStruct
                 Add(rebar2DTagMenu, dll, "KStruct_RebarSegmentLength", "Đo chiều dài từng đoạn", typeof(global::SDK_HD.KStruct.NativeRebar.RebarSegmentLengthCommand), "RebarColumnV3");
                 Add(rebar2DTagMenu, dll, "KStruct_ShowRebarRoundedLength", "Xem chiều dài thép đã làm tròn", typeof(global::SDK_HD.KStruct.NativeRebar.ShowRebarRoundedLengthCommand), "RebarColumnV3");
 
-                var dimTagPanel = Panel(app, tab, "Dim & Tag");
-                dimTagPanel.AddStackedItems(
-                    Button(dll, "KStruct_BeamDimTag", "Dim Tag Dầm", typeof(global::SDK_HD.KStruct.NativeDocumentation.BeamDimTagCommand), "Beam"),
-                    Button(dll, "KStruct_ColumnDimTag", "Dim Tag Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnDimTagCommand), "Column"),
-                    Button(dll, "KStruct_AutoColumnDimension", "Tự Động Dim Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.AutoColumnDimensionCommand), "Column"));
-                dimTagPanel.AddStackedItems(
-                    Button(dll, "KStruct_FootingDimTag", "Dim Tag Móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDimTagCommand), "Footing"),
-                    Button(dll, "KStruct_PileDimTag", "Dim Tag Cọc", typeof(global::SDK_HD.KStruct.NativeDocumentation.PileDimTagCommand), "Footing"),
-                    Button(dll, "KStruct_ColumnSpotCoordinate", "Tag Tọa Độ Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnSpotCoordinateCommand), "Column"));
-
-                var rebarStatisticsPanel = Panel(app, tab, "Thống kê thép");
-                Add(rebarStatisticsPanel, dll, "KStruct_RebarSchedule", "Thống kê\ncốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
-                rebarStatisticsPanel.AddStackedItems(
-                    Button(dll, "KStruct_CountRebar", "Thống kê Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountRebarCommand), "RebarColumnV3"),
-                    Button(dll, "KStruct_ExportRebarCutList", "Xuất phiếu cắt CSV", typeof(global::SDK_HD.KStruct.NativeRebar.ExportRebarCutListCommand), "Settings"),
-                    Button(dll, "KStruct_OptimizeRebarCutting", "Tối ưu cắt thép cây", typeof(global::SDK_HD.KStruct.NativeRebar.OptimizeRebarCuttingCommand), "Settings"));
-                rebarStatisticsPanel.AddStackedItems(
+                rebarStatsPanel.AddSeparator();
+                var scheduleSplit = Split(rebarStatsPanel, "KStruct_RebarScheduleSplit", "Thống kê\nthép", "KStruct_RebarSchedule", "RebarColumnV3", "KStruct - Tạo bảng thống kê cốt thép, xuất CSV & tối ưu cắt");
+                Add(scheduleSplit, dll, "KStruct_RebarSchedule", "Thống kê cốt thép", typeof(global::SDK_HD.KStruct.NativeRebar.RebarScheduleCommand), "RebarColumnV3");
+                Add(scheduleSplit, dll, "KStruct_CountRebar", "Thống kê Rebar", typeof(global::SDK_HD.KStruct.NativeRebar.CountRebarCommand), "RebarColumnV3");
+                Add(scheduleSplit, dll, "KStruct_ExportRebarCutList", "Xuất phiếu cắt thép CSV", typeof(global::SDK_HD.KStruct.NativeRebar.ExportRebarCutListCommand), "Settings");
+                Add(scheduleSplit, dll, "KStruct_OptimizeRebarCutting", "Tối ưu cắt thép cây", typeof(global::SDK_HD.KStruct.NativeRebar.OptimizeRebarCuttingCommand), "Settings");
+                rebarStatsPanel.AddStackedItems(
                     Button(dll, "KStruct_AssignRebarMark", "Gán mã thống kê", typeof(global::SDK_HD.KStruct.NativeRebar.AssignRebarMarkCommand), "RebarColumnV3"),
                     Button(dll, "KStruct_ManageRebarNumbers", "Quản lý mã thép", typeof(global::SDK_HD.KStruct.NativeRebar.ManageRebarNumbersCommand), "RebarColumnV3"),
                     Button(dll, "KStruct_CountHostMembersOnRebar", "Ghi số cấu kiện", typeof(global::SDK_HD.KStruct.NativeRebar.CountHostMembersOnRebarCommand), "RebarColumnV3"));
 
-                var docsSettingsPanel = Panel(app, tab, "Hồ sơ & Thiết lập");
-                docsSettingsPanel.AddStackedItems(
-                    Button(dll, "KStruct_NumberSelectedElements", "Đánh mã cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.NumberSelectedElementsCommand), "Settings"),
-                    Button(dll, "KStruct_TagElementAtPickedPoint", "Gắn tag cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.TagElementAtPickedPointCommand), "Settings"),
-                    Button(dll, "KStruct_AuditModel", "Kiểm tra mô hình", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelCommand), "Settings"));
-                docsSettingsPanel.AddStackedItems(
-                    Button(dll, "KStruct_AuditModelV2", "Audit V2 Rebar", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelV2Command), "Settings"),
-                    Button(dll, "KStruct_CreateSharedParameter", "Tạo Shared Parameter", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSharedParameterCommand), "Settings"),
-                    Button(dll, "KStruct_Settings", "Thông tin KStruct", typeof(SettingsCommand), "Settings"));
-                Add(docsSettingsPanel, dll, "KStruct_RibbonPanelManager", "Quản lý\npanel", typeof(global::SDK_HD.KStruct.NativeDocumentation.RibbonPanelManagerCommand), "Settings");
+                var docsDimSettingsPanel = Panel(app, tab, "Hồ sơ, Dim & Thiết lập");
+                docsDimSettingsPanel.AddStackedItems(
+                    Button(dll, "KStruct_BeamDimTag", "Dim Tag Dầm", typeof(global::SDK_HD.KStruct.NativeDocumentation.BeamDimTagCommand), "Beam"),
+                    Button(dll, "KStruct_ColumnDimTag", "Dim Tag Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnDimTagCommand), "Column"),
+                    Button(dll, "KStruct_AutoColumnDimension", "Tự Động Dim Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.AutoColumnDimensionCommand), "Column"));
+                docsDimSettingsPanel.AddStackedItems(
+                    Button(dll, "KStruct_FootingDimTag", "Dim Tag Móng", typeof(global::SDK_HD.KStruct.NativeDocumentation.FootingDimTagCommand), "Footing"),
+                    Button(dll, "KStruct_PileDimTag", "Dim Tag Cọc", typeof(global::SDK_HD.KStruct.NativeDocumentation.PileDimTagCommand), "Footing"),
+                    Button(dll, "KStruct_ColumnSpotCoordinate", "Tag Tọa Độ Cột", typeof(global::SDK_HD.KStruct.NativeDocumentation.ColumnSpotCoordinateCommand), "Column"));
+                docsDimSettingsPanel.AddSeparator();
+                var docsAuditMenu = Pulldown(docsDimSettingsPanel, "KStruct_DocsAuditMenu", "Hồ sơ &\nAudit", "KStruct_AuditModel", "Settings", "KStruct - Đánh mã, gắn tag cấu kiện & kiểm tra mô hình");
+                Add(docsAuditMenu, dll, "KStruct_NumberSelectedElements", "Đánh mã cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.NumberSelectedElementsCommand), "Settings");
+                Add(docsAuditMenu, dll, "KStruct_TagElementAtPickedPoint", "Gắn tag cấu kiện", typeof(global::SDK_HD.KStruct.NativeDocumentation.TagElementAtPickedPointCommand), "Settings");
+                Add(docsAuditMenu, dll, "KStruct_AuditModel", "Kiểm tra mô hình", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelCommand), "Settings");
+                Add(docsAuditMenu, dll, "KStruct_AuditModelV2", "Audit V2 Rebar & Geometry", typeof(global::SDK_HD.KStruct.NativeDocumentation.AuditModelV2Command), "Settings");
+                var settingsMenu = Pulldown(docsDimSettingsPanel, "KStruct_SettingsMenu", "Thiết\nlập", "KStruct_RibbonPanelManager", "Settings", "KStruct - Quản lý panel, Shared Parameter & thông tin");
+                Add(settingsMenu, dll, "KStruct_RibbonPanelManager", "Quản lý panel", typeof(global::SDK_HD.KStruct.NativeDocumentation.RibbonPanelManagerCommand), "Settings");
+                Add(settingsMenu, dll, "KStruct_CreateSharedParameter", "Tạo Shared Parameter", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSharedParameterCommand), "Settings");
+                Add(settingsMenu, dll, "KStruct_Settings", "Thông tin KStruct", typeof(SettingsCommand), "Settings");
                 return Result.Succeeded;
             }
             catch (Exception ex) { TaskDialog.Show("KStruct - Startup", ex.ToString()); return Result.Failed; }

@@ -29,16 +29,16 @@ internal static class Program
             @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
             "The straight-beam menu item must call ReinforceStraightBeamsCommand.");
         Require(buttons.Distinct(StringComparer.Ordinal).Count() == buttons.Count, "Duplicate Ribbon command IDs");
-        Require(panels.Count == 9, "Expected exactly 9 registered panels; found " + panels.Count);
+        Require(panels.Count == 7, "Expected exactly 7 registered panels; found " + panels.Count);
         Require(panels.Distinct(StringComparer.Ordinal).Count() == panels.Count, "Duplicate Ribbon panels");
 
         string[] expectedPanels =
         {
             "Dựng hình", "Cột", "Móng", "Dầm", "Sàn & Tường",
-            "Công cụ Rebar", "Dim & Tag", "Thống kê thép", "Hồ sơ & Thiết lập"
+            "Rebar & Thống kê", "Hồ sơ, Dim & Thiết lập"
         };
-        Require(panels.SequenceEqual(expectedPanels), "Ribbon panels must follow the structured workflow order: " + string.Join(", ", panels));
-        var dimTagColumns = Regex.Matches(source, @"dimTagPanel\.AddStackedItems\((?<items>[^;]+)\);");
+        Require(panels.SequenceEqual(expectedPanels), "Ribbon panels must follow the compact 7-panel workflow order: " + string.Join(", ", panels));
+        var dimTagColumns = Regex.Matches(source, @"docsDimSettingsPanel\.AddStackedItems\((?<items>[^;]+)\);");
         string[][] expectedDimTagColumns =
         {
             new[] { "KStruct_BeamDimTag", "KStruct_ColumnDimTag", "KStruct_AutoColumnDimension" },
@@ -53,28 +53,19 @@ internal static class Program
             Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
         }
 
-        // Compact labeled buttons are grouped by function.
         string[] expectedFootingIds = {
             "KStruct_FootingRebar", "KStruct_UpdateFootingRebar",
             "KStruct_CreateStripFootingDrawings", "KStruct_UpdateStripFootingDrawings",
             "KStruct_CreateIsolatedFootingSheets", "KStruct_UpdateIsolatedFootingSheets",
             "KStruct_DeleteFoundationDrawingViews"
         };
-        var footingStacks = Regex.Matches(source, @"footingRebarPanel\.AddStackedItems\((?<items>[^;]+)\);");
-        Require(footingStacks.Count == 3, "Footing commands must use three compact groups");
-        var stackSizes = new[] { 2, 2, 3 };
-        var footingIds = footingStacks.Cast<Match>().SelectMany((stack, index) =>
-        {
-            var items = Regex.Matches(stack.Groups["items"].Value,
-                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)"",\s*""(?<title>[^""]+)""")
-                .Cast<Match>().ToList();
-            Require(items.Count == stackSizes[index], "Footing group has an incorrect number of labeled buttons");
-            return items.Select(item => item.Groups["id"].Value);
-        });
-        Require(footingIds.SequenceEqual(expectedFootingIds), "Footing panel must expose all seven labeled buttons in order");
-        Require(Regex.Matches(source, @"footingRebarPanel\.AddSeparator\(\);").Count == 3 &&
+        foreach (string id in expectedFootingIds)
+            Require(buttons.Contains(id), "Missing footing command: " + id);
+        Require(source.Contains("Split(footingRebarPanel, \"KStruct_FootingRebarSplit\"") &&
+                source.Contains("Split(footingRebarPanel, \"KStruct_FootingDrawingSplit\"") &&
+                Regex.Matches(source, @"footingRebarPanel\.AddStackedItems\(").Count == 1 &&
                 !source.Contains("new PulldownButtonData(\"KStruct_FootingDropdown\""),
-            "Footing groups must be separated and directly accessible");
+            "Footing panel must expose large SplitButtons for rebar & drawings plus compact strip-footing stack");
         foreach (int size in new[] { 16, 32 })
         {
             var hashes = expectedFootingIds.Select(id => Convert.ToBase64String(
@@ -103,10 +94,12 @@ internal static class Program
         Require(buttons.Contains("KStruct_AuditModel"), "Missing model audit command");
         Require(buttons.Contains("KStruct_AuditModelV2"), "Missing audit V2 command");
         Require(!buttons.Contains("KStruct_V5Workspace"), "Removed V5 workspace must not be registered");
-        var rebarPulldowns = Regex.Matches(source, @"Pulldown\(rebarToolsPanel,\s*""(?<id>KStruct_[^""]+)""")
+        var rebarPulldowns = Regex.Matches(source, @"Pulldown\(rebarStatsPanel,\s*""(?<id>KStruct_[^""]+)""")
             .Cast<Match>().Select(match => match.Groups["id"].Value).ToArray();
         Require(rebarPulldowns.SequenceEqual(new[] { "KStruct_RebarEditMenu", "KStruct_RebarSelectViewMenu", "KStruct_Rebar2DTagMenu" }),
-            "Công cụ Rebar must group rebar utilities into three pulldown menus instead of sprawling large buttons");
+            "Rebar & Thống kê must group rebar utilities into three pulldown menus instead of sprawling large buttons");
+        Require(source.Contains("Split(rebarStatsPanel, \"KStruct_RebarScheduleSplit\""),
+            "Rebar & Thống kê must expose a prominent SplitButton for rebar schedules");
 
         // Every Ribbon path must load its lightweight embedded PNG, generated in the shared palette.
         string iconRenderer = File.ReadAllText(Path.Combine(directory.FullName, "Core", "FlatRibbonIcons.cs"));
