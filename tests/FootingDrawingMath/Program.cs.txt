@@ -93,6 +93,27 @@ internal static class Program
         string sanitized = FootingDrawingViewNameFormatter.Format("{Role} - {Mark}", "Plan-Bot", "M1:A[2]\\{3}|?", "101");
         Check(sanitized == "MẶT BẰNG THÉP LỚP DƯỚI - M1-A-2---3---", "View name formatter must sanitize Revit prohibited characters");
         Check(FootingDrawingViewNameFormatter.SanitizeRevitName("KSMD:1[A]") == "KSMD-1-A-", "SanitizeRevitName must strip prohibited sheet characters");
+        var missingMark = FootingRebarSchedulePolicy.EvaluateHostMark("   ", 0, "1001");
+        Check(missingMark.Status == HostMarkValidationStatus.MissingMark && !missingMark.CanCreateSchedule && !string.IsNullOrWhiteSpace(missingMark.Warning),
+            "Empty footing Mark must block unfiltered rebar schedule creation and emit a warning");
+        var dupMark = FootingRebarSchedulePolicy.EvaluateHostMark(" M1 ", 3, "1002");
+        Check(dupMark.Status == HostMarkValidationStatus.DuplicateMark && dupMark.CanCreateSchedule && dupMark.NormalizedMark == "M1" && dupMark.Warning.Contains("3"),
+            "Duplicate footing Mark must warn while normalizing the filter value");
+        var validMark = FootingRebarSchedulePolicy.EvaluateHostMark(" DC-01 ", 1, "1003");
+        Check(validMark.Status == HostMarkValidationStatus.Valid && validMark.CanCreateSchedule && validMark.NormalizedMark == "DC-01" && validMark.Warning == null,
+            "Unique footing Mark must pass without warning");
+        Check(FootingRebarSchedulePolicy.BuildBaseScheduleName("M1:A", "1003") == "TKCT - M1-A",
+            "Schedule name must sanitize Revit prohibited characters");
+        Check(Near(FootingRebarSchedulePolicy.ClampScheduleWidthMm(-5), FootingRebarSchedulePolicy.DefaultScheduleWidthMm) &&
+              Near(FootingRebarSchedulePolicy.ClampScheduleWidthMm(10), FootingRebarSchedulePolicy.MinScheduleWidthMm) &&
+              Near(FootingRebarSchedulePolicy.ClampScheduleWidthMm(999), FootingRebarSchedulePolicy.MaxScheduleWidthMm),
+            "Schedule width clamping must guard invalid and out-of-range inputs");
+        var wideSplit = FootingRebarSchedulePolicy.SplitSheetForSchedule(0, 340, 120, 6);
+        Check(wideSplit.HasDedicatedScheduleColumn && Near(wideSplit.ViewportRight, 214) && Near(wideSplit.ScheduleLeft, 220) && Near(wideSplit.ScheduleRight, 340),
+            "Wide sheet must allocate a dedicated non-overlapping right column for the rebar schedule");
+        var narrowSplit = FootingRebarSchedulePolicy.SplitSheetForSchedule(0, 180, 120, 6);
+        Check(!narrowSplit.HasDedicatedScheduleColumn && Near(narrowSplit.ViewportRight, 180),
+            "Narrow sheet must not crush viewport region below minimum width ratio");
         Console.WriteLine("PASS: "+checks+" foundation view-range and beam-boundary geometry checks");
     }
 }

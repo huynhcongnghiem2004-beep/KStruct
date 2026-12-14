@@ -66,6 +66,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public double SheetRightReserveMm { get; set; } = 70;
         public double SheetBottomReserveMm { get; set; } = 35;
         public double SheetMarginMm { get; set; } = 10;
+        public bool CreateRebarSchedule { get; set; } = true;
+        public double ScheduleWidthMm { get; set; } = 120;
         public double SectionDepthMm { get; set; } = 100;
         // Explicitly separate auto pile-row alignment from numeric offset (including zero).
         public bool AutoAlignSectionXToPiles { get; set; }

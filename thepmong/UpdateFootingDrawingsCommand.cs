@@ -44,6 +44,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             if (FootingDrawingStorage.TryRead(vpView, out string vpHost, out string vpRole, out double vpMargin))
                                 hostIds.Add(vpHost);
                         }
+                        foreach (ScheduleSheetInstance ssi in new FilteredElementCollector(doc, activeSheet.Id)
+                            .OfClass(typeof(ScheduleSheetInstance)).Cast<ScheduleSheetInstance>()
+                            .Where(s => !s.IsTitleblockRevisionSchedule))
+                        {
+                            View schedView = doc.GetElement(ssi.ScheduleId) as View;
+                            if (FootingDrawingStorage.TryRead(schedView, out string sHost, out string sRole, out double sMargin))
+                                hostIds.Add(sHost);
+                        }
                     }
                 }
                 foreach (ElementId selectedId in ui.Selection.GetElementIds())
@@ -51,6 +59,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     Element selected = doc.GetElement(selectedId);
                     View view = selected as View;
                     if (selected is Viewport viewport) view = doc.GetElement(viewport.ViewId) as View;
+                    else if (selected is ScheduleSheetInstance ssi) view = doc.GetElement(ssi.ScheduleId) as View;
                     if (FootingDrawingStorage.TryRead(view, out string viewHost, out string viewRole, out double viewMargin)) hostIds.Add(viewHost);
                 }
                 foreach (string uniqueId in hostIds)
@@ -93,6 +102,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     double margin = 300;
                                     FootingDrawingStorage.TryRead(view, out string ignoredHost, out string role, out margin);
+                                    if (view is ViewSchedule schedule && role == FootingRebarSchedulePolicy.ScheduleRole)
+                                    {
+                                        FootingRebarScheduleBuilder.RefreshFilter(doc, schedule, footing, warnings);
+                                        continue;
+                                    }
                                     FootingDrawingProfile pose=FootingDrawingDetailState.Read(view,footing,out IList<string> linked);
                                     if(pose!=null && !view.IsCallout)FootingDrawingBuilder.FollowHostPose(view,footing,pose);
                                     if (view is ViewSection detailAxis && detailAxis.ViewType == ViewType.Detail &&
@@ -117,6 +131,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     FootingDrawingProfile options = FootingDrawingDetailState.Read(view, footing, out IList<string> targetIds);
                                     if (options == null) continue;
                                     FootingDrawingStorage.TryRead(view, out string tagHost, out string tagRole, out double tagMargin);
+                                    if (view is ViewSchedule && tagRole == FootingRebarSchedulePolicy.ScheduleRole)
+                                    {
+                                        FootingDrawingDetailState.Save(view, footing, options, null);
+                                        continue;
+                                    }
                                     bool isPlanView = view is ViewPlan || (view.IsCallout && FootingDrawingBuilder.IsPlanRole(tagRole));
                                     if (isPlanView && view.IsCallout && options.HasDetails)
                                     {
