@@ -1,0 +1,502 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
+
+namespace SDK_HD.KStruct.NativeDocumentation
+{
+    /// <summary>
+    /// Quy cách chuẩn cho mặt cắt móng (MẶT CẮT A-A / B-B):
+    /// 1) Rebar Tag chữ L vuông góc 90 độ, mũi tên bắt chính xác vào tim thanh thép thực tế,
+    ///    đầu tag căn thẳng 1 cột bên mép phải đài móng (mặc định ưu tiên @BSA3-RT_MID : A3_P_RT_DK&KC_MID).
+    /// 2) Ký hiệu cao độ đỉnh móng và đáy móng ở mép trái (@BS-KH Cao do nhieu tang_A3_A4).
+    /// </summary>
+    internal static class FootingSectionOrthoAnnotations
+    {
+        private const string RebarTagKind = "SectionOrthoRebarTag";
+        private const string ElevationKind = "SectionElevationSymbol";
+        private const string PreferredTagFamily = "@BSA3-RT_MID";
+        private const string PreferredTagType = "A3_P_RT_DK&KC_MID";
+
+        internal static bool TryRefreshSectionTags(
+            Document doc,
+            FamilyInstance footing,
+            View view,
+            FootingDrawingProfile profile,
+            ElementType chosenRebarTag,
+            IList<string> warnings)
+        {
+            if (doc == null || footing == null || !(view is ViewSection) || profile == null || !profile.CreateTags)
+                return false;
+
+            FamilySymbol tagSymbol = ResolveSectionTagSymbol(doc, profile, chosenRebarTag);
+            if (tagSymbol == null)
+                return false;
+
+            if (!tagSymbol.IsActive)
+                tagSymbol.Activate();
+
+            FootingDrawingDetailState.Clear(view, footing, RebarTagKind);
+            FootingDrawingDetailState.Clear(view, footing, "RebarIndependentTag");
+            FootingDrawingDetailState.Clear(view, footing, "RebarMultiTag");
+
+            EnsureAnnotationVisibility(view, warnings);
+            doc.Regenerate();
+
+            var bars = new FilteredElementCollector(doc, view.Id)
+                .OfClass(typeof(Rebar))
+                .Cast<Rebar>()
+                .Where(bar => bar.GetHostId() == footing.Id && !bar.IsHidden(view) && !IsColumnStarterBar(bar))
+                .OrderBy(bar => bar.Id.Value)
+                .ToList();
+
+            if (bars.Count == 0)
+                return true;
+
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ origin = view.Origin;
+
+            ResolveCapExtents(footing, view, right, out double capLeftR, out double capRightR, out double capBotZ, out double capTopZ);
+            double capMidZ = (capBotZ + capTopZ) * 0.5;
+            double capH = Math.Max(Ft(200), capTopZ - capBotZ);
+
+            var topBars = new List<BarAnchorInfo>();
+            var midBars = new List<BarAnchorInfo>();
+            var botHorizBars = new List<BarAnchorInfo>();
+            var botDotBars = new List<BarAnchorInfo>();
+
+            foreach (Rebar bar in bars)
+            {
+                BarAnchorInfo info = ExtractBarInfo(bar, view, origin, right, up, normal);
+                if (info == null) continue;
+
+                double z = info.CenterZ;
+                if (z >= capMidZ + capH * 0.15)
+                    topBars.Add(info);
+                else if (z <= capMidZ - capH * 0.15)
+                {
+                    if (info.IsDot) botDotBars.Add(info);
+                    else botHorizBars.Add(info);
+                }
+                else
+                    midBars.Add(info);
+            }
+
+            // Head column neatly aligned on the right side (11 mm on paper outside footing right edge)
+            double scale = Math.Max(1, view.Scale);
+            double headR = capRightR + Ft(11.0 * scale);
+            double stepZ = Ft(5.0 * scale); // ~5 mm vertical spacing on paper (125 mm at 1:25)
+
+            // 1. Top bars: vertical stems UP above footing top -> 90 deg right
+            topBars = topBars.OrderByDescending(b => b.CenterZ).ToList();
+            for (int i = 0; i < topBars.Count; i++)
+            {
+                double frac = topBars.Count == 1 ? 0.80 : (0.72 + i * (0.16 / Math.Max(1, topBars.Count - 1)));
+                XYZ anchor = PickBarPoint(topBars[i], frac);
+                double targetZ = capTopZ + Ft(4.2 * scale) + (topBars.Count - 1 - i) * stepZ;
+                PlaceOrthoTag(doc, view, footing, tagSymbol, topBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+            }
+
+            // 2. Middle ring stirrups: 90 deg right at mid-height
+            midBars = midBars.OrderByDescending(b => b.CenterZ).ToList();
+            for (int i = 0; i < midBars.Count; i++)
+            {
+                XYZ anchor = PickBarPoint(midBars[i], 0.85);
+                double targetZ = capMidZ + Ft(1.6 * scale) - i * stepZ;
+                PlaceOrthoTag(doc, view, footing, tagSymbol, midBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+            }
+
+            // 3. Bottom horizontal bars: short vertical stem UP inside footing -> 90 deg right
+            botHorizBars = botHorizBars.OrderByDescending(b => b.CenterZ).ToList();
+            for (int i = 0; i < botHorizBars.Count; i++)
+            {
+                double frac = 0.88 - i * 0.08;
+                XYZ anchor = PickBarPoint(botHorizBars[i], Math.Max(0.55, frac));
+                double targetZ = capBotZ + Ft(5.8 * scale) + i * stepZ;
+                PlaceOrthoTag(doc, view, footing, tagSymbol, botHorizBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+            }
+
+            // 4. Bottom dot bars: vertical stem DOWN below footing & blinding -> 90 deg right
+            botDotBars = botDotBars.OrderByDescending(b => b.CenterZ).ToList();
+            for (int i = 0; i < botDotBars.Count; i++)
+            {
+                double frac = 0.78 - i * 0.10;
+                XYZ anchor = PickBarPoint(botDotBars[i], Math.Max(0.50, frac));
+                double targetZ = capBotZ - Ft(7.6 * scale) - i * stepZ;
+                PlaceOrthoTag(doc, view, footing, tagSymbol, botDotBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+            }
+
+            return true;
+        }
+
+        internal static void RefreshSectionElevations(
+            Document doc,
+            FamilyInstance footing,
+            View view,
+            IList<string> warnings)
+        {
+            if (doc == null || footing == null || !(view is ViewSection))
+                return;
+
+            FamilySymbol sym = ResolveElevationSymbol(doc);
+            if (sym == null)
+                return;
+
+            if (!sym.IsActive)
+                sym.Activate();
+
+            FootingDrawingDetailState.Clear(view, footing, ElevationKind);
+
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ origin = view.Origin;
+
+            ResolveCapExtents(footing, view, right, out double capLeftR, out double _, out double capBotZ, out double capTopZ);
+
+            BoundingBoxXYZ fbb = footing.get_BoundingBox(view) ?? footing.get_BoundingBox(null);
+            if (fbb == null) return;
+
+            XYZ mid = ProjectToView((fbb.Min + fbb.Max) * 0.5, origin, normal);
+            double curR = mid.DotProduct(right);
+            double curZ = mid.DotProduct(up);
+
+            double scale = Math.Max(1, view.Scale);
+            double placeR = capLeftR - Ft(12.0 * scale); // ~12 mm left of footing edge on paper (300 mm at 1:25)
+
+            PlaceElevationSymbol(doc, view, footing, sym, mid + right * (placeR - curR) + up * (capTopZ - curZ), capTopZ, "Top", warnings);
+            PlaceElevationSymbol(doc, view, footing, sym, mid + right * (placeR - curR) + up * (capBotZ - curZ), capBotZ, "Bottom", warnings);
+        }
+
+        private static void PlaceElevationSymbol(
+            Document doc,
+            View view,
+            FamilyInstance footing,
+            FamilySymbol sym,
+            XYZ point,
+            double elevationFeet,
+            string key,
+            IList<string> warnings)
+        {
+            try
+            {
+                FamilyInstance inst = doc.Create.NewFamilyInstance(point, sym, view);
+                if (inst == null) return;
+
+                string text = FormatElevationMeters(elevationFeet);
+                SetStringParam(inst, "Tang 1", text);
+                SetStringParam(inst, "Tang n", string.Empty);
+                SetStringParam(inst, "...", string.Empty);
+                SetIntParam(inst, "Label tang 1", 1);
+                SetIntParam(inst, "Label tầng n", 0);
+
+                FootingDrawingDetailState.Mark(inst, footing, view, ElevationKind, key);
+            }
+            catch (Exception ex)
+            {
+                warnings?.Add(view.Name + ": không đặt được ký hiệu cao độ " + key + ": " + ex.Message);
+            }
+        }
+
+        private static void PlaceOrthoTag(
+            Document doc,
+            View view,
+            FamilyInstance footing,
+            FamilySymbol tagSymbol,
+            Rebar bar,
+            XYZ anchor,
+            double headR,
+            double targetZ,
+            XYZ right,
+            XYZ up,
+            IList<string> warnings)
+        {
+            double curR = anchor.DotProduct(right);
+            double curZ = anchor.DotProduct(up);
+            XYZ elbow = anchor + up * (targetZ - curZ);
+            XYZ head = elbow + right * (headR - curR);
+
+            var references = new List<Reference> { new Reference(bar) };
+            try
+            {
+                references.AddRange(bar.GetSubelements().Select(s => s.GetReference()).Where(r => r != null));
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+
+            string lastError = string.Empty;
+            foreach (Reference rf in references)
+            {
+                using (var attempt = new SubTransaction(doc))
+                {
+                    attempt.Start();
+                    try
+                    {
+                        IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, true, TagOrientation.Horizontal, anchor);
+                        if (tag != null)
+                        {
+                            if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                            {
+                                tag.LeaderEndCondition = LeaderEndCondition.Free;
+                                Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? rf;
+                                tag.SetLeaderEnd(taggedRef, anchor);
+                                tag.TagHeadPosition = head;
+                                try { tag.SetLeaderElbow(taggedRef, elbow); } catch { }
+                            }
+                            else
+                            {
+                                tag.TagHeadPosition = head;
+                            }
+
+                            FootingDrawingDetailState.Mark(tag, footing, view, RebarTagKind, bar.UniqueId);
+                            attempt.Commit();
+                            return;
+                        }
+                        attempt.RollBack();
+                    }
+                    catch (Exception ex)
+                    {
+                        if (attempt.GetStatus() == TransactionStatus.Started)
+                            attempt.RollBack();
+                        lastError = ex.Message;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(lastError))
+                warnings?.Add(view.Name + ": bỏ qua tag thép " + bar.Id.Value + ": " + lastError);
+        }
+
+        private sealed class BarAnchorInfo
+        {
+            public Rebar Bar;
+            public bool IsDot;
+            public double CenterZ;
+            public List<XYZ> DotPoints = new List<XYZ>();
+            public XYZ HorizLeft;
+            public XYZ HorizRight;
+            public XYZ FallbackPoint;
+        }
+
+        private static BarAnchorInfo ExtractBarInfo(Rebar bar, View view, XYZ origin, XYZ right, XYZ up, XYZ normal)
+        {
+            var info = new BarAnchorInfo { Bar = bar };
+            var horizSegments = new List<Tuple<XYZ, XYZ, double>>();
+
+            int nPos = bar.NumberOfBarPositions;
+            for (int idx = 0; idx < nPos; idx++)
+            {
+                try
+                {
+                    if (!bar.DoesBarExistAtPosition(idx)) continue;
+                    IList<Curve> curves = bar.GetCenterlineCurves(false, false, false, MultiplanarOption.IncludeOnlyPlanarCurves, idx);
+                    if (curves == null || curves.Count == 0) continue;
+
+                    Curve best = curves.OrderByDescending(c =>
+                    {
+                        XYZ p0 = ProjectToView(c.GetEndPoint(0), origin, normal);
+                        XYZ p1 = ProjectToView(c.GetEndPoint(1), origin, normal);
+                        return Math.Abs((p1 - p0).DotProduct(right)) - Math.Abs((p1 - p0).DotProduct(up)) * 0.5;
+                    }).First();
+
+                    XYZ a = ProjectToView(best.GetEndPoint(0), origin, normal);
+                    XYZ b = ProjectToView(best.GetEndPoint(1), origin, normal);
+                    double spanR = Math.Abs((b - a).DotProduct(right));
+                    if (spanR > Ft(50))
+                    {
+                        XYZ leftPt = a.DotProduct(right) <= b.DotProduct(right) ? a : b;
+                        XYZ rightPt = a.DotProduct(right) <= b.DotProduct(right) ? b : a;
+                        horizSegments.Add(Tuple.Create(leftPt, rightPt, (leftPt.Z + rightPt.Z) * 0.5));
+                    }
+                    else
+                    {
+                        info.DotPoints.Add(ProjectToView(best.Evaluate(0.5, true), origin, normal));
+                    }
+                }
+                catch { }
+            }
+
+            if (info.DotPoints.Count > 0)
+            {
+                info.IsDot = true;
+                info.DotPoints = info.DotPoints.OrderBy(p => p.DotProduct(right)).ToList();
+                info.CenterZ = info.DotPoints.Average(p => p.DotProduct(up));
+                return info;
+            }
+
+            if (horizSegments.Count > 0)
+            {
+                var topMost = horizSegments.OrderByDescending(s => s.Item3).First();
+                info.IsDot = false;
+                info.HorizLeft = topMost.Item1;
+                info.HorizRight = topMost.Item2;
+                info.CenterZ = topMost.Item3;
+                return info;
+            }
+
+            BoundingBoxXYZ bb = bar.get_BoundingBox(view) ?? bar.get_BoundingBox(null);
+            if (bb == null) return null;
+            info.FallbackPoint = ProjectToView((bb.Min + bb.Max) * 0.5, origin, normal);
+            info.CenterZ = info.FallbackPoint.DotProduct(up);
+            return info;
+        }
+
+        private static XYZ PickBarPoint(BarAnchorInfo info, double fracFromLeft)
+        {
+            if (info.IsDot && info.DotPoints.Count > 0)
+            {
+                int pick = Math.Min(info.DotPoints.Count - 1, Math.Max(0, (int)Math.Round((info.DotPoints.Count - 1) * fracFromLeft)));
+                return info.DotPoints[pick];
+            }
+            if (info.HorizLeft != null && info.HorizRight != null)
+                return info.HorizLeft + (info.HorizRight - info.HorizLeft) * fracFromLeft;
+            return info.FallbackPoint;
+        }
+
+        private static void ResolveCapExtents(
+            FamilyInstance footing,
+            View view,
+            XYZ right,
+            out double leftR,
+            out double rightR,
+            out double botZ,
+            out double topZ)
+        {
+            BoundingBoxXYZ bb = footing.get_BoundingBox(view) ?? footing.get_BoundingBox(null);
+            if (bb != null)
+            {
+                double r1 = bb.Min.DotProduct(right);
+                double r2 = bb.Max.DotProduct(right);
+                leftR = Math.Min(r1, r2);
+                rightR = Math.Max(r1, r2);
+                topZ = bb.Max.Z;
+                botZ = bb.Min.Z;
+            }
+            else
+            {
+                leftR = 0; rightR = 0; topZ = 0; botZ = -Ft(500);
+            }
+
+            double thickness = ReadPositiveFeet(footing, "High Foundation");
+            if (thickness <= 0)
+                thickness = ReadPositiveFeet(footing.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS));
+            if (thickness <= 0 && footing.Symbol != null)
+                thickness = ReadPositiveFeet(footing.Symbol.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS));
+            if (thickness <= 0)
+                thickness = ReadPositiveFeet(footing, "Foundation Thickness");
+
+            if (thickness > 0)
+                botZ = topZ - thickness;
+        }
+
+        private static double ReadPositiveFeet(FamilyInstance inst, string paramName)
+        {
+            double v = ReadPositiveFeet(inst?.LookupParameter(paramName));
+            if (v > 0) return v;
+            return ReadPositiveFeet(inst?.Symbol?.LookupParameter(paramName));
+        }
+
+        private static double ReadPositiveFeet(Parameter p)
+        {
+            if (p == null || p.StorageType != StorageType.Double) return 0;
+            double v = p.AsDouble();
+            return v > 1e-4 ? v : 0;
+        }
+
+        private static FamilySymbol ResolveSectionTagSymbol(Document doc, FootingDrawingProfile profile, ElementType chosen)
+        {
+            if (chosen is FamilySymbol fs && fs.Category?.Id.Value == (long)BuiltInCategory.OST_RebarTags)
+                return fs;
+
+            var allTags = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_RebarTags)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(profile?.RebarTagType))
+            {
+                FamilySymbol fromProfile = allTags.FirstOrDefault(t =>
+                    string.Equals(t.Name, profile.RebarTagType, StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(profile.RebarTagFamily) ||
+                     string.Equals(t.FamilyName, profile.RebarTagFamily, StringComparison.OrdinalIgnoreCase)));
+                if (fromProfile != null) return fromProfile;
+            }
+
+            return allTags.FirstOrDefault(t =>
+                string.Equals(t.FamilyName, PreferredTagFamily, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Name, PreferredTagType, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static FamilySymbol ResolveElevationSymbol(Document doc)
+        {
+            var symbols = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_GenericAnnotation)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .ToList();
+
+            return symbols.FirstOrDefault(s => string.Equals(s.Name, "@BS-KH Cao do nhieu tang_A3_A4", StringComparison.OrdinalIgnoreCase)
+                                            || string.Equals(s.FamilyName, "@BS-KH Cao do nhieu tang_A3_A4", StringComparison.OrdinalIgnoreCase))
+                ?? symbols.FirstOrDefault(s => (s.Name ?? string.Empty).IndexOf("Cao do nhieu tang", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        private static bool IsColumnStarterBar(Rebar bar)
+        {
+            string partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString() ?? string.Empty;
+            return partition.StartsWith("KSTR_V3_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void EnsureAnnotationVisibility(View view, IList<string> warnings)
+        {
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Annotation Categories."); }
+            }
+
+            ElementId tagCat = new ElementId(BuiltInCategory.OST_RebarTags);
+            if (view.CanCategoryBeHidden(tagCat) && view.GetCategoryHidden(tagCat))
+            {
+                try { view.SetCategoryHidden(tagCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Rebar Tags."); }
+            }
+        }
+
+        private static string FormatElevationMeters(double feet)
+        {
+            double meters = feet * 0.3048;
+            if (Math.Abs(meters) < 0.0005) return "±0.000";
+            return meters > 0
+                ? "+" + meters.ToString("0.000", CultureInfo.InvariantCulture)
+                : meters.ToString("0.000", CultureInfo.InvariantCulture);
+        }
+
+        private static void SetStringParam(Element e, string name, string value)
+        {
+            Parameter p = e?.LookupParameter(name);
+            if (p != null && !p.IsReadOnly && p.StorageType == StorageType.String)
+                p.Set(value ?? string.Empty);
+        }
+
+        private static void SetIntParam(Element e, string name, int value)
+        {
+            Parameter p = e?.LookupParameter(name);
+            if (p != null && !p.IsReadOnly && p.StorageType == StorageType.Integer)
+                p.Set(value);
+        }
+
+        private static XYZ ProjectToView(XYZ pt, XYZ viewOrigin, XYZ viewNormal)
+        {
+            XYZ d = pt - viewOrigin;
+            return pt - viewNormal * d.DotProduct(viewNormal);
+        }
+
+        private static double Ft(double mm) => mm / 304.8;
+    }
+}

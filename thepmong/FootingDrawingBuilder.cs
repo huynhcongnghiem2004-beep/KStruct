@@ -371,6 +371,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
+                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
             }
             else if (config.Profile.CreateDimensions && config.DimensionType != null)
             {
@@ -404,6 +405,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             else if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
                 FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, role == "Plan-Top", config.Profile, warnings);
+            else if ((role == "Detail-X" || role == "Detail-Y") &&
+                     FootingSectionOrthoAnnotations.TryRefreshSectionTags(doc, footing, view, config.Profile, config.RebarTagType, warnings))
+            {
+                // Section rebar tags placed with 90-degree orthogonal leaders onto real rebar centerlines.
+            }
             else
                 FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType, config.RebarTagType);
         }
