@@ -48,7 +48,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (views != null && views.Count > 0)
             {
-                int columns = Math.Min(2, views.Count), rows = (views.Count + columns - 1) / columns;
+                // Standard pile-cap stack (BOT -> TOP -> MC: 1-1): align in 1 vertical column.
+                int columns = views.Count <= 3 ? 1 : 2;
+                int rows = (views.Count + columns - 1) / columns;
                 double cellWidth = (vpRight - left) / columns, cellHeight = (top - bottom) / rows;
                 for (int i = 0; i < views.Count; i++)
                 {

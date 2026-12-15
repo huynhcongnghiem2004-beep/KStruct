@@ -83,6 +83,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             foreach (ViewOutput output in outputs)
             {
                 View view = output.View;
+                TrySetTitleOnSheet(view, footing, output.Role);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
                 ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
@@ -223,13 +224,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 transform.BasisY = XYZ.BasisZ;
                 transform.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 XYZ depth = transform.BasisZ;
+                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
                 var crop = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - margin,
+                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - sectionSideMargin,
                         corners.Min(point => point.Z - origin.Z) - margin,
                         corners.Min(point => (point - origin).DotProduct(depth)) - margin),
-                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + margin,
+                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + sectionSideMargin,
                         corners.Max(point => point.Z - origin.Z) + margin,
                         corners.Max(point => (point - origin).DotProduct(depth)) + margin)
                 };
@@ -298,11 +300,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
+                // Keep horizontal crop tight (+50 mm max) so section markers sit close to the footing edge.
                 double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
+                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
                 var crop = new BoundingBoxXYZ { Transform = t,
-                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-margin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
-                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+margin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
+                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
+                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
@@ -317,6 +321,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        private static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)
+        {
+            if (view == null || footing == null) return;
+            Parameter titleParam = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION);
+            if (titleParam == null || titleParam.IsReadOnly) return;
+            string mark = footing.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            string title = FootingDrawingViewNameFormatter.TitleOnSheet(role, mark, footing.Id.Value.ToString());
+            try { titleParam.Set(title); } catch { }
         }
 
         private static void TrySetCropBoxFlags(View view, IList<string> warnings)
