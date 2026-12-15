@@ -197,6 +197,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             return limits;
         }
+        internal static void HideRebarCategoryInGraphics(View view, IEnumerable<Rebar> hostBars, IList<string> warnings)
+        {
+            if (hostBars != null)
+            {
+                var hiddenIds = hostBars.Where(r => r != null && r.IsHidden(view)).Select(r => r.Id).ToList();
+                if (hiddenIds.Count > 0) view.UnhideElements(hiddenIds);
+            }
+            ElementId rebarCategoryId = new ElementId(BuiltInCategory.OST_Rebar);
+            if (view.CanCategoryBeHidden(rebarCategoryId) && !view.GetCategoryHidden(rebarCategoryId))
+            {
+                try { view.SetCategoryHidden(rebarCategoryId, true); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                {
+                    warnings?.Add(view.Name + ": View Template đang khóa hiển thị category Structural Rebar trong Visibility/Graphics; không thể tự ẩn thép ở bảng Graphic.");
+                }
+            }
+        }
         internal static void Configure(View view, FamilyInstance host, bool top, IList<string> warnings)
         {
             Document doc=view.Document;

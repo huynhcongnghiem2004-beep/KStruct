@@ -134,7 +134,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (layerBars.Count == 0)
             {
-                HideAllHostRebars(view, allHostBars);
+                FootingDrawingVisibility.HideRebarCategoryInGraphics(view, allHostBars, warnings);
                 warnings.Add(view.Name + ": không có Rebar lớp " + (top ? "TOP" : "BOT") + " để tạo Bending Detail.");
                 return;
             }
@@ -219,8 +219,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 placedDetails.Add(new PlacedBendingInfo { Bar = bar, BendingDetail = bd, AlongU = alongU, Slot = slot });
             }
 
-            // Hide all 3D Rebars of this footing in the plan view so only the 2D Bending Details remain visible.
-            HideAllHostRebars(view, allHostBars);
+            // Hide Structural Rebar category in Visibility/Graphics instead of hiding individual Rebar elements.
+            FootingDrawingVisibility.HideRebarCategoryInGraphics(view, allHostBars, warnings);
             doc.Regenerate();
 
             var visibleElements = new HashSet<ElementId>(new FilteredElementCollector(doc, view.Id).ToElementIds());
@@ -459,12 +459,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             min = values.Min();
             max = values.Max();
             return true;
-        }
-
-        private static void HideAllHostRebars(View view, IList<Rebar> bars)
-        {
-            var toHide = bars.Where(r => !r.IsHidden(view) && r.CanBeHidden(view)).Select(r => r.Id).ToList();
-            if (toHide.Count > 0) view.HideElements(toHide);
         }
 
         private static void EnsureCategoryVisible(View view, BuiltInCategory bic, string label, IList<string> warnings)
