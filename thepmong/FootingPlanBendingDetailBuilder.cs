@@ -134,15 +134,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (layerBars.Count == 0)
             {
-                FootingDrawingVisibility.HideRebarCategoryInGraphics(view, allHostBars, warnings);
+                FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
                 warnings.Add(view.Name + ": không có Rebar lớp " + (top ? "TOP" : "BOT") + " để tạo Bending Detail.");
                 return;
             }
 
-            // Temporarily ensure selected layer bars are unhidden while creating Bending Details, then hide all 3D bars.
-            EnsureCategoryVisible(view, BuiltInCategory.OST_Rebar, "Structural Rebar", warnings);
-            var hiddenLayerIds = layerBars.Where(r => r.IsHidden(view)).Select(r => r.Id).ToList();
-            if (hiddenLayerIds.Count > 0) view.UnhideElements(hiddenLayerIds);
+            // Do not hide Rebar elements or override Structural Rebar visibility in VG; preserve View/Template graphics.
+            FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
             doc.Regenerate();
 
             RebarBendingDetailType bdType = ResolveOrCreateType(doc, profile, warnings, chosenBendingType);
@@ -219,8 +217,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 placedDetails.Add(new PlacedBendingInfo { Bar = bar, BendingDetail = bd, AlongU = alongU, Slot = slot });
             }
 
-            // Hide Structural Rebar category in Visibility/Graphics instead of hiding individual Rebar elements.
-            FootingDrawingVisibility.HideRebarCategoryInGraphics(view, allHostBars, warnings);
+            // Keep 3D Rebars unhidden on plan views; visibility is controlled by the View/Template.
             doc.Regenerate();
 
             var visibleElements = new HashSet<ElementId>(new FilteredElementCollector(doc, view.Id).ToElementIds());

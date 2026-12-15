@@ -57,10 +57,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             doc.Regenerate();
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Template đang ẩn Detail Items; hãy bật category trong template.");
-            // Hide Structural Rebar category in Visibility/Graphics instead of hiding individual Rebar elements.
+            // Do not hide Rebar elements or override Structural Rebar visibility in VG; preserve View/Template graphics.
             var hostBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(r => r.GetHostId() == footing.Id).ToList();
-            FootingDrawingVisibility.HideRebarCategoryInGraphics(view, hostBars, warnings);
+            FootingDrawingVisibility.UnhideHostRebars(view, hostBars);
 
             BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
             Transform frame = local.Transform;
