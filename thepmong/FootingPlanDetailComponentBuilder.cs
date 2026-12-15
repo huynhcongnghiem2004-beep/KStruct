@@ -57,10 +57,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             doc.Regenerate();
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Template đang ẩn Detail Items; hãy bật category trong template.");
-            // Do not hide Rebar elements or override Structural Rebar visibility in VG; preserve View/Template graphics.
+            // Control per-layer visibility via Reinforcement View Visibility States (View Unobscured) instead of hiding elements or VG categories.
             var hostBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(r => r.GetHostId() == footing.Id).ToList();
             FootingDrawingVisibility.UnhideHostRebars(view, hostBars);
+            FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, top, warnings, hostBars);
 
             BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
             Transform frame = local.Transform;

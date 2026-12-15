@@ -714,13 +714,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if ((view is ViewPlan || view.IsCallout) && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                // The Detail Item / Bending Detail mode deliberately hides native 3D Rebars in generated plan views.
-                // Do not re-enable Rebar or alter view filters when recomputing the crop.
+                bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
                 if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
-                    FootingDrawingVisibility.Configure(view, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
-                        warnings ?? new List<string>());
+                    FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
                 else
+                {
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+                    FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, topLayer, warnings);
+                }
             }
         }
         private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex,
