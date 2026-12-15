@@ -134,15 +134,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (layerBars.Count == 0)
             {
-                HideAllHostRebars(view, allHostBars);
+                FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
                 warnings.Add(view.Name + ": không có Rebar lớp " + (top ? "TOP" : "BOT") + " để tạo Bending Detail.");
                 return;
             }
 
-            // Temporarily ensure selected layer bars are unhidden while creating Bending Details, then hide all 3D bars.
-            EnsureCategoryVisible(view, BuiltInCategory.OST_Rebar, "Structural Rebar", warnings);
-            var hiddenLayerIds = layerBars.Where(r => r.IsHidden(view)).Select(r => r.Id).ToList();
-            if (hiddenLayerIds.Count > 0) view.UnhideElements(hiddenLayerIds);
+            // Do not hide Rebar elements or override Structural Rebar visibility in VG; preserve View/Template graphics.
+            FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
             doc.Regenerate();
 
             RebarBendingDetailType bdType = ResolveOrCreateType(doc, profile, warnings, chosenBendingType);
@@ -219,8 +217,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 placedDetails.Add(new PlacedBendingInfo { Bar = bar, BendingDetail = bd, AlongU = alongU, Slot = slot });
             }
 
-            // Hide all 3D Rebars of this footing in the plan view so only the 2D Bending Details remain visible.
-            HideAllHostRebars(view, allHostBars);
+            // Keep 3D Rebars unhidden on plan views; visibility is controlled by the View/Template.
             doc.Regenerate();
 
             var visibleElements = new HashSet<ElementId>(new FilteredElementCollector(doc, view.Id).ToElementIds());
@@ -459,12 +456,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             min = values.Min();
             max = values.Max();
             return true;
-        }
-
-        private static void HideAllHostRebars(View view, IList<Rebar> bars)
-        {
-            var toHide = bars.Where(r => !r.IsHidden(view) && r.CanBeHidden(view)).Select(r => r.Id).ToList();
-            if (toHide.Count > 0) view.HideElements(toHide);
         }
 
         private static void EnsureCategoryVisible(View view, BuiltInCategory bic, string label, IList<string> warnings)

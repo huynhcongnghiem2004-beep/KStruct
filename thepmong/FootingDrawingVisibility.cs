@@ -197,6 +197,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             return limits;
         }
+        internal static void UnhideHostRebars(View view, IEnumerable<Rebar> hostBars)
+        {
+            if (hostBars == null) return;
+            var hiddenIds = hostBars.Where(r => r != null && r.IsHidden(view)).Select(r => r.Id).ToList();
+            if (hiddenIds.Count > 0) view.UnhideElements(hiddenIds);
+        }
         internal static void Configure(View view, FamilyInstance host, bool top, IList<string> warnings)
         {
             Document doc=view.Document;
@@ -213,8 +219,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 catch (Autodesk.Revit.Exceptions.InvalidOperationException)
                 { warnings?.Add(view.Name + ": View Template đang khóa ẩn category Rebar."); }
             }
-            var hidden=selected.Where(r=>r.IsHidden(view)).Select(r=>r.Id).ToList();
-            if(hidden.Count>0) view.UnhideElements(hidden);
+            UnhideHostRebars(view, bars);
             var rebarCategoryId = new ElementId(BuiltInCategory.OST_Rebar);
             foreach(ElementId filterId in view.GetFilters())
             {
@@ -242,8 +247,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 try {rebar.SetUnobscuredInView(view,true);}
                 catch(Exception ex){warnings.Add("Không bật được hiện xuyên bê tông cho thép "+rebar.Id.Value+": "+ex.Message);}
             }
-            var excluded=bars.Except(selected).Where(r=>r.CanBeHidden(view)).Select(r=>r.Id).ToList();
-            if(excluded.Count>0) view.HideElements(excluded);
             doc.Regenerate();
             if (view is ViewPlan planView)
             {
