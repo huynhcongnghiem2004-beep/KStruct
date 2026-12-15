@@ -714,16 +714,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             else
             {
                 double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
+                double sideMargin = view is ViewSection && (role == "Detail-X" || role == "Detail-Y")
+                    ? Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters))
+                    : margin;
                 double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
                     ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
                     : margin;
                 view.CropBox = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-margin,
+                    Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-sideMargin,
                         corners.Min(p => (p-origin).DotProduct(y))-bottomMargin,
                         detailed && view is ViewSection ? prior.Min.Z : corners.Min(p => (p-origin).DotProduct(z))-margin),
-                    Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+margin,
+                    Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+sideMargin,
                         corners.Max(p => (p-origin).DotProduct(y))+margin,
                         detailed && view is ViewSection ? prior.Max.Z : corners.Max(p => (p-origin).DotProduct(z))+margin)
                 };

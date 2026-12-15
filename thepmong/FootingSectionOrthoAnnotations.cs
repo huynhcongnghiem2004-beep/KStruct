@@ -235,6 +235,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     attempt.Start();
                     try
                     {
+                        try { bar.SetUnobscuredInView(view, true); } catch { }
                         IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, true, TagOrientation.Horizontal, anchor);
                         if (tag != null)
                         {
@@ -292,7 +293,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 try
                 {
                     if (!bar.DoesBarExistAtPosition(idx)) continue;
-                    IList<Curve> curves = bar.GetCenterlineCurves(false, false, false, MultiplanarOption.IncludeOnlyPlanarCurves, idx);
+                    IList<Curve> curves = bar.GetTransformedCenterlineCurves(false, false, false, MultiplanarOption.IncludeOnlyPlanarCurves, idx);
                     if (curves == null || curves.Count == 0) continue;
 
                     Curve best = curves.OrderByDescending(c =>
@@ -365,19 +366,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
             out double botZ,
             out double topZ)
         {
-            BoundingBoxXYZ bb = footing.get_BoundingBox(view) ?? footing.get_BoundingBox(null);
-            if (bb != null)
+            List<XYZ> vertices = null;
+            try { vertices = FootingDrawingGeometry.WorldVertices(footing); } catch { }
+            if (vertices != null && vertices.Count > 0)
             {
-                double r1 = bb.Min.DotProduct(right);
-                double r2 = bb.Max.DotProduct(right);
-                leftR = Math.Min(r1, r2);
-                rightR = Math.Max(r1, r2);
-                topZ = bb.Max.Z;
-                botZ = bb.Min.Z;
+                leftR = vertices.Min(v => v.DotProduct(right));
+                rightR = vertices.Max(v => v.DotProduct(right));
+                topZ = vertices.Max(v => v.Z);
+                botZ = vertices.Min(v => v.Z);
             }
             else
             {
-                leftR = 0; rightR = 0; topZ = 0; botZ = -Ft(500);
+                BoundingBoxXYZ bb = footing.get_BoundingBox(view) ?? footing.get_BoundingBox(null);
+                if (bb != null)
+                {
+                    double r1 = bb.Min.DotProduct(right);
+                    double r2 = bb.Max.DotProduct(right);
+                    leftR = Math.Min(r1, r2);
+                    rightR = Math.Max(r1, r2);
+                    topZ = bb.Max.Z;
+                    botZ = bb.Min.Z;
+                }
+                else
+                {
+                    leftR = 0; rightR = 0; topZ = 0; botZ = -Ft(500);
+                }
             }
 
             double thickness = ReadPositiveFeet(footing, "High Foundation");
