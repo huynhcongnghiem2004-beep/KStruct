@@ -11,6 +11,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
     internal static class FootingPlanRebarAnnotationBuilder
     {
         internal const string Kind = "FootingPlanRebarNote2D";
+        internal const string InlineTagKind = "FootingPlanInlineRebarTag";
+        private const string PreferredTagFamily = "@BSA3-RT_MID";
+        private const string PreferredTagType = "A3_P_RT_DK&KC_MID";
         private sealed class BarNote
         {
             internal string Text;
@@ -51,6 +54,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 profile.AnnotateBot, top, pileCap))
             {
                 FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
                 return;
             }
             var box = host.get_BoundingBox(null);
@@ -63,6 +67,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .Where(r => r.GetHostId() == host.Id &&
                         FootingDrawingVisibility.InLayer(r, box, top)).OrderBy(r => r.Id.Value).ToList();
             }
+
+            // Preferred sample standard: inline Rebar IndependentTag (Leader=False, Horizontal/Vertical inside footing cap)
+            if (TryRefreshInlineRebarTags(doc, view, host, bars, profile, warnings))
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                return;
+            }
+            FootingDrawingDetailState.Clear(view, host, InlineTagKind);
             var notes = new List<BarNote>();
             foreach (Rebar bar in bars)
             {
@@ -165,6 +177,113 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     warnings?.Add(view.Name + ": View Template đang khóa Annotation Crop; giữ theo template.");
                 }
             }
+        }
+
+        private static bool TryRefreshInlineRebarTags(Document doc, View view, FamilyInstance host,
+            IList<Rebar> bars, FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (bars == null || bars.Count == 0) return false;
+            FamilySymbol tagSymbol = ResolvePlanTagSymbol(doc, profile);
+            if (tagSymbol == null) return false;
+            if (!tagSymbol.IsActive) tagSymbol.Activate();
+
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { return false; }
+            }
+            ElementId tagCat = new ElementId(BuiltInCategory.OST_RebarTags);
+            if (view.CanCategoryBeHidden(tagCat) && view.GetCategoryHidden(tagCat))
+            {
+                try { view.SetCategoryHidden(tagCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { return false; }
+            }
+
+            FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+
+            var vertices = FootingDrawingGeometry.Rectangle(host, 0);
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ origin = view.Origin;
+            double minR = vertices.Min(p => p.DotProduct(right));
+            double maxR = vertices.Max(p => p.DotProduct(right));
+            double minU = vertices.Min(p => p.DotProduct(up));
+            double maxU = vertices.Max(p => p.DotProduct(up));
+            double midR = (minR + maxR) * 0.5;
+            double midU = (minU + maxU) * 0.5;
+            double spanR = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxR - minR);
+            double spanU = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxU - minU);
+            double step = UnitUtils.ConvertToInternalUnits(4.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+
+            int placed = 0, xIdx = 0, yIdx = 0;
+            foreach (Rebar bar in bars)
+            {
+                string dir = Direction(bar, host);
+                bool isVerticalBar = dir == "Y";
+                // Match sample M1/M2 plan convention:
+                // Horizontal bar -> Horizontal tag inside lower half of footing; Vertical bar -> Vertical tag inside right side.
+                double targetR = isVerticalBar ? (maxR - spanR * 0.16 - yIdx * step) : midR;
+                double targetU = isVerticalBar ? midU : (minU + spanU * 0.28 + xIdx * step);
+                if (isVerticalBar) yIdx++; else xIdx++;
+
+                XYZ point = origin + right * (targetR - origin.DotProduct(right)) + up * (targetU - origin.DotProduct(up));
+                point = point - normal * (point - origin).DotProduct(normal);
+
+                TagOrientation orient = isVerticalBar ? TagOrientation.Vertical : TagOrientation.Horizontal;
+                var refs = new List<Reference> { new Reference(bar) };
+                try { refs.AddRange(bar.GetSubelements().Select(s => s.GetReference()).Where(r => r != null)); }
+                catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+
+                foreach (Reference rf in refs)
+                {
+                    using (var attempt = new SubTransaction(doc))
+                    {
+                        attempt.Start();
+                        try
+                        {
+                            IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, false, orient, point);
+                            if (tag != null)
+                            {
+                                tag.TagHeadPosition = point;
+                                FootingDrawingDetailState.Mark(tag, host, view, InlineTagKind, bar.UniqueId);
+                                attempt.Commit();
+                                placed++;
+                                break;
+                            }
+                            attempt.RollBack();
+                        }
+                        catch
+                        {
+                            if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                        }
+                    }
+                }
+            }
+            return placed > 0;
+        }
+
+        private static FamilySymbol ResolvePlanTagSymbol(Document doc, FootingDrawingProfile profile)
+        {
+            var allTags = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_RebarTags)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .ToList();
+            if (allTags.Count == 0) return null;
+
+            if (!string.IsNullOrWhiteSpace(profile?.RebarTagType))
+            {
+                FamilySymbol fromProfile = allTags.FirstOrDefault(t =>
+                    string.Equals(t.Name, profile.RebarTagType, StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(profile.RebarTagFamily) ||
+                     string.Equals(t.FamilyName, profile.RebarTagFamily, StringComparison.OrdinalIgnoreCase)));
+                if (fromProfile != null) return fromProfile;
+            }
+
+            return allTags.FirstOrDefault(t =>
+                string.Equals(t.FamilyName, PreferredTagFamily, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Name, PreferredTagType, StringComparison.OrdinalIgnoreCase));
         }
 
         private static TextNoteType SelectTextNoteType(Document doc)

@@ -60,6 +60,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double y1 = top - row * cellHeight - gap / 2, y0 = top - (row + 1) * cellHeight + gap / 2;
                     XYZ center = new XYZ((x0 + x1) / 2, (y0 + y1) / 2, 0);
                     Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                    ApplyPreferredViewportType(doc, viewport, views[i]);
                     doc.Regenerate();
                     FootingDrawingViewportTitles.Center(viewport, warnings);
                     Outline extent = Extent(viewport);
@@ -279,6 +280,25 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
         }
+        internal static void ApplyPreferredViewportType(Document doc, Viewport viewport, View view)
+        {
+            if (doc == null || viewport == null || view == null) return;
+            bool isSection = view is ViewSection && !view.IsCallout;
+            string preferred = isSection ? "BS - Tên view MC" : "BS - Tên view MB, MĐ";
+            try
+            {
+                var validTypes = viewport.GetValidTypes();
+                ElementId match = validTypes.FirstOrDefault(id =>
+                {
+                    Element t = doc.GetElement(id);
+                    return t != null && string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase);
+                });
+                if (match != null && match != ElementId.InvalidElementId && viewport.GetTypeId() != match)
+                    viewport.ChangeTypeId(match);
+            }
+            catch { }
+        }
+
         private static Outline Extent(Viewport viewport)
         {
             Outline a = viewport.GetBoxOutline(), b = viewport.GetLabelOutline();

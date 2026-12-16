@@ -24,7 +24,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 warnings?.Add(viewName + ": không tìm thấy kiểu kích thước '" + profile.DimensionTypeName +
                     "'; dùng tạm kiểu '" + linearTypes[0].Name + "'.");
             }
-            return linearTypes[0];
+            return linearTypes.FirstOrDefault(t => string.Equals(t.Name, "IR_ 2.0", StringComparison.OrdinalIgnoreCase))
+                ?? linearTypes.FirstOrDefault(t => (t.Name ?? string.Empty).IndexOf("IR_", StringComparison.OrdinalIgnoreCase) >= 0)
+                ?? linearTypes[0];
         }
 
         internal static void RefreshSection(Document doc, FamilyInstance host, View view, DimensionType type,

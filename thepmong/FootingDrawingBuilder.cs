@@ -772,6 +772,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 XYZ center = new XYZ(column == 0 ? leftCenter : rightCenter,
                     usableTop - (row + 0.5) * cellHeight, 0);
                 Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                FootingDrawingSheetLayout.ApplyPreferredViewportType(doc, viewport, views[i]);
                 doc.Regenerate();
 
                 FitViewportToCell(doc, views[i], viewport, targetWidth, targetHeight, warnings);
