@@ -123,12 +123,13 @@ namespace ColumnRebarPro.V3
                 .OfClass(typeof(RebarBendingDetailType))
                 .Cast<RebarBendingDetailType>()
                 .FirstOrDefault();
-            double cursor = overview.Width / 2 + V3Units.Ft((bendingType != null ? 8 : (bendingDim ? 14 : 6)) * s);
+            double cursor = overview.Width / 2 + V3Units.Ft((bendingType != null ? 6 : (bendingDim ? 14 : 6)) * s);
             // Xếp chồng các thanh Bending Detail không trùng cao độ vào cùng cột (thanh tầng trên nằm thẳng trên thanh tầng dưới như hình mẫu).
             var colStarts = new List<double>();
             var colEnds = new List<double>();
             var colRanges = new List<List<Tuple<double, double>>>();
             double zGap = V3Units.Ft(3 * s);
+            double bendingGapPaperMm = 4.0;
 
             foreach (var sh in shapes)
             {
@@ -142,11 +143,12 @@ namespace ColumnRebarPro.V3
                     }
                 }
                 double colCursor = colIdx >= 0 ? colStarts[colIdx] : cursor;
+                double barSpan = Math.Max(0, sh.LateralMax - sh.LateralMin);
                 double xs = colCursor - sh.LateralMin;   // đưa mép trái hình về đúng vị trí cột
-                double rightEdge = xs + sh.LateralMax;
+                double rightEdge = colCursor + barSpan;
                 bool placedNativeBending = false;
 
-                // 1) Ưu tiên dùng Revit 2024 native RebarBendingDetail qua bên phải mặt cắt đứng (đúng hình mẫu).
+                // 1) Ưu tiên dùng Revit 2024 native RebarBendingDetail qua bên phải mặt cắt đứng (khoảng hở 4 mm trên giấy).
                 if (bendingType != null && sh.Bar != null)
                 {
                     using (var bdStep = new SubTransaction(doc))
@@ -155,7 +157,7 @@ namespace ColumnRebarPro.V3
                         try
                         {
                             double barMidZ = (sh.MinZ + sh.MaxZ) / 2.0;
-                            XYZ initPos = P(colCursor + V3Units.Ft(2 * s), barMidZ);
+                            XYZ initPos = P(colCursor + barSpan / 2.0, barMidZ);
                             Element bd = RebarBendingDetail.Create(doc, view.Id, sh.Bar.Id, 0, bendingType, initPos, 0.0);
                             if (bd != null)
                             {
@@ -176,16 +178,13 @@ namespace ColumnRebarPro.V3
                                                 if (pt.Z < minZ) minZ = pt.Z;
                                                 if (pt.Z > maxZ) maxZ = pt.Z;
                                             }
-                                    double shiftR = colCursor - minR;
                                     double shiftZ = barMidZ - (minZ + maxZ) / 2.0;
-                                    if (Math.Abs(shiftR) > tol || Math.Abs(shiftZ) > tol)
+                                    if (Math.Abs(shiftZ) > tol)
                                     {
-                                        ElementTransformUtils.MoveElement(doc, bd.Id, right * shiftR + XYZ.BasisZ * shiftZ);
+                                        ElementTransformUtils.MoveElement(doc, bd.Id, XYZ.BasisZ * shiftZ);
                                         doc.Regenerate();
-                                        minR += shiftR; maxR += shiftR;
                                         minZ += shiftZ; maxZ += shiftZ;
                                     }
-                                    rightEdge = Math.Max(rightEdge, maxR);
                                     touched.Add(P(minR, minZ));
                                     touched.Add(P(maxR, maxZ));
                                 }
@@ -259,7 +258,7 @@ namespace ColumnRebarPro.V3
                 if (tagSymbol != null && AnnotationEnabled("LongBendingTagEnabled", "LongShowValue"))
                 {
                     if (!tagSymbol.IsActive) { tagSymbol.Activate(); doc.Regenerate(); }
-                    XYZ head = P(rightEdge + V3Units.Ft(2.5 * s), midZ);
+                    XYZ head = P(rightEdge + V3Units.Ft((placedNativeBending ? 1.5 : 2.5) * s), midZ);
                     head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
                         view, head, occupiedTagHeads, 6);
                     var sub = sh.Bar.GetSubelements().FirstOrDefault();
@@ -295,9 +294,10 @@ namespace ColumnRebarPro.V3
                         throw new InvalidOperationException("Không thể gắn Tag khai triển thép dọc: " + lastTagEx.Message, lastTagEx);
                     occupiedTagHeads.Add(head);
                     touched.Add(head);
-                    XYZ tagFar = head + right * V3Units.Ft(4.0 * s);
+                    XYZ tagFar = head + right * V3Units.Ft(3.0 * s);
                     touched.Add(tagFar);
-                    rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
+                    if (!placedNativeBending)
+                        rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
                 }
 
                 if (colIdx >= 0)
@@ -310,7 +310,7 @@ namespace ColumnRebarPro.V3
                     colStarts.Add(colCursor);
                     colEnds.Add(rightEdge);
                     colRanges.Add(new List<Tuple<double, double>> { Tuple.Create(sh.MinZ, sh.MaxZ) });
-                    cursor = rightEdge + V3Units.Ft((placedNativeBending ? 5 : (bendingDim ? 12 : 6)) * s);
+                    cursor = rightEdge + V3Units.Ft((placedNativeBending ? bendingGapPaperMm : (bendingDim ? 12 : 6)) * s);
                 }
             }
 
