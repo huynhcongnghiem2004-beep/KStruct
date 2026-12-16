@@ -886,21 +886,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double leftCenter = minX + usableWidth * 0.28;
             double rightCenter = minX + usableWidth * 0.72;
 
+            var created = new List<Viewport>();
+            XYZ tempCenter = new XYZ((minX + usableRight) * 0.5, (minY + maxY) * 0.5, 0);
             for (int i = 0; i < views.Count; i++)
             {
-                int row = i / columns, column = i % columns;
-                XYZ center = new XYZ(column == 0 ? leftCenter : rightCenter,
-                    usableTop - (row + 0.5) * cellHeight, 0);
-                Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, tempCenter);
                 FootingDrawingSheetLayout.ApplyPreferredViewportType(doc, viewport, views[i]);
                 doc.Regenerate();
-
-                FitViewportToCell(doc, views[i], viewport, targetWidth, targetHeight, warnings);
-                viewport.SetBoxCenter(center);
-                doc.Regenerate();
                 FootingDrawingViewportTitles.Center(viewport, warnings);
-                doc.Regenerate();
+                created.Add(viewport);
             }
+            double rightReserveMm = reserveRightForSchedule ? 140.0 : 70.0;
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, created, 10.0, rightReserveMm, 35.0, 5.0);
+            foreach (Viewport vp in created)
+                FootingDrawingViewportTitles.Center(vp, warnings);
+            doc.Regenerate();
         }
 
         private static void FitViewportToCell(Document doc, View view, Viewport viewport,

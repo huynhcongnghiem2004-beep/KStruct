@@ -418,8 +418,12 @@ namespace ColumnRebarPro.V3
             doc.Regenerate();
             BoundingBoxUV outline = sheet.Outline;
             double width = outline.Max.U - outline.Min.U, yCenter = (outline.Max.V + outline.Min.V) / 2;
-            Viewport.Create(doc, sheet.Id, cross.Id, new XYZ(outline.Min.U + width * .28, yCenter, 0));
-            Viewport.Create(doc, sheet.Id, longitudinal.Id, new XYZ(outline.Min.U + width * .72, yCenter, 0));
+            var vps = new List<Viewport>
+            {
+                Viewport.Create(doc, sheet.Id, cross.Id, new XYZ(outline.Min.U + width * .28, yCenter, 0)),
+                Viewport.Create(doc, sheet.Id, longitudinal.Id, new XYZ(outline.Min.U + width * .72, yCenter, 0))
+            };
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, vps);
             Entity entity = new Entity(GetSchema());
             entity.Set(GetSchema().GetField("ColumnUniqueId"), column.UniqueId);
             sheet.SetEntity(entity);
