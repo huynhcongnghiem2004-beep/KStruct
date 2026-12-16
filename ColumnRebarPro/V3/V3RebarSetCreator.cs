@@ -473,19 +473,14 @@ namespace ColumnRebarPro.V3
             XYZ upwardNormal = item.Geometry.X.CrossProduct(item.Geometry.Y).Normalize();
             if (upwardNormal.DotProduct(XYZ.BasisZ) < 0)
                 upwardNormal = -upwardNormal;
-            XYZ xVector=direction*a.DistanceTo(b);
-            double hookExtent=2*Math.Max(type.GetHookLength(startHook.Id),type.GetHookLength(endHook.Id));
-            if(hookExtent<=1e-6)
-                throw new InvalidOperationException("Không xác định được kích thước Hook cho đai phụ; không thể ScaleToBox an toàn.");
-            XYZ scaleOrigin=a-second*(hookExtent/2);
-            XYZ yVector=second*hookExtent;
             var bar = V4AutomaticRebar.Create(doc, RebarStyle.StirrupTie, type,
                 item.Column, upwardNormal,
                 V4AutomaticRebar.Lines(a, b), startHook, endHook,
                 item.Column.Id, "đai phụ/cross-tie");
-            V3RebarShapeFactory.ValidateEnvelope(bar,new[] { scaleOrigin, scaleOrigin+xVector,
-                scaleOrigin+yVector, scaleOrigin+xVector+yVector },
-                V3Units.Ft(25),item.Column.Id,"đai phụ/cross-tie");
+            // Validate the straight cross-tie segment without hooks; hooks are checked
+            // against column concrete cover by ValidateInside below.
+            V3RebarShapeFactory.ValidateEnvelope(bar, new[] { a, b },
+                V3Units.Ft(25), item.Column.Id, "đai phụ/cross-tie", suppressHooks: true);
             V3RebarShapeFactory.ValidateAxis(bar,direction,item.Column.Id,"đai phụ/cross-tie");
             V3RebarBuilder.SetPartition(bar, item.Column.Id);
             if (count >= 2 && length > V3Units.Ft(.1))

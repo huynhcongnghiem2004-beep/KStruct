@@ -121,11 +121,11 @@ namespace ColumnRebarPro.V3
         }
 
         internal static void ValidateEnvelope(Rebar bar, IList<XYZ> expected, double toleranceFt,
-            ElementId columnId, string groupName)
+            ElementId columnId, string groupName, bool suppressHooks = false)
         {
             if (bar == null || expected == null || expected.Count == 0)
                 throw new InvalidOperationException("Cột " + columnId.Value + ": thiếu hình học kiểm tra cho " + groupName + ".");
-            var actual = bar.GetCenterlineCurves(false, false, false,
+            var actual = bar.GetCenterlineCurves(false, suppressHooks, false,
                 MultiplanarOption.IncludeOnlyPlanarCurves, 0)
                 .SelectMany(curve => curve.Tessellate()).ToList();
             if (actual.Count == 0)
