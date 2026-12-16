@@ -132,6 +132,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         if (inner.Count == 2)
                             warnings.Add(view.Name + ": không có reference trung gian cho dim " + (axis == right ? "ngang" : "đứng") + ".");
                         double edge = vertices.Max(p => p.DotProduct(outward));
+                        if (axis == right)
+                        {
+                            // Keep horizontal section dimensions clear below 2D pile symbols when present.
+                            foreach (FamilyInstance pileSym in FootingDrawingDetailState.Annotations(view, host, FootingPileSectionDetailBuilder.Kind)
+                                .OfType<FamilyInstance>().Where(f => !f.IsHidden(view)))
+                            {
+                                BoundingBoxXYZ symBox = pileSym.get_BoundingBox(view);
+                                if (symBox == null) continue;
+                                double symEdge = Math.Max(symBox.Min.DotProduct(outward), symBox.Max.DotProduct(outward));
+                                if (symEdge > edge) edge = symEdge;
+                            }
+                        }
                         double offset = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm * view.Scale, UnitTypeId.Millimeters);
                         double gap = UnitUtils.ConvertToInternalUnits(Math.Max(1, profile.DimensionGapPaperMm) * view.Scale, UnitTypeId.Millimeters);
                         if (inner.Count > 2)
