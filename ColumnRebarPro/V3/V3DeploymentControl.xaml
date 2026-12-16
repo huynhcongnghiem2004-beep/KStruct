@@ -155,11 +155,11 @@
                             </GroupBox>
 
                             <StackPanel Orientation="Horizontal" Margin="0,18,0,6">
-                                <CheckBox x:Name="CrossShowTag" IsChecked="False" Content="Hiện Tag" Margin="0,0,30,0"/>
+                                <CheckBox x:Name="CrossShowTag" IsChecked="True" Content="Hiện Tag" Margin="0,0,30,0"/>
                                 <CheckBox x:Name="CrossShowValue" IsChecked="True" Content="Bảng thép"/>
                             </StackPanel>
                             <CheckBox x:Name="CrossDimensionEnabled" Content="Dimension tiết diện" IsChecked="True" Margin="0,6"/>
-                            <CheckBox x:Name="CrossMainTagEnabled" Content="Multi-Rebar Annotation thép chủ" IsChecked="False" Margin="0,6"/>
+                            <CheckBox x:Name="CrossMainTagEnabled" Content="Multi-Rebar Annotation thép chủ" IsChecked="True" Margin="0,6"/>
                         </StackPanel>
                     </GroupBox>
 

@@ -241,7 +241,18 @@ namespace ColumnRebarPro.V3
                         ? ((CheckBox)FindName(prefix + "ShowValue")).IsChecked == true
                         : ((CheckBox)FindName(prefix + "ShowTag")).IsChecked == true;
                     if (needed && (!(picker.SelectedItem is Choice selected) || selected.Id < 0))
-                        picker.SelectedItem = picker.Items.Cast<Choice>().FirstOrDefault(c => c.Id >= 0);
+                    {
+                        var valid = picker.Items.Cast<Choice>().Where(c => c.Id >= 0).ToList();
+                        Choice preferred = null;
+                        if (suffix == "MainTag")
+                            preferred = valid.FirstOrDefault(c => string.Equals(c.TypeName, prefix == "Long" ? "A3_T_RT_SL&DK_BOT" : "A3_P_RT_SL&DK_BOT", StringComparison.OrdinalIgnoreCase))
+                                ?? valid.FirstOrDefault(c => c.TypeName.IndexOf("SL&DK", StringComparison.OrdinalIgnoreCase) >= 0)
+                                ?? valid.FirstOrDefault(c => c.TypeName.IndexOf("Group", StringComparison.OrdinalIgnoreCase) < 0);
+                        else if (suffix == "StirrupTag")
+                            preferred = valid.FirstOrDefault(c => string.Equals(c.TypeName, prefix == "Long" ? "A3_T_RT_DK&KC_MID" : "A3_P_RT_DK&KC_MID", StringComparison.OrdinalIgnoreCase))
+                                ?? valid.FirstOrDefault(c => c.TypeName.IndexOf("DK&KC", StringComparison.OrdinalIgnoreCase) >= 0);
+                        picker.SelectedItem = preferred ?? valid.FirstOrDefault();
+                    }
                 }
             }
         }
@@ -433,6 +444,18 @@ namespace ColumnRebarPro.V3
                         if (choice != null) box.SelectedItem = choice;
                         else { box.SelectedIndex = -1; missing++; }
                     }
+                }
+
+                // Nếu cấu hình cũ lỡ fallback sang tag Group '#BS-Rebar Tag 2mm' (dễ hiển thị trống 'Ø[]'),
+                // tự chuyển sang tag SL&DK chuẩn A3 nếu có trong project.
+                if (CrossMainTag.SelectedItem is Choice savedCrossMain &&
+                    savedCrossMain.FamilyName.IndexOf("#BS-Rebar Tag", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                    savedCrossMain.TypeName.IndexOf("Group", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    var better = CrossMainTag.Items.Cast<Choice>().FirstOrDefault(c => c.Id >= 0 &&
+                        (string.Equals(c.TypeName, "A3_P_RT_SL&DK_BOT", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(c.TypeName, "A3_T_RT_SL&DK_BOT", StringComparison.OrdinalIgnoreCase)));
+                    if (better != null) CrossMainTag.SelectedItem = better;
                 }
 
                 // Migrate legacy coupled switches without changing saved output.
