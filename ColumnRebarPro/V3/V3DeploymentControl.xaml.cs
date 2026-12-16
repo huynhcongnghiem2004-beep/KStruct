@@ -302,26 +302,45 @@ namespace ColumnRebarPro.V3
 
         private void ApplyDrawingDefaults()
         {
-            var defaults = new Dictionary<string, string>
+            var defaults = new Dictionary<string, string[]>
             {
-                { "LongSectionType", "BS-04-MCD-CT-Column" },
-                { "LongTemplate", "BS-19-MCD-CT-Cột" },
-                { "CrossTemplate", "BS-20-MCN-CT-Cột" },
-                { "LongStirrupTag", "A3_T_RT_DK&KC_MID" },
-                { "CrossStirrupTag", "A3_P_RT_DK&KC_MID" },
-                { "CrossMainTag", "A3_P_RT_NhomThepBS_MID" },
-                { "CrossDimension", "@BS-Dim A3" },
-                { "LongDimension", "@BS-Dim A3" }
+                { "LongSectionType", new[] { "BS-04-MCD-CT-Column" } },
+                { "LongTemplate", new[] { "BS-19-MCD-CT-Cột" } },
+                { "CrossTemplate", new[] { "BS-20-MCN-CT-Cột" } },
+                { "LongStirrupTag", new[] { "A3_T_RT_DK&KC_MID", "A3_P_RT_DK&KC_MID" } },
+                { "LongMainTag", new[] { "A3_T_RT_SL&DK_BOT", "A3_P_RT_SL&DK_BOT", "A3_P_MRA_Group&DK_BOT 2" } },
+                { "CrossStirrupTag", new[] { "A3_P_RT_DK&KC_MID", "A3_T_RT_DK&KC_MID" } },
+                { "CrossMainTag", new[] { "A3_P_RT_SL&DK_BOT", "A3_T_RT_SL&DK_BOT", "A3_P_RT_NhomThepBS_MID" } },
+                { "CrossDimension", new[] { "@BS-Dim A3", "IR_ 2.0" } },
+                { "LongDimension", new[] { "@BS-Dim A3", "IR_ 2.0" } }
             };
 
             foreach (var setting in defaults)
             {
                 var box = (ComboBox)FindName(setting.Key);
-                var matches = box.Items.Cast<Choice>().Where(c => c.Id >= 0 &&
-                    (string.Equals(c.TypeName, setting.Value, StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(c.FamilyName, setting.Value, StringComparison.OrdinalIgnoreCase))).ToList();
-                if (matches.Count == 1) box.SelectedItem = matches[0];
+                if (box == null) continue;
+                foreach (string candidate in setting.Value)
+                {
+                    var matches = box.Items.Cast<Choice>().Where(c => c.Id >= 0 &&
+                        (string.Equals(c.TypeName, candidate, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(c.FamilyName, candidate, StringComparison.OrdinalIgnoreCase))).ToList();
+                    if (matches.Count >= 1)
+                    {
+                        box.SelectedItem = matches[0];
+                        break;
+                    }
+                }
             }
+
+            // Ưu tiên Break Line 1-50 chuẩn Mr. Khoa cho mặt cắt dọc tỷ lệ 1:50.
+            var breakChoices = LongBreakLine.Items.Cast<Choice>().Where(c => c.Id >= 0).ToList();
+            var preferredBreak = breakChoices.FirstOrDefault(c =>
+                c.FamilyName.IndexOf("Break Line", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                string.Equals(c.TypeName, "1-50", StringComparison.OrdinalIgnoreCase))
+                ?? breakChoices.FirstOrDefault(c =>
+                c.FamilyName.IndexOf("BreakLine", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                string.Equals(c.TypeName, "1-50", StringComparison.OrdinalIgnoreCase));
+            if (preferredBreak != null) LongBreakLine.SelectedItem = preferredBreak;
         }
 
         private static bool MatchesIdentity(Choice choice, DeploymentSettingEntry entry)

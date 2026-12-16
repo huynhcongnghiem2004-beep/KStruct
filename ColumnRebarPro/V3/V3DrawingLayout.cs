@@ -34,14 +34,17 @@ namespace ColumnRebarPro.V3
             foreach(var w in works)
                 foreach(double a in new[]{-w.Geometry.Width/2,w.Geometry.Width/2})
                     foreach(double b in new[]{-w.Geometry.Depth/2,w.Geometry.Depth/2})points.Add(w.Geometry.At(a,b,0)-new XYZ(origin.X,origin.Y,0));
+            var ordered=works.OrderBy(w=>w.Geometry.Bottom).ToList();
+            double? footingBottomZ = ResolveFootingBottomZ(doc, ordered[0]);
             double bottom=works.Min(w=>w.Geometry.Bottom);
+            if(footingBottomZ.HasValue) bottom=Math.Min(bottom, footingBottomZ.Value);
             double top=works.Max(w=>w.Geometry.Top+V3Units.Ft(w.Config.StarterBars
                 ? (w.OutgoingStarterLengthMm > 0 ? w.OutgoingStarterLengthMm : w.Config.StarterLength)
                 : 0));
-            var partitions=new HashSet<string>(works.Select(w=>V3RebarBuilder.Partition(w.Column.Id)));
             foreach(var bar in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>())
             {
-                if(!partitions.Contains(bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString()))continue;
+                string part = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString();
+                if(!works.Any(w => V3RebarOwnership.Matches(w.Column.Id.Value, part))) continue;
                 var box=bar.get_BoundingBox(null);if(box==null)continue;
                 foreach(double bx in new[]{box.Min.X,box.Max.X})
                 foreach(double by in new[]{box.Min.Y,box.Max.Y})
@@ -51,6 +54,7 @@ namespace ColumnRebarPro.V3
                     points.Add(p-new XYZ(origin.X,origin.Y,0));bottom=Math.Min(bottom,p.Z);top=Math.Max(top,p.Z);
                 }
             }
+            if(footingBottomZ.HasValue) bottom=Math.Min(bottom, footingBottomZ.Value);
             double minX=points.Min(p=>p.DotProduct(x)),maxX=points.Max(p=>p.DotProduct(x));
             double minY=points.Min(p=>p.DotProduct(y)),maxY=points.Max(p=>p.DotProduct(y));
             var aggregate=new V3Geometry {
@@ -60,14 +64,15 @@ namespace ColumnRebarPro.V3
             var overview=new V3SegmentWork {Column=first.Column,Segment=first.Segment,Geometry=aggregate,Config=first.Config};
             longitudinal=Section(doc,overview,"Long",aggregate.Bottom,top);
             string mark=first.Column.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
-            longitudinal.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(string.IsNullOrWhiteSpace(mark)?"MẶT CẮT DỌC TUYẾN CỘT":mark.Trim()+"_MCD1");
+            string safeMark = SafeDrawingLabel(mark);
+            string markName = string.IsNullOrWhiteSpace(safeMark) ? ("C" + first.Column.Id.Value) : safeMark;
+            longitudinal.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(string.IsNullOrWhiteSpace(mark)?"MẶT CẮT DỌC TUYẾN CỘT":markName+"_MCD1");
             doc.Regenerate();
             foreach(var w in works) { Annotate(doc,w,longitudinal,"Long"); ZoneDetail(doc,w,longitudinal); StarterDim(doc,w,longitudinal); }
             BreakLines(doc,works,longitudinal);
             DrawBarShapes(doc,works,longitudinal,aggregate);
-            var ordered=works.OrderBy(w=>w.Geometry.Bottom).ToList();
-            FitCrop(doc,longitudinal);
-            var sections=new List<View>();int index=2;
+            FitCrop(doc,longitudinal,null,footingBottomZ);
+            var sections=new List<View>();int mcnIndex=1;
             foreach(var w in ordered)
             {
                 // Each story has a mid-height cut and a cut near the upper joint.
@@ -80,9 +85,9 @@ namespace ColumnRebarPro.V3
                 foreach(var level in levels)
                 {
                     var cross=Section(doc,w,"Cross",level.Item2,w.Geometry.Top);
-                    cross.Name = UniqueViewName(doc, "MC-" + index + "-" + index);
-                    cross.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(
-                        "MC: "+index+"-"+index+" "+level.Item1);
+                    string crossTitle = markName + "_MCN" + mcnIndex;
+                    cross.Name = UniqueViewName(doc, crossTitle);
+                    cross.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION)?.Set(crossTitle);
                     doc.Regenerate();Annotate(doc,w,cross,"Cross");
                     var table = B("CrossShowValue") ? FamilySectionTable(doc, w, cross) : null;
                     FitCrop(doc, cross, table);
@@ -99,9 +104,9 @@ namespace ColumnRebarPro.V3
                             throw new InvalidOperationException("Project chưa có Text Note Type để đánh dấu mặt cắt trong review.");
                         XYZ labelPosition = cut + longitudinal.RightDirection * V3DrawStyle.P(longitudinal, 1)
                             + longitudinal.UpDirection * V3DrawStyle.P(longitudinal, 2);
-                        TextNote.Create(doc, longitudinal.Id, labelPosition, index + "-" + index, textType);
+                        TextNote.Create(doc, longitudinal.Id, labelPosition, mcnIndex + "-" + mcnIndex, textType);
                     }
-                    sections.Add(cross);index++;
+                    sections.Add(cross);mcnIndex++;
                 }
             }
             return sections;
@@ -111,7 +116,7 @@ namespace ColumnRebarPro.V3
         private void InspectCompleteSheetLayout(Document doc, ViewSheet sheet)
         {
             doc.Regenerate();
-            double pad = V3Units.Ft(20);
+            double pad = V3Units.Ft(12);
             double reserve = V3Units.Ft(double.Parse(S("SheetRightMargin"),
                 System.Globalization.CultureInfo.InvariantCulture));
             var outline = sheet.Outline;
@@ -424,12 +429,15 @@ namespace ColumnRebarPro.V3
         private void PlaceStack(Document doc,ViewSheet sheet,View longitudinal,IList<View> sections)
         {
             var bounds=sheet.Outline;
-            double pad=V3Units.Ft(20),gap=V3Units.Ft(15);
+            double pad=V3Units.Ft(12),gap=V3Units.Ft(12);
             double reserve=V3Units.Ft(double.Parse(S("SheetRightMargin"),System.Globalization.CultureInfo.InvariantCulture));
             double left=bounds.Min.U+pad,right=bounds.Max.U-pad-reserve,bottom=bounds.Min.V+pad,top=bounds.Max.V-pad;
             if(right<=left)throw new InvalidOperationException("Vùng chừa khung tên vượt bề rộng sheet.");
             var longPort=Viewport.Create(doc,sheet.Id,longitudinal.Id,XYZ.Zero);
-            var ports=sections.Select(v=>Viewport.Create(doc,sheet.Id,v.Id,XYZ.Zero)).ToList();doc.Regenerate();
+            ApplyViewportType(doc, longPort, "BS - Tên view MB, MĐ");
+            var ports=sections.Select(v=>Viewport.Create(doc,sheet.Id,v.Id,XYZ.Zero)).ToList();
+            foreach (var p in ports) ApplyViewportType(doc, p, "BS - Tên view MC");
+            doc.Regenerate();
             var longBox=longPort.GetBoxOutline();double longWidth=longBox.MaximumPoint.X-longBox.MinimumPoint.X;
             double longHeight=longBox.MaximumPoint.Y-longBox.MinimumPoint.Y;
             var widths=ports.Select(p=>p.GetBoxOutline().MaximumPoint.X-p.GetBoxOutline().MinimumPoint.X).ToList();
@@ -484,6 +492,26 @@ namespace ColumnRebarPro.V3
 
             // Không tự chèn schedule đầu tiên của project: nó có thể thống kê toàn mô hình,
             // không giới hạn vào tuyến cột đang triển khai. Tạo schedule riêng qua nút nhóm "Tạo thép cột".
+        }
+
+        private static void ApplyViewportType(Document doc, Viewport viewport, params string[] preferredNames)
+        {
+            if (doc == null || viewport == null || preferredNames == null || preferredNames.Length == 0) return;
+            var validIds = viewport.GetValidTypes();
+            if (validIds == null || validIds.Count == 0) return;
+            foreach (string preferred in preferredNames)
+            {
+                if (string.IsNullOrWhiteSpace(preferred)) continue;
+                foreach (ElementId typeId in validIds)
+                {
+                    Element type = doc.GetElement(typeId);
+                    if (type != null && string.Equals(type.Name?.Trim(), preferred.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (viewport.GetTypeId() != typeId) viewport.ChangeTypeId(typeId);
+                        return;
+                    }
+                }
+            }
         }
     }
 }

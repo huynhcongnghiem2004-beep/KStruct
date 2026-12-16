@@ -132,9 +132,9 @@ namespace ColumnRebarPro.V3
 
         private static bool HasV3Rebar(Document doc, ElementId columnId)
         {
-            string partition = V3RebarBuilder.Partition(columnId);
             return new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
-                .Any(bar => bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString() == partition);
+                .Any(bar => V3RebarOwnership.Matches(columnId.Value,
+                    bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString()));
         }
 
         private static string GetLabel(IList<V3SegmentWork> works)

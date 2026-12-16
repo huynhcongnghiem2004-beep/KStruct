@@ -84,19 +84,10 @@ namespace ColumnRebarPro.V3
                 }
             }
 
-            // 2) Móng đỡ cột: cắt phía dưới đáy móng (móng chứa cao độ chân cột; cọc nằm dưới nên không bị lấy).
+            // 2) Móng đỡ cột: cắt ngay tại đáy đài móng (loại trừ cọc lồng bên dưới để không kéo crop xuống đáy cọc).
             V3SegmentWork lowest = works.OrderBy(w => w.Geometry.Bottom).First();
             double[] lowCol = columnSpan(lowest);
-            double? cutZ = null;
-            foreach (Element foundation in new FilteredElementCollector(doc, view.Id)
-                .OfCategory(BuiltInCategory.OST_StructuralFoundation).WhereElementIsNotElementType())
-            {
-                double[] ext = extent(foundation);
-                if (ext == null) continue;
-                bool holdsColumnBase = lowest.Geometry.Bottom >= ext[2] - tol && lowest.Geometry.Bottom <= ext[3] + tol;
-                bool touchesR = ext[1] >= lowCol[0] - tol && ext[0] <= lowCol[1] + tol;
-                if (holdsColumnBase && touchesR) cutZ = cutZ.HasValue ? Math.Min(cutZ.Value, ext[2]) : ext[2];
-            }
+            double? cutZ = ResolveFootingBottomZ(doc, lowest);
             if (cutZ.HasValue)
             {
                 XYZ a = P(lowCol[0] - off, cutZ.Value), b = P(lowCol[1] + off, cutZ.Value);   // hướng sang phải: phía phải của hướng vẽ = phía dưới
@@ -104,12 +95,117 @@ namespace ColumnRebarPro.V3
             }
 
             if (touched.Count == 0) return;
-            // Mở rộng crop để chứa phần dầm còn lại, móng và đường cắt.
+            // Mở rộng crop để chứa phần dầm còn lại, móng và đường cắt; không hạ đáy crop quá đáy đài móng.
             var box = view.CropBox; Transform inv = box.Transform.Inverse;
             var local = touched.Select(p => inv.OfPoint(p)).ToList();
-            box.Min = new XYZ(Math.Min(box.Min.X, local.Min(p => p.X) - pad), Math.Min(box.Min.Y, local.Min(p => p.Y) - pad), box.Min.Z);
+            double minLocalY = Math.Min(box.Min.Y, local.Min(p => p.Y) - pad);
+            if (cutZ.HasValue)
+            {
+                double footingLocalY = inv.OfPoint(P(baseR, cutZ.Value)).Y;
+                minLocalY = Math.Max(minLocalY, footingLocalY - V3Units.Ft(3 * view.Scale));
+            }
+            box.Min = new XYZ(Math.Min(box.Min.X, local.Min(p => p.X) - pad), minLocalY, box.Min.Z);
             box.Max = new XYZ(Math.Max(box.Max.X, local.Max(p => p.X) + pad), Math.Max(box.Max.Y, local.Max(p => p.Y) + pad), box.Max.Z);
             view.CropBox = box;
+        }
+
+        // Xác định cao độ đáy đài móng đỡ chân cột (tính theo solid đài + bê tông lót của móng chủ,
+        // loại trừ cọc lồng/solid mảnh dài để mặt cắt dọc crop gọn ngay đáy móng).
+        internal static double? ResolveFootingBottomZ(Document doc, V3SegmentWork lowest)
+        {
+            if (doc == null || lowest == null || lowest.Geometry == null) return null;
+            XYZ center = lowest.Geometry.Center;
+            double colBottom = lowest.Geometry.Bottom;
+            double xyTol = V3Units.Ft(100);
+            double zTol = V3Units.Ft(100);
+            double maxCapHeight = V3Units.Ft(3000);
+            double? bestBottom = null;
+
+            foreach (FamilyInstance foundation in new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_StructuralFoundation)
+                .WhereElementIsNotElementType()
+                .OfType<FamilyInstance>())
+            {
+                if (foundation.SuperComponent != null) continue;
+                BoundingBoxXYZ fbb = foundation.get_BoundingBox(null);
+                if (fbb == null) continue;
+                bool touchesXY = fbb.Max.X >= center.X - lowest.Geometry.Width / 2 - xyTol &&
+                                 fbb.Min.X <= center.X + lowest.Geometry.Width / 2 + xyTol &&
+                                 fbb.Max.Y >= center.Y - lowest.Geometry.Depth / 2 - xyTol &&
+                                 fbb.Min.Y <= center.Y + lowest.Geometry.Depth / 2 + xyTol;
+                bool holdsBase = colBottom >= fbb.Min.Z - zTol && colBottom <= fbb.Max.Z + zTol;
+                if (!touchesXY || !holdsBase) continue;
+
+                double? capMinZ = ResolveOwnCapSolidsMinZ(foundation, colBottom, maxCapHeight);
+                if (!capMinZ.HasValue)
+                {
+                    double thickness = ReadFootingThickness(foundation);
+                    if (thickness > 0 && thickness <= maxCapHeight)
+                        capMinZ = colBottom - thickness;
+                    else if (colBottom - fbb.Min.Z <= maxCapHeight)
+                        capMinZ = fbb.Min.Z;
+                }
+                if (capMinZ.HasValue)
+                    bestBottom = bestBottom.HasValue ? Math.Min(bestBottom.Value, capMinZ.Value) : capMinZ.Value;
+            }
+            return bestBottom;
+        }
+
+        private static double? ResolveOwnCapSolidsMinZ(FamilyInstance foundation, double colBottom, double maxCapHeight)
+        {
+            GeometryElement geo = foundation.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine, IncludeNonVisibleObjects = false });
+            if (geo == null) return null;
+            double? minZ = null;
+            Action<GeometryElement, Transform> visit = null;
+            visit = (g, tr) =>
+            {
+                foreach (GeometryObject obj in g)
+                {
+                    Solid solid = obj as Solid;
+                    if (solid != null && solid.Volume > 1e-6)
+                    {
+                        BoundingBoxXYZ sbb = solid.GetBoundingBox();
+                        if (sbb != null)
+                        {
+                            Transform t = tr.Multiply(sbb.Transform);
+                            double x0 = double.MaxValue, x1 = double.MinValue;
+                            double y0 = double.MaxValue, y1 = double.MinValue;
+                            double z0 = double.MaxValue, z1 = double.MinValue;
+                            foreach (double x in new[] { sbb.Min.X, sbb.Max.X })
+                                foreach (double y in new[] { sbb.Min.Y, sbb.Max.Y })
+                                    foreach (double z in new[] { sbb.Min.Z, sbb.Max.Z })
+                                    {
+                                        XYZ p = t.OfPoint(new XYZ(x, y, z));
+                                        if (p.X < x0) x0 = p.X; if (p.X > x1) x1 = p.X;
+                                        if (p.Y < y0) y0 = p.Y; if (p.Y > y1) y1 = p.Y;
+                                        if (p.Z < z0) z0 = p.Z; if (p.Z > z1) z1 = p.Z;
+                                    }
+                            double h = z1 - z0;
+                            double planSpan = Math.Max(x1 - x0, y1 - y0);
+                            bool looksLikeDeepPile = h > maxCapHeight || (h > V3Units.Ft(1500) && h > planSpan * 2.5);
+                            if (!looksLikeDeepPile && z0 <= colBottom + V3Units.Ft(50) && colBottom - z0 <= maxCapHeight)
+                                minZ = minZ.HasValue ? Math.Min(minZ.Value, z0) : z0;
+                        }
+                    }
+                    GeometryInstance gi = obj as GeometryInstance;
+                    if (gi != null) visit(gi.GetInstanceGeometry(), tr);
+                }
+            };
+            visit(geo, Transform.Identity);
+            return minZ;
+        }
+
+        private static double ReadFootingThickness(FamilyInstance foundation)
+        {
+            foreach (string name in new[] { "High Foundation", "Foundation Thickness", "Thickness", "H" })
+            {
+                Parameter p = foundation.LookupParameter(name) ?? foundation.Symbol?.LookupParameter(name);
+                if (p != null && p.StorageType == StorageType.Double && p.AsDouble() > 1e-6)
+                    return p.AsDouble();
+            }
+            Parameter builtIn = foundation.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS)
+                ?? foundation.Symbol?.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS);
+            return builtIn != null && builtIn.StorageType == StorageType.Double ? builtIn.AsDouble() : 0;
         }
 
         private void PlaceBreak(Document doc, ViewSection view, FamilySymbol symbol, XYZ a, XYZ b, bool vertical, List<XYZ> touched)

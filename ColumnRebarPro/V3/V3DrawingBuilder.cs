@@ -288,9 +288,8 @@ namespace ColumnRebarPro.V3
             string markName = string.IsNullOrWhiteSpace(safeMark) ? ("C" + work.Column.Id.Value) : safeMark;
 
             string viewName = prefix == "Cross"
-                ? "MC-" + work.Column.Id.Value.ToString(CultureInfo.InvariantCulture) + "-" +
-                  work.Column.Id.Value.ToString(CultureInfo.InvariantCulture)
-                : markName + " MCD1";
+                ? markName + "_MCN_" + work.Column.Id.Value.ToString(CultureInfo.InvariantCulture)
+                : markName + "_MCD1";
             // Các tầng cùng Mark nên tên view phải được làm duy nhất, nếu không Revit báo trùng tên.
             view.Name = UniqueViewName(doc, viewName);
 
@@ -472,14 +471,14 @@ namespace ColumnRebarPro.V3
 
         private static List<Rebar> ColumnRebars(Document doc, V3SegmentWork work, View view)
         {
-            string partition = V3RebarBuilder.Partition(work.Column.Id);
+            long colId = work.Column.Id.Value;
             var result = new List<Rebar>();
             foreach (Element element in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Rebar)))
             {
                 var bar = element as Rebar;
                 if (bar == null) continue;
                 Parameter p = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                if (p == null || p.AsString() != partition) continue;
+                if (p == null || !V3RebarOwnership.Matches(colId, p.AsString())) continue;
                 result.Add(bar);
             }
             return result;

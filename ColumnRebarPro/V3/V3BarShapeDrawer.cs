@@ -26,13 +26,12 @@ namespace ColumnRebarPro.V3
 
         private List<BarShape> CollectBarShapes(Document doc, IList<V3SegmentWork> works)
         {
-            var partitions = new HashSet<string>(works.Select(w => V3RebarBuilder.Partition(w.Column.Id)));
             var map = new Dictionary<string, BarShape>();
             double minExtent = V3Units.Ft(300);   // loại đai / đai phụ (không có phương đứng)
             foreach (var r in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>())
             {
                 var part = r.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                if (part == null || !partitions.Contains(part.AsString())) continue;
+                if (part == null || !works.Any(w => V3RebarOwnership.Matches(w.Column.Id.Value, part.AsString()))) continue;
 
                 IList<Curve> curves;
                 try { curves = r.GetCenterlineCurves(false, true, true, r.IsRebarFreeForm() ? MultiplanarOption.IncludeAllMultiplanarCurves : MultiplanarOption.IncludeOnlyPlanarCurves, 0); }
@@ -166,8 +165,8 @@ namespace ColumnRebarPro.V3
                 }
 
                 }
-                // 3) Rebar Tag đặt bên P/T theo token trong tên loại đã chọn, dùng Free End.
-                //    Mác, số lượng, đường kính, chiều dài do family tag quyết định.
+                // 3) Rebar Tag thép chủ trên MCD theo chuẩn Mr. Khoa: Leader = False, Attached, Orient = Vertical.
+                //    Đặt dọc sát đường khai triển thép chủ, tránh chồng lấn giữa các thanh.
                 double bestLen = 0, midZ = (sh.MinZ + sh.MaxZ) / 2;
                 for (int i = 0; i + 1 < sh.Pts.Count; i++)
                 {
@@ -179,16 +178,9 @@ namespace ColumnRebarPro.V3
                 if (tagSymbol != null && AnnotationEnabled("LongBendingTagEnabled", "LongShowValue"))
                 {
                     if (!tagSymbol.IsActive) { tagSymbol.Activate(); doc.Regenerate(); }
-                    V3TagHorizontalSide side = V3TagPlacement.Resolve(tagSymbol.FamilyName, tagSymbol.Name,
-                        V3TagHorizontalSide.Right);
-                    double sideX = side == V3TagHorizontalSide.Right
-                        ? xs + sh.LateralMax
-                        : xs + sh.LateralMin;
-                    XYZ anchor = P(sideX, midZ);
-                    XYZ head = anchor + right * ((int)side *
-                        KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 15));
+                    XYZ head = P(xs + sh.LateralMax + V3Units.Ft(2.5 * s), midZ);
                     head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
-                        view, head, occupiedTagHeads, 5);
+                        view, head, occupiedTagHeads, 6);
                     var sub = sh.Bar.GetSubelements().FirstOrDefault();
                     var candidates = new List<Reference>();
                     if (sub != null) candidates.Add(sub.GetReference());
@@ -202,11 +194,10 @@ namespace ColumnRebarPro.V3
                             step.Start();
                             try
                             {
-                                var tag = IndependentTag.Create(doc, tagType, view.Id, candidate, true,
-                                    TagOrientation.Horizontal, anchor);
-                                Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidate;
-                                KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
-                                V3TagValidator.FreeEnd(doc, view, tag, taggedRef, anchor, head, false);
+                                var tag = IndependentTag.Create(doc, tagType, view.Id, candidate, false,
+                                    TagOrientation.Vertical, head);
+                                tag.HasLeader = false;
+                                tag.TagHeadPosition = head;
                                 step.Commit();
                                 tagged = true;
                                 break;
@@ -223,11 +214,9 @@ namespace ColumnRebarPro.V3
                         throw new InvalidOperationException("Không thể gắn Tag khai triển thép dọc: " + lastTagEx.Message, lastTagEx);
                     occupiedTagHeads.Add(head);
                     touched.Add(head);
-                    XYZ tagFar = head + right *
-                        (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s));
+                    XYZ tagFar = head + right * V3Units.Ft(5.0 * s);
                     touched.Add(tagFar);
-                    if (side == V3TagHorizontalSide.Right)
-                        rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
+                    rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
                 }
 
                 cursor = rightEdge + V3Units.Ft((bendingDim ? 12 : 6) * s);
