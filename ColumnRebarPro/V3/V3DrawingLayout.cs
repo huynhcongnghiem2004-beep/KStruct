@@ -71,7 +71,7 @@ namespace ColumnRebarPro.V3
             foreach(var w in works) { Annotate(doc,w,longitudinal,"Long"); ZoneDetail(doc,w,longitudinal); StarterDim(doc,w,longitudinal); }
             BreakLines(doc,works,longitudinal);
             DrawBarShapes(doc,works,longitudinal,aggregate);
-            FitCrop(doc,longitudinal,null,footingBottomZ);
+            FitLongitudinalCrop(doc,longitudinal,aggregate,footingBottomZ);
             var sections=new List<View>();int mcnIndex=1;
             var keepReferenceViewers = new HashSet<long>();
             foreach(var w in ordered)
