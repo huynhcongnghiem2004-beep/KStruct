@@ -18,8 +18,13 @@ namespace SDK_HD.KStruct.NativeRebar
             Document doc = ui.Document;
             try
             {
-                string folder = Path.Combine(Path.GetDirectoryName(typeof(LoadUBootSlabFamiliesCommand).Assembly.Location),
-                    "Resources", "SlabModules", "UBoot");
+                string assemblyLocation = typeof(LoadUBootSlabFamiliesCommand).Assembly.Location;
+                string baseDir = !string.IsNullOrWhiteSpace(assemblyLocation)
+                    ? Path.GetDirectoryName(assemblyLocation)
+                    : Environment.GetEnvironmentVariable("KSTRUCT_ASSEMBLY_DIR");
+                if (string.IsNullOrWhiteSpace(baseDir))
+                    throw new DirectoryNotFoundException("Không xác định được thư mục chứa tài nguyên KStruct.");
+                string folder = Path.Combine(baseDir, "Resources", "SlabModules", "UBoot");
                 if (!Directory.Exists(folder))
                     throw new DirectoryNotFoundException("Không tìm thấy tài nguyên family U-Boot đi kèm KStruct: " + folder);
                 string[] files = Directory.GetFiles(folder, "BS_UBoot_*_Solid.rfa", SearchOption.TopDirectoryOnly)

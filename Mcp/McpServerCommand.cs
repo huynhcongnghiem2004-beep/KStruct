@@ -56,7 +56,10 @@ namespace SDK_HD.KStruct.Mcp
                 }
                 else if (choice == TaskDialogResult.CommandLink2)
                 {
-                    string dllDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
+                    string asmLocation = Assembly.GetExecutingAssembly().Location;
+                    string dllDir = !string.IsNullOrWhiteSpace(asmLocation)
+                        ? Path.GetDirectoryName(asmLocation) ?? string.Empty
+                        : Environment.GetEnvironmentVariable("KSTRUCT_ASSEMBLY_DIR") ?? string.Empty;
                     string serverPath = Path.Combine(
                         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                         "KStruct", "McpServer", "revit-mcp-server.js");

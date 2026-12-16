@@ -27,6 +27,8 @@ jobs:
           $global:LASTEXITCODE = 0
       - name: Check Ribbon command registration
         run: dotnet run --project tests/RibbonRegistration/RibbonRegistration.csproj --configuration Release
+      - name: Check Hot-Reload Loader shadow-copy and reload behavior
+        run: dotnet run --project tests/HotReloadLoader/HotReloadLoader.csproj --configuration Release
       - name: Check Revit MCP protocol and Node.js proxy
         run: dotnet run --project tests/McpProtocol/McpProtocol.csproj --configuration Release
       - name: Test column tag geometry validation policy
@@ -64,6 +66,11 @@ jobs:
         shell: pwsh
         run: |
           dotnet build KStruct.csproj --configuration Release "/p:RevitInstallDir=$env:REVIT_REFERENCE_DIR" -bl:revit2024-build.binlog 2>&1 | Tee-Object -FilePath revit2024-build.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Hot-Reload Loader against Revit 2024
+        shell: pwsh
+        run: |
+          dotnet build Loader/KStruct.Loader.csproj --configuration Release "/p:RevitInstallDir=$env:REVIT_REFERENCE_DIR"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile column WPF fixture
         shell: pwsh

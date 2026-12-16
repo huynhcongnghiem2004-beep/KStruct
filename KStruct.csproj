@@ -39,6 +39,7 @@
   <ItemGroup>
     <Compile Remove="BimSpeedStructureColumnDesignPort\**\*.cs" />
     <Compile Remove="thepmong\BottomLayerTests.cs" />
+    <Compile Remove="Loader\**\*.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Page Remove="tests\**\*.xaml" />
     <Compile Remove="BimSpeedStructureBeamDesign\**\*.cs" />

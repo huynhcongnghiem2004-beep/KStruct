@@ -56,3 +56,12 @@ KStruct tích hợp sẵn cầu nối MCP (`Mcp/RevitMcpBridge.cs`) lắng nghe 
 
 - Cài đặt proxy và đăng ký server `revit` cho Antigravity (`~/.gemini/config/mcp_config.json`): `powershell -ExecutionPolicy Bypass -File Mcp/Install-RevitMcp.ps1`
 - Kiểm tra độc lập giao thức JSON, TCP và Node.js STDIO proxy: `dotnet run --project tests/McpProtocol/McpProtocol.csproj --configuration Release`
+
+## Build & Hot-Reload không cần đóng Revit
+
+`Loader/KStruct.Loader.csproj` tạo lớp nạp trung gian (Shadow-Copy + Hot-Reload) để Revit chỉ khóa `KStruct.Loader.dll` cố định, không khóa `bin\Debug\KStruct.dll`.
+
+- Cài đặt 1 lần (đóng Revit trước khi chạy): `powershell -ExecutionPolicy Bypass -File Loader/Install-KStructLoader.ps1`
+- Sau khi mở lại Revit, mỗi lần sửa mã nguồn chỉ cần chạy `powershell -ExecutionPolicy Bypass -File Build-Debug.ps1` (hoặc `dotnet build KStruct.csproj -c Debug`) **ngay khi Revit đang mở** rồi bấm lại nút lệnh trên tab **KStruct** để chạy bản DLL mới.
+- Lưu ý giới hạn .NET Framework 4.8: thêm/xóa nút trên Ribbon, sửa `OnStartup`/MCP Bridge hoặc sửa XAML vẫn cần mở lại Revit.
+- Kiểm tra độc lập cơ chế Shadow-Copy & Hot-Reload: `dotnet run --project tests/HotReloadLoader/HotReloadLoader.csproj --configuration Release`

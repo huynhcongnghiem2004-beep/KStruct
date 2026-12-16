@@ -1,8 +1,29 @@
 $ErrorActionPreference = 'Stop'
 
+$outputDir = Join-Path $PSScriptRoot 'bin\Debug'
+$assemblyPath = Join-Path $outputDir 'KStruct.dll'
+
+function Test-FileLocked {
+    param([string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        return $false
+    }
+    try {
+        $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+        $stream.Dispose()
+        return $false
+    }
+    catch [IO.IOException] {
+        return $true
+    }
+}
+
 $revit = Get-Process -Name Revit -ErrorAction SilentlyContinue
 if ($revit) {
-    throw 'Close Revit before building Debug; Revit is loading and locking KStruct.dll in bin\Debug.'
+    if (Test-FileLocked -Path $assemblyPath) {
+        throw "Revit is locking $assemblyPath. Close Revit once, or run .\Loader\Install-KStructLoader.ps1 to enable building and hot-reloading without closing Revit."
+    }
+    Write-Host 'Revit is running, and bin\Debug\KStruct.dll is unlocked (Hot-Reload Loader active). Building...'
 }
 
 $project = Join-Path $PSScriptRoot 'KStruct.csproj'
@@ -11,8 +32,6 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-$outputDir = Join-Path $PSScriptRoot 'bin\Debug'
-$assemblyPath = Join-Path $outputDir 'KStruct.dll'
 if (-not (Test-Path $assemblyPath)) {
     throw "KStruct build output was not found: $assemblyPath"
 }
