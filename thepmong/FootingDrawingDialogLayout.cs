@@ -486,9 +486,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             viewsBox.Children.Add(viewsHeader);
             var cutChecks = new WrapPanel();
             _callouts.Margin = new Thickness(0, 2, 14, 2);
+            _planRing.Content = "Mặt bằng thép Vòng"; _planRing.Margin = new Thickness(0, 2, 14, 2);
             _detailA.Content = "Mặt cắt A–A"; _detailA.Margin = new Thickness(0, 2, 14, 2);
             _detailB.Content = "Mặt cắt B–B"; _detailB.Margin = new Thickness(0, 2, 0, 2);
             cutChecks.Children.Add(_callouts);
+            cutChecks.Children.Add(_planRing);
             cutChecks.Children.Add(_detailA);
             cutChecks.Children.Add(_detailB);
             viewsBox.Children.Add(cutChecks);
@@ -1184,6 +1186,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 var views = new List<Tuple<string, string, string>> { Tuple.Create("MB THÉP DƯỚI - " + mark, pScale, "planBot") };
                 if (isPile) views.Add(Tuple.Create("MB THÉP TRÊN - " + mark, pScale, "planTop"));
+                if (_planRing.IsChecked == true) views.Add(Tuple.Create("MB THÉP VÒNG - " + mark, pScale, "planTop"));
                 if (_detailA.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT A-A - " + mark, sScale, "secA"));
                 if (_detailB.IsChecked == true) views.Add(Tuple.Create("MẶT CẮT B-B - " + mark, sScale, "secB"));
 

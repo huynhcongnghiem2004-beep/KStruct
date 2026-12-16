@@ -47,7 +47,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (bot) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, false, warnings), Role = "Plan-Bot" });
             if (top) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, true, warnings), Role = "Plan-Top" });
-            if ((bot || top) && FootingDrawingVisibility.HasRingBars(doc, footing, hostBox))
+            if ((bot || top) && p.CreatePlanRing && FootingDrawingVisibility.HasRingBars(doc, footing, hostBox))
                 outputs.Add(new ViewOutput { View = CreatePlanRingOutput(doc, parent, footing, hostBox, config, names, warnings), Role = "Plan-Ring" });
             if (p.HasDetails && (config.DetailType == null || config.DetailType.ViewFamily != ViewFamily.Detail))
                 throw new InvalidOperationException("Hãy chọn View Family Type thuộc Detail. Lệnh không tạo Section View thay thế.");

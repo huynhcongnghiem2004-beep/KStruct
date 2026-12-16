@@ -103,6 +103,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public double CropMarginMm { get; set; } = 6;
         public double CropBottomMarginMm { get; set; } = 500;
         public bool CreateCallouts { get; set; } = true;
+        public bool CreatePlanRing { get; set; } = true;
         public bool CreateSections { get; set; } = true; // Legacy switch, used when per-axis options are absent.
         public bool? CreateDetailA { get; set; }
         public bool? CreateDetailB { get; set; }
