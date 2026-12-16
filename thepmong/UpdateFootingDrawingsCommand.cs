@@ -151,7 +151,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     }
                                     if (view is ViewSection pileSection &&
                                         (tagRole == "Detail-X" || tagRole == "Detail-Y"))
+                                    {
                                         FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, options, warnings);
+                                        FootingDrawingVisibility.ClearColumnBarsUnobscuredInSection(pileSection, footing, warnings);
+                                    }
                                     if (tagRole == "Detail-X" || tagRole == "Detail-Y")
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);

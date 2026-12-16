@@ -87,7 +87,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 View view = output.View;
                 TrySetTitleOnSheet(view, footing, output.Role);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
+                {
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
+                    FootingDrawingVisibility.ClearColumnBarsUnobscuredInSection(pileSection, footing, warnings);
+                }
                 ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 FootingDrawingBeamBreaks.Refresh(doc, footing, view, p, warnings);
                 FootingDrawingDetailState.Save(view, footing, p, IsPlanRole(output.Role) ? linkedDetails : null);

@@ -268,6 +268,54 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
+        internal static bool IsColumnStarterBar(Rebar bar, BoundingBoxXYZ footingBox = null)
+        {
+            if (bar == null) return false;
+            string partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM)?.AsString() ?? string.Empty;
+            if (partition.StartsWith("KSTR_V3_", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            Document doc = bar.Document;
+            Element host = doc?.GetElement(bar.GetHostId());
+            if (host?.Category?.Id.Value == (long)BuiltInCategory.OST_StructuralColumns)
+                return true;
+
+            if (footingBox != null)
+            {
+                BoundingBoxXYZ rbb = bar.get_BoundingBox(null);
+                if (rbb != null && rbb.Max.Z > footingBox.Max.Z + UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters))
+                    return true;
+            }
+            return false;
+        }
+
+        internal static void ClearColumnBarsUnobscuredInSection(View view, FamilyInstance footing, IList<string> warnings)
+        {
+            if (view == null || footing == null) return;
+            Document doc = view.Document;
+            BoundingBoxXYZ footingBox = footing.get_BoundingBox(null);
+
+            var seen = new HashSet<long>();
+            var candidates = new List<Rebar>();
+            foreach (Rebar r in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Rebar)).Cast<Rebar>())
+                if (seen.Add(r.Id.Value)) candidates.Add(r);
+            foreach (Rebar r in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>().Where(x => x.GetHostId() == footing.Id))
+                if (seen.Add(r.Id.Value)) candidates.Add(r);
+
+            foreach (Rebar bar in candidates)
+            {
+                if (!IsColumnStarterBar(bar, footingBox)) continue;
+                try
+                {
+                    bar.SetUnobscuredInView(view, false);
+                }
+                catch (Exception ex)
+                {
+                    warnings?.Add("Không tắt được View Unobscured cho thép cột " + bar.Id.Value + " trong " + view.Name + ": " + ex.Message);
+                }
+            }
+        }
+
         internal static void ClearPlanRebarUnobscured(View view, FamilyInstance host, IList<string> warnings,
             IEnumerable<Rebar> hostBars = null)
         {
