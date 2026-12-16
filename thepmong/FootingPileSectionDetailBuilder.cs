@@ -21,26 +21,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
             profile.HiddenSectionPileIds = new List<string>();
             bool pileCap = FootingDrawingLayerPolicy.IsPileCap(profile.FootingKindMode,
                 FootingDrawingBuilder.IsPileCapForPolicy(cap));
-            if (!profile.CreatePileSectionSymbols || !pileCap)
+            FamilySymbol autoStandardSymbol = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .FirstOrDefault(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
+                    string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
+
+            bool autoEnabledStandard = !profile.CreatePileSectionSymbols && pileCap && autoStandardSymbol != null;
+            if ((!profile.CreatePileSectionSymbols && !autoEnabledStandard) || !pileCap)
             {
                 if (existing.Count != 0) FootingDrawingDetailState.Clear(view, cap, Kind);
                 RestorePiles(doc, view, hiddenByKStruct);
                 return;
             }
-            if (!profile.PileSymbolOriginConfirmed)
-                throw new InvalidOperationException("Chưa xác nhận gốc Family BS_FM_Detail Cọc 2D nằm trên tim hình học cọc. Hãy kiểm tra Reference Planes trong Family Editor và đánh dấu xác nhận.");
             if (view.ViewType != ViewType.Detail)
                 throw new InvalidOperationException("Ký hiệu Cọc 2D chỉ áp dụng cho View Detail-X/Detail-Y.");
             FamilySymbol symbol = !string.IsNullOrWhiteSpace(profile.PileSectionDetailTypeUniqueId)
                 ? doc.GetElement(profile.PileSectionDetailTypeUniqueId) as FamilySymbol
-                : new FilteredElementCollector(doc)
-                    .OfCategory(BuiltInCategory.OST_DetailComponents)
-                    .OfClass(typeof(FamilySymbol))
-                    .Cast<FamilySymbol>()
-                    .FirstOrDefault(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
-                        string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
+                : autoStandardSymbol;
             if (symbol == null || symbol.Category?.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Chưa chọn Type Detail Item Cọc 2D hợp lệ trong project.");
+            bool isStandardBsPileSymbol = string.Equals(symbol.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase);
+            if (!profile.PileSymbolOriginConfirmed && !isStandardBsPileSymbol)
+                throw new InvalidOperationException("Chưa xác nhận gốc Family BS_FM_Detail Cọc 2D nằm trên tim hình học cọc. Hãy kiểm tra Reference Planes trong Family Editor và đánh dấu xác nhận.");
             if (symbol.Family.FamilyPlacementType != FamilyPlacementType.ViewBased)
                 throw new InvalidOperationException("Family Cọc 2D không phải Detail Item đặt theo điểm (ViewBased). Không thể gán đúng vị trí bằng chế độ này.");
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))

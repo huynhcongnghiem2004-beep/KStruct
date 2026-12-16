@@ -785,7 +785,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 else
                 {
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
-                    FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, topLayer, warnings);
+                    FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings);
                 }
             }
         }

@@ -135,14 +135,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (layerBars.Count == 0)
             {
                 FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
-                FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, top, warnings, allHostBars, hostBox);
+                FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings, allHostBars);
                 warnings.Add(view.Name + ": không có Rebar lớp " + (top ? "TOP" : "BOT") + " để tạo Bending Detail.");
                 return;
             }
 
-            // Control per-layer visibility via Reinforcement View Visibility States (View Unobscured) instead of hiding elements or VG categories.
+            // Hide 3D rebar behind concrete via Reinforcement View Visibility States (View Unobscured = false) instead of hiding elements or VG categories.
             FootingDrawingVisibility.UnhideHostRebars(view, allHostBars);
-            FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, top, warnings, allHostBars, hostBox);
+            FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings, allHostBars);
             doc.Regenerate();
 
             RebarBendingDetailType bdType = ResolveOrCreateType(doc, profile, warnings, chosenBendingType);

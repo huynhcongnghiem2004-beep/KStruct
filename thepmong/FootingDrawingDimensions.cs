@@ -51,8 +51,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     var bounds = FootingDrawingGeometry.LocalBounds(host);
                     var vertices = FootingDrawingGeometry.WorldVertices(host);
                     var faces = new List<PlaneReference>();
-                    var geometryOptions = new Options { ComputeReferences = true, View = view };
+                    var geometryOptions = new Options { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
                     Collect(host.get_Geometry(geometryOptions), Transform.Identity, faces);
+                    if (faces.Count == 0)
+                        Collect(host.get_Geometry(new Options { ComputeReferences = true, View = view }), Transform.Identity, faces);
                     XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
                     foreach (XYZ axis in new[] { right, up })
                     {

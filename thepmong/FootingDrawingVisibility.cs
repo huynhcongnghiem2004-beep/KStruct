@@ -203,6 +203,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var hiddenIds = hostBars.Where(r => r != null && r.IsHidden(view)).Select(r => r.Id).ToList();
             if (hiddenIds.Count > 0) view.UnhideElements(hiddenIds);
         }
+        internal static void ClearPlanRebarUnobscured(View view, FamilyInstance host, IList<string> warnings,
+            IEnumerable<Rebar> hostBars = null)
+        {
+            if (view == null || host == null) return;
+            Document doc = view.Document;
+            var bars = hostBars != null
+                ? hostBars.Where(r => r != null).ToList()
+                : new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                    .Where(r => r.GetHostId() == host.Id).ToList();
+            foreach (Rebar rebar in bars)
+            {
+                try
+                {
+                    rebar.SetUnobscuredInView(view, false);
+                }
+                catch (Exception ex)
+                {
+                    warnings?.Add("Không tắt được View Unobscured cho thép " + rebar.Id.Value + " trong " + view.Name + ": " + ex.Message);
+                }
+            }
+        }
         internal static void ApplyPlanLayerUnobscured(View view, FamilyInstance host, bool top, IList<string> warnings,
             IEnumerable<Rebar> hostBars = null, BoundingBoxXYZ hostBox = null)
         {

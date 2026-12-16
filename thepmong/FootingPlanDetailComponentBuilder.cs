@@ -28,9 +28,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .Cast<FamilySymbol>()
                     .Where(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
                     .ToList();
+                string preferredType = top ? "2D-Top" : "2D-Bot";
                 symbol = detailSymbols.FirstOrDefault(s =>
                     string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(s.Name, "2D-Top", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(s.Name, preferredType, StringComparison.OrdinalIgnoreCase))
                     ?? detailSymbols.FirstOrDefault(s =>
                         string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase));
                 if (symbol == null)
@@ -75,11 +76,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             doc.Regenerate();
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Template đang ẩn Detail Items; hãy bật category trong template.");
-            // Control per-layer visibility via Reinforcement View Visibility States (View Unobscured) instead of hiding elements or VG categories.
+            // Hide 3D rebar behind concrete via Reinforcement View Visibility States (View Unobscured = false) so 2D Detail Item reads cleanly while keeping Rebar taggable.
             var hostBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(r => r.GetHostId() == footing.Id).ToList();
             FootingDrawingVisibility.UnhideHostRebars(view, hostBars);
-            FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, top, warnings, hostBars);
+            FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings, hostBars);
 
             BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
             Transform frame = local.Transform;
