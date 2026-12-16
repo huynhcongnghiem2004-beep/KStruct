@@ -100,6 +100,114 @@ namespace ColumnRebarPro.V3
             }
         }
 
+        // Điều chỉnh riêng cho mặt cắt đứng cột (MCD):
+        // - Model Crop (Crop Region): cách mép trái/phải cột đúng 8 mm trên giấy.
+        // - Annotation Crop: bật chủ động; bên trái cách mép cột 20 mm trên giấy (offset 12 mm từ Model Crop),
+        //   bên phải phủ qua đường Bending Detail (và Tag) cuối cùng + 4 mm lề giấy.
+        private void FitLongitudinalCrop(Document doc, View view, V3Geometry aggregate, double? minWorldZ = null)
+        {
+            if (view == null || aggregate == null || !view.CropBoxActive) return;
+            doc.Regenerate();
+
+            BoundingBoxXYZ box = view.CropBox;
+            Transform inverse = box.Transform.Inverse;
+            double tol = doc.Application.ShortCurveTolerance;
+            double scale = Math.Max(1.0, view.Scale);
+
+            double minContentY = double.MaxValue, maxContentY = double.MinValue;
+            double maxRightAnnotationX = double.MinValue;
+
+            foreach (Element e in new FilteredElementCollector(doc, view.Id).WhereElementIsNotElementType())
+            {
+                if (e.Category == null || FitIgnoredCategories.Contains(e.Category.Id.Value)) continue;
+                long catId = e.Category.Id.Value;
+                if (minWorldZ.HasValue && catId == (long)BuiltInCategory.OST_StructuralFoundation) continue;
+
+                BoundingBoxXYZ bb = e.get_BoundingBox(view);
+                if (bb == null) continue;
+
+                bool isRightSideAnnotation =
+                    catId == (long)BuiltInCategory.OST_RebarBendingDetails ||
+                    catId == (long)BuiltInCategory.OST_RebarTags ||
+                    catId == (long)BuiltInCategory.OST_Dimensions ||
+                    catId == (long)BuiltInCategory.OST_TextNotes ||
+                    catId == (long)BuiltInCategory.OST_Lines;
+
+                foreach (double x in new[] { bb.Min.X, bb.Max.X })
+                    foreach (double y in new[] { bb.Min.Y, bb.Max.Y })
+                        foreach (double z in new[] { bb.Min.Z, bb.Max.Z })
+                        {
+                            XYZ p = inverse.OfPoint(bb.Transform.OfPoint(new XYZ(x, y, z)));
+                            if (p.Y < minContentY) minContentY = p.Y;
+                            if (p.Y > maxContentY) maxContentY = p.Y;
+                            if (isRightSideAnnotation && p.X > maxRightAnnotationX)
+                                maxRightAnnotationX = p.X;
+                        }
+            }
+
+            // Mép trái và mép phải cột trong hệ tọa độ cục bộ của view mặt cắt đứng.
+            XYZ rightDir = view.RightDirection.Normalize();
+            double colLeftX = inverse.OfPoint(aggregate.Center - rightDir * (aggregate.Width / 2.0)).X;
+            double colRightX = inverse.OfPoint(aggregate.Center + rightDir * (aggregate.Width / 2.0)).X;
+            if (colLeftX > colRightX) { double tmp = colLeftX; colLeftX = colRightX; colRightX = tmp; }
+
+            const double modelMarginPaperMm = 8.0;
+            const double leftAnnotFromColumnPaperMm = 20.0;
+            const double rightAnnotExtraPaperMm = 4.0;
+
+            double modelMarginModelFt = V3Units.Ft(modelMarginPaperMm * scale);
+            double cropMinX = colLeftX - modelMarginModelFt;
+            double cropMaxX = colRightX + modelMarginModelFt;
+
+            double padY = V3Units.Ft(3.0 * scale);
+            bool hasY = minContentY <= maxContentY;
+            double fitMinY = hasY ? Math.Max(box.Min.Y, minContentY - padY) : box.Min.Y;
+            double fitMaxY = hasY ? Math.Min(box.Max.Y, maxContentY + padY) : box.Max.Y;
+            if (minWorldZ.HasValue)
+            {
+                XYZ worldFloor = new XYZ(view.Origin.X, view.Origin.Y, minWorldZ.Value);
+                fitMinY = inverse.OfPoint(worldFloor).Y;
+            }
+
+            if (cropMaxX - cropMinX < tol || fitMaxY - fitMinY < tol) return;
+
+            var fitted = new BoundingBoxXYZ
+            {
+                Transform = box.Transform,
+                Min = new XYZ(cropMinX, fitMinY, box.Min.Z),
+                Max = new XYZ(cropMaxX, fitMaxY, box.Max.Z)
+            };
+            view.CropBox = fitted;
+
+            var annotCrop = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+            if (annotCrop != null && !annotCrop.IsReadOnly)
+            {
+                annotCrop.Set(1);
+                try
+                {
+                    var mgr = view.GetCropRegionShapeManager();
+                    if (mgr != null)
+                    {
+                        double paperPadY = V3Units.Ft(4.0);
+                        // LeftAnnotationCropOffset đo từ mép Model Crop ra ngoài: 8 mm + 12 mm = 20 mm từ mép cột.
+                        double leftOffsetPaperFt = V3Units.Ft(Math.Max(2.0, leftAnnotFromColumnPaperMm - modelMarginPaperMm));
+                        double rightExtraModelFt = maxRightAnnotationX > cropMaxX ? (maxRightAnnotationX - cropMaxX) : 0.0;
+                        double rightOffsetPaperFt = Math.Max(
+                            V3Units.Ft(4.0),
+                            (rightExtraModelFt / scale) + V3Units.Ft(rightAnnotExtraPaperMm));
+
+                        mgr.BottomAnnotationCropOffset = paperPadY;
+                        mgr.TopAnnotationCropOffset = paperPadY;
+                        mgr.LeftAnnotationCropOffset = leftOffsetPaperFt;
+                        mgr.RightAnnotationCropOffset = rightOffsetPaperFt;
+                    }
+                }
+                catch { /* Một số template khóa kích thước annotation crop */ }
+            }
+
+            TrimVerticalGridsToCrop(doc, view, fitted);
+        }
+
         // Cắt ngắn đường Trục (Grid) 2D trong mặt cắt đứng theo đúng đáy móng và đỉnh crop,
         // tránh đường Trục 3D thò xuống dưới đáy móng làm tăng chiều cao viewport tràn khổ A3.
         private static void TrimVerticalGridsToCrop(Document doc, View view, BoundingBoxXYZ fitted)
