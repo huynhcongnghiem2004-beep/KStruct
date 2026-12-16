@@ -180,7 +180,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             List<XYZ> corners = WorldCorners(footing.get_BoundingBox(null));
             double margin = UnitUtils.ConvertToInternalUnits(p.CropMarginMm, UnitTypeId.Millimeters);
             var result = new List<ViewSection>();
-            IList<FamilyInstance> piles = p.CreatePileSectionSymbols &&
+            bool enablePile2D = p.CreatePileSectionSymbols || HasStandardPile2DSymbol(doc);
+            IList<FamilyInstance> piles = enablePile2D &&
                 FootingDrawingLayerPolicy.IsPileCap(p.FootingKindMode, IsPileCap(footing))
                 ? FootingPileResolver.Resolve(doc, footing, p.PileFamilyFilter, warnings)
                 : new List<FamilyInstance>();
@@ -193,8 +194,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 bool reverse = i == 0 ? p.ReverseSectionX : p.ReverseSectionY;
                 if (reverse) right = -right;
                 XYZ across = (i == 0 ? axes.BasisY : axes.BasisX).Normalize();
-                bool autoAlign = i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles;
-                double requestedMm = autoAlign ? 0 : (i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm);
+                double manualOffsetMm = i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm;
+                bool autoAlign = (i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles)
+                    || (enablePile2D && Math.Abs(manualOffsetMm) < 1e-6);
+                double requestedMm = autoAlign ? 0 : manualOffsetMm;
                 double half = i == 0 ? (local.Max.Y - local.Min.Y) / 2 :
                     (local.Max.X - local.Min.X) / 2;
                 double offset = UnitUtils.ConvertToInternalUnits(requestedMm, UnitTypeId.Millimeters);
@@ -262,8 +265,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double bottomMargin = UnitUtils.ConvertToInternalUnits(p.CropBottomMarginMm > 0 ? p.CropBottomMarginMm : p.CropMarginMm, UnitTypeId.Millimeters);
             var result = new List<ViewSection>();
             // Take the real pile centers once, so the detail cut can follow a physical row
-            // when the default centerline falls between symmetric piles.
-            IList<FamilyInstance> detailPiles = p.CreatePileSectionSymbols &&
+            // when the default centerline falls between symmetric piles or eccentric caps.
+            bool enableDetailPile2D = p.CreatePileSectionSymbols || HasStandardPile2DSymbol(doc);
+            IList<FamilyInstance> detailPiles = enableDetailPile2D &&
                 FootingDrawingLayerPolicy.IsPileCap(p.FootingKindMode, IsPileCap(host))
                 ? FootingPileResolver.Resolve(doc, host, p.PileFamilyFilter, warnings)
                 : new List<FamilyInstance>();
@@ -274,8 +278,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 bool reverse = i == 0 ? p.ReverseSectionX : p.ReverseSectionY;
                 if (reverse) right = -right;
                 XYZ across = (i == 0 ? axes.BasisY : axes.BasisX).Normalize();
-                bool autoAlign = i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles;
-                double requestedMm = autoAlign ? 0 : (i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm);
+                double manualOffsetMm = i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm;
+                bool autoAlign = (i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles)
+                    || (enableDetailPile2D && Math.Abs(manualOffsetMm) < 1e-6);
+                double requestedMm = autoAlign ? 0 : manualOffsetMm;
                 double half = i == 0 ? (bounds.Max.Y - bounds.Min.Y) / 2 : (bounds.Max.X - bounds.Min.X) / 2;
                 double offset = UnitUtils.ConvertToInternalUnits(requestedMm, UnitTypeId.Millimeters);
                 if (autoAlign && detailPiles.Count > 0)
@@ -324,6 +330,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        private static bool HasStandardPile2DSymbol(Document doc)
+        {
+            if (doc == null) return false;
+            return new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .Any(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
+                    string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
         }
 
         private static View ResolveLayerPlanTemplate(Document doc, View view, View configured, bool topLayer)
