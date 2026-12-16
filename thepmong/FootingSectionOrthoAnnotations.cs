@@ -152,7 +152,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Document doc,
             FamilyInstance footing,
             View view,
-            IList<string> warnings)
+            IList<string> warnings,
+            FootingDrawingProfile profile = null)
         {
             if (doc == null || footing == null || !(view is ViewSection))
                 return;
@@ -173,9 +174,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double curR = mid.DotProduct(right);
             double curZ = mid.DotProduct(up);
             double scale = Math.Max(1, view.Scale);
+            double dimOffMm = profile != null ? Math.Max(1.0, profile.DimensionOffsetPaperMm) : 8.0;
+            double dimGapMm = profile != null ? Math.Max(1.0, profile.DimensionGapPaperMm) : 6.5;
+            double outerPaperMm = dimOffMm + dimGapMm + 4.0; // 4 mm paper past outermost vertical dim
 
             // 1. Preferred sample standard: native Spot Elevation ('Floor Plan') on footing top & bottom horizontal faces.
-            if (TryPlaceSpotElevations(doc, footing, view, right, up, capLeftR, capRightR, capBotZ, capTopZ, scale, warnings))
+            if (TryPlaceSpotElevations(doc, footing, view, right, up, capLeftR, capRightR, capBotZ, capTopZ, scale, outerPaperMm, warnings))
                 return;
 
             // 2. Fallback: Generic Annotation elevation symbol (@BS-KH Cao do nhieu tang_A3_A4)
@@ -205,6 +209,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double capBotZ,
             double capTopZ,
             double scale,
+            double outerPaperMm,
             IList<string> warnings)
         {
             SpotDimensionType spotType = ResolveSpotElevationType(doc);
@@ -232,10 +237,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             int placedCount = 0;
             // Anchor safely inside the concrete cap face (past any 100 mm blinding overhang) so Revit accepts the reference,
-            // then pull the straight horizontal leader LEFT to end flush beside the outer vertical dimension line.
+            // then pull the straight horizontal leader LEFT to 4 mm (paper) past the outermost vertical dimension line.
             double capSpan = Math.Max(Ft(100.0), capRightR - capLeftR);
             double anchorR = capLeftR + Math.Min(Ft(160.0), capSpan * 0.25);
-            double endR = capLeftR - Ft(15.5 * scale);
+            double endR = capLeftR - Ft(outerPaperMm * scale);
             XYZ viewOrigin = view.Origin;
             XYZ viewNormal = view.ViewDirection.Normalize();
 

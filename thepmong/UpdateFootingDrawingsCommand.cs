@@ -159,12 +159,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshSection(doc, footing, view, dimensionType, options, warnings);
-                                        FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
+                                        FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings, options);
+                                        FootingDrawingGrids.AdjustInView(doc, footing, view, options, warnings);
                                     }
                                     else if (isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshPlan(doc, footing, view, dimensionType, options, warnings);
+                                        FootingDrawingGrids.AdjustInView(doc, footing, view, options, warnings);
                                     }
                                     if (tagRole == "Plan-Ring" && isPlanView)
                                     {

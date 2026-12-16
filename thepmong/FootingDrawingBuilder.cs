@@ -392,8 +392,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double dimOff = Math.Max(1.0, p.DimensionOffsetPaperMm);
             double dimGap = Math.Max(1.0, p.DimensionGapPaperMm);
             double planScale = Math.Max(1, p.PlanScale);
-            // Symmetric extension: beyond outer plan dimension line (offset + gap) plus 4.5 mm paper clearance.
-            double desiredFeet = UnitUtils.ConvertToInternalUnits((dimOff + dimGap + 4.5) * planScale, UnitTypeId.Millimeters);
+            // Symmetric extension: beyond outer plan dimension line (offset + gap) plus 4.0 mm paper clearance.
+            double desiredFeet = UnitUtils.ConvertToInternalUnits((dimOff + dimGap + 4.0) * planScale, UnitTypeId.Millimeters);
             return Math.Max(fallbackMarginFeet, desiredFeet);
         }
 
@@ -504,12 +504,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshPlan(doc, footing, view, config.DimensionType, config.Profile, warnings);
+                FootingDrawingGrids.AdjustInView(doc, footing, view, config.Profile, warnings);
             }
             else if (role == "Detail-X" || role == "Detail-Y")
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
+                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings, config.Profile);
+                FootingDrawingGrids.AdjustInView(doc, footing, view, config.Profile, warnings);
             }
             else if (config.Profile.CreateDimensions && config.DimensionType != null)
             {
