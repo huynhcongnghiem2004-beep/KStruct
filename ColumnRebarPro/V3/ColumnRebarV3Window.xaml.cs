@@ -132,6 +132,8 @@ namespace ColumnRebarPro.V3
                     if (saved != null && IsUsable(saved)) initial = saved.Copy();
                 }
                 catch { /* A bad legacy profile must not prevent opening the editor. */ }
+                if (i != 0) initial.FoundationAnchorEnabled = false;
+                if (i != _segments.Count - 1) initial.TerminalInwardHook90 = false;
                 _configs[segment.Id.Value] = initial;
                 if (document != null)
                 {
@@ -506,17 +508,24 @@ namespace ColumnRebarPro.V3
                 c.ShowJointTies = QuickJointTiesCheck.IsChecked == true;
                 if (JointOmitTiesCheck != null)
                     c.ShowJointTies = JointOmitTiesCheck.IsChecked != true;
-                if (RoofHookCheck != null && RoofHookPreset != null &&
-                    _activeId.Value == _segments[_segments.Count - 1].Id.Value)
+                if (RoofHookCheck != null && RoofHookPreset != null)
                 {
-                    bool custom = RoofHookPreset.SelectedIndex == 3;
-                    double factor = RoofHookPreset.SelectedIndex == 2 ? 16 :
-                        RoofHookPreset.SelectedIndex == 1 ? 14 : 12;
-                    c.TerminalInwardHook90 = RoofHookCheck.IsChecked == true;
-                    c.TerminalHookCustomLength = custom;
-                    c.TerminalHookLegMm = custom
-                        ? ReadPositive(RoofHookCustomLengthBox, "Chiều dài neo mái tùy chỉnh (mm)")
-                        : Math.Max(factor * c.MainDiameter, 200);
+                    bool terminal = _segments.Count > 0 && _activeId.Value == _segments[_segments.Count - 1].Id.Value;
+                    if (terminal)
+                    {
+                        bool custom = RoofHookPreset.SelectedIndex == 3;
+                        double factor = RoofHookPreset.SelectedIndex == 2 ? 16 :
+                            RoofHookPreset.SelectedIndex == 1 ? 14 : 12;
+                        c.TerminalInwardHook90 = RoofHookCheck.IsChecked == true;
+                        c.TerminalHookCustomLength = custom;
+                        c.TerminalHookLegMm = custom
+                            ? ReadPositive(RoofHookCustomLengthBox, "Chiều dài neo mái tùy chỉnh (mm)")
+                            : Math.Max(factor * c.MainDiameter, 200);
+                    }
+                    else
+                    {
+                        c.TerminalInwardHook90 = false;
+                    }
                 }
                 c.JointTies = false; // Legacy starter-zone setting remains disabled.
                 double beamHeight = ReadOptionalPositive(QuickBeamHeightBox, "Cao dầm sàn");

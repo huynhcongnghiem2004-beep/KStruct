@@ -16,7 +16,10 @@ namespace ColumnRebarPro.V3
             if (chosen != null) return chosen;
             var all = new FilteredElementCollector(doc).OfClass(typeof(MultiReferenceAnnotationType))
                 .Cast<MultiReferenceAnnotationType>().ToList();
-            return all.FirstOrDefault(t => t.Name.IndexOf("align", StringComparison.OrdinalIgnoreCase) >= 0
+            return all.FirstOrDefault(t => string.Equals(t.Name, "BS-A3_SL & DK (MCN)-P", StringComparison.OrdinalIgnoreCase))
+                   ?? all.FirstOrDefault(t => t.Name.IndexOf("BS-A3_SL", StringComparison.OrdinalIgnoreCase) >= 0)
+                   ?? all.FirstOrDefault(t => t.Name.IndexOf("BS-A3", StringComparison.OrdinalIgnoreCase) >= 0)
+                   ?? all.FirstOrDefault(t => t.Name.IndexOf("align", StringComparison.OrdinalIgnoreCase) >= 0
                                         || t.Name.IndexOf("aline", StringComparison.OrdinalIgnoreCase) >= 0)
                    ?? all.FirstOrDefault();
         }
@@ -102,7 +105,12 @@ namespace ColumnRebarPro.V3
                 XYZ midpoint = (a + b) / 2;
                 bool alongUp = Math.Abs(direction.DotProduct(up)) > Math.Abs(direction.DotProduct(right));
 
-                FamilySymbol multiTag = configuredMainTag ?? ActiveTagSymbol(doc, type.TagTypeId);
+                // MRA cần dùng đúng Tag chuyên dụng của MRA (tránh ép Rebar Tag thường lên MRA gây hiển thị trống 'Ø').
+                FamilySymbol nativeMraTag = ActiveTagSymbol(doc, type.TagTypeId);
+                bool configuredIsMra = configuredMainTag != null &&
+                    (configuredMainTag.FamilyName.IndexOf("MRA", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     configuredMainTag.Name.IndexOf("MRA", StringComparison.OrdinalIgnoreCase) >= 0);
+                FamilySymbol multiTag = configuredIsMra ? configuredMainTag : (nativeMraTag ?? configuredMainTag);
                 V3TagHorizontalSide multiSide = multiTag == null ? V3TagHorizontalSide.Left :
                     V3TagPlacement.Resolve(multiTag.FamilyName, multiTag.Name, V3TagHorizontalSide.Left);
                 XYZ sideDirection = right * (multiSide == V3TagHorizontalSide.Right ? 1 : -1);

@@ -26,13 +26,12 @@ namespace ColumnRebarPro.V3
 
         private List<BarShape> CollectBarShapes(Document doc, IList<V3SegmentWork> works)
         {
-            var partitions = new HashSet<string>(works.Select(w => V3RebarBuilder.Partition(w.Column.Id)));
             var map = new Dictionary<string, BarShape>();
             double minExtent = V3Units.Ft(300);   // loại đai / đai phụ (không có phương đứng)
             foreach (var r in new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>())
             {
                 var part = r.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                if (part == null || !partitions.Contains(part.AsString())) continue;
+                if (part == null || !works.Any(w => V3RebarOwnership.Matches(w.Column.Id.Value, part.AsString()))) continue;
 
                 IList<Curve> curves;
                 try { curves = r.GetCenterlineCurves(false, true, true, r.IsRebarFreeForm() ? MultiplanarOption.IncludeAllMultiplanarCurves : MultiplanarOption.IncludeOnlyPlanarCurves, 0); }
@@ -120,75 +119,148 @@ namespace ColumnRebarPro.V3
 
             Func<double, double, XYZ> P = (x, z) => basePt + right * x + XYZ.BasisZ * z;
             bool bendingDim = AnnotationEnabled("LongBendingDimensionEnabled", "LongShowValue");
-            double cursor = overview.Width / 2 + V3Units.Ft((bendingDim ? 14 : 6) * s);
+            var bendingType = new FilteredElementCollector(doc)
+                .OfClass(typeof(RebarBendingDetailType))
+                .Cast<RebarBendingDetailType>()
+                .FirstOrDefault();
+            double cursor = overview.Width / 2 + V3Units.Ft((bendingType != null ? 6 : (bendingDim ? 14 : 6)) * s);
+            // Xếp chồng các thanh Bending Detail không trùng cao độ vào cùng cột (thanh tầng trên nằm thẳng trên thanh tầng dưới như hình mẫu).
+            var colStarts = new List<double>();
+            var colEnds = new List<double>();
+            var colRanges = new List<List<Tuple<double, double>>>();
+            double zGap = V3Units.Ft(3 * s);
+            double bendingGapPaperMm = 8.0;
 
             foreach (var sh in shapes)
             {
-                double xs = cursor - sh.LateralMin;   // đưa mép trái hình về đúng vị trí con trỏ
-                // 1) Đường gấp khúc nét đứt.
-                for (int i = 0; i + 1 < sh.Pts.Count; i++)
+                int colIdx = -1;
+                if (bendingType != null)
                 {
-                    XYZ a = P(xs + sh.Pts[i].X, sh.Pts[i].Z), b = P(xs + sh.Pts[i + 1].X, sh.Pts[i + 1].Z);
-                    if (a.DistanceTo(b) < tol) continue;
-                    var dc = doc.Create.NewDetailCurve(view, Line.CreateBound(a, b));
-                    if (dashed != null) dc.LineStyle = dashed;
-                    touched.Add(a); touched.Add(b);
-                }
-
-                // 2) Kích thước từng đoạn theo cao độ (các vạch ngang bên trái hình).
-                if (AnnotationEnabled("LongBendingDimensionEnabled", "LongShowValue"))
-                {
-                var zs = sh.Pts.Select(p => p.Z).OrderBy(z => z).ToList();
-                var breaks = new List<double>();
-                foreach (double z in zs) if (breaks.Count == 0 || z - breaks[breaks.Count - 1] > tol) breaks.Add(z);
-                double xRef = xs + sh.LateralMin;                 // mép trái hình khai triển
-                double xTick = xRef - V3Units.Ft(6 * s), tick = V3Units.Ft(1.5 * s);   // đường Dim nằm bên trái hình
-                var refs = new List<Reference>();
-                foreach (double z in breaks)
-                {
-                    var tc = doc.Create.NewDetailCurve(view, Line.CreateBound(P(xRef - tick, z), P(xRef, z)));
-                    refs.Add(tc.GeometryCurve.Reference);
-                    touched.Add(P(xTick - tick, z));   // chân Dim chạy từ đường Dim vào sát hình
-                }
-                doc.Regenerate();
-                for (int i = 0; i + 1 < breaks.Count; i++)
-                {
-                    if (dimType != null)
+                    for (int ci = 0; ci < colRanges.Count; ci++)
                     {
-                        var ra = new ReferenceArray(); ra.Append(refs[i]); ra.Append(refs[i + 1]);
-                        doc.Create.NewDimension(view, Line.CreateBound(P(xTick, breaks[i]), P(xTick, breaks[i + 1])), ra, dimType);
-                    }
-                    else
-                    {
-                        string t = Math.Round(V3Units.Mm(breaks[i + 1] - breaks[i])).ToString(CultureInfo.InvariantCulture);
-                        TextNote.Create(doc, view.Id, P(xTick - V3Units.Ft(9 * s), (breaks[i] + breaks[i + 1]) / 2), t, textType);
+                        bool overlaps = colRanges[ci].Any(r => sh.MinZ - zGap < r.Item2 && sh.MaxZ + zGap > r.Item1);
+                        if (!overlaps) { colIdx = ci; break; }
                     }
                 }
+                double colCursor = colIdx >= 0 ? colStarts[colIdx] : cursor;
+                double barSpan = Math.Max(0, sh.LateralMax - sh.LateralMin);
+                double xs = colCursor - sh.LateralMin;   // đưa mép trái hình về đúng vị trí cột
+                double rightEdge = colCursor + barSpan;
+                bool placedNativeBending = false;
 
+                // 1) Ưu tiên dùng Revit 2024 native RebarBendingDetail qua bên phải mặt cắt đứng (khoảng hở 4 mm trên giấy).
+                if (bendingType != null && sh.Bar != null)
+                {
+                    using (var bdStep = new SubTransaction(doc))
+                    {
+                        bdStep.Start();
+                        try
+                        {
+                            double barMidZ = (sh.MinZ + sh.MaxZ) / 2.0;
+                            XYZ initPos = P(colCursor + barSpan / 2.0, barMidZ);
+                            Element bd = RebarBendingDetail.Create(doc, view.Id, sh.Bar.Id, 0, bendingType, initPos, 0.0);
+                            if (bd != null)
+                            {
+                                doc.Regenerate();
+                                BoundingBoxXYZ bb = bd.get_BoundingBox(view);
+                                if (bb != null)
+                                {
+                                    double minR = double.MaxValue, maxR = double.MinValue;
+                                    double minZ = double.MaxValue, maxZ = double.MinValue;
+                                    foreach (double bx in new[] { bb.Min.X, bb.Max.X })
+                                        foreach (double by in new[] { bb.Min.Y, bb.Max.Y })
+                                            foreach (double bz in new[] { bb.Min.Z, bb.Max.Z })
+                                            {
+                                                XYZ pt = bb.Transform.OfPoint(new XYZ(bx, by, bz));
+                                                double rCoord = (pt - basePt).DotProduct(right);
+                                                if (rCoord < minR) minR = rCoord;
+                                                if (rCoord > maxR) maxR = rCoord;
+                                                if (pt.Z < minZ) minZ = pt.Z;
+                                                if (pt.Z > maxZ) maxZ = pt.Z;
+                                            }
+                                    double shiftZ = barMidZ - (minZ + maxZ) / 2.0;
+                                    if (Math.Abs(shiftZ) > tol)
+                                    {
+                                        ElementTransformUtils.MoveElement(doc, bd.Id, XYZ.BasisZ * shiftZ);
+                                        doc.Regenerate();
+                                        minZ += shiftZ; maxZ += shiftZ;
+                                    }
+                                    touched.Add(P(minR, minZ));
+                                    touched.Add(P(maxR, maxZ));
+                                }
+                                bdStep.Commit();
+                                placedNativeBending = true;
+                            }
+                            else
+                            {
+                                bdStep.RollBack();
+                            }
+                        }
+                        catch
+                        {
+                            if (bdStep.GetStatus() == TransactionStatus.Started) bdStep.RollBack();
+                        }
+                    }
                 }
-                // 3) Rebar Tag đặt bên P/T theo token trong tên loại đã chọn, dùng Free End.
-                //    Mác, số lượng, đường kính, chiều dài do family tag quyết định.
+
+                // Fallback: nếu project không có RebarBendingDetailType thì vẽ nét đứt + kích thước từng đoạn.
+                if (!placedNativeBending)
+                {
+                    for (int i = 0; i + 1 < sh.Pts.Count; i++)
+                    {
+                        XYZ a = P(xs + sh.Pts[i].X, sh.Pts[i].Z), b = P(xs + sh.Pts[i + 1].X, sh.Pts[i + 1].Z);
+                        if (a.DistanceTo(b) < tol) continue;
+                        var dc = doc.Create.NewDetailCurve(view, Line.CreateBound(a, b));
+                        if (dashed != null) dc.LineStyle = dashed;
+                        touched.Add(a); touched.Add(b);
+                    }
+
+                    // 2) Kích thước từng đoạn theo cao độ (các vạch ngang bên trái hình).
+                    if (AnnotationEnabled("LongBendingDimensionEnabled", "LongShowValue"))
+                    {
+                        var zs = sh.Pts.Select(p => p.Z).OrderBy(z => z).ToList();
+                        var breaks = new List<double>();
+                        foreach (double z in zs) if (breaks.Count == 0 || z - breaks[breaks.Count - 1] > tol) breaks.Add(z);
+                        double xRef = xs + sh.LateralMin;                 // mép trái hình khai triển
+                        double xTick = xRef - V3Units.Ft(6 * s), tick = V3Units.Ft(1.5 * s);   // đường Dim nằm bên trái hình
+                        var refs = new List<Reference>();
+                        foreach (double z in breaks)
+                        {
+                            var tc = doc.Create.NewDetailCurve(view, Line.CreateBound(P(xRef - tick, z), P(xRef, z)));
+                            refs.Add(tc.GeometryCurve.Reference);
+                            touched.Add(P(xTick - tick, z));   // chân Dim chạy từ đường Dim vào sát hình
+                        }
+                        doc.Regenerate();
+                        for (int i = 0; i + 1 < breaks.Count; i++)
+                        {
+                            if (dimType != null)
+                            {
+                                var ra = new ReferenceArray(); ra.Append(refs[i]); ra.Append(refs[i + 1]);
+                                doc.Create.NewDimension(view, Line.CreateBound(P(xTick, breaks[i]), P(xTick, breaks[i + 1])), ra, dimType);
+                            }
+                            else
+                            {
+                                string t = Math.Round(V3Units.Mm(breaks[i + 1] - breaks[i])).ToString(CultureInfo.InvariantCulture);
+                                TextNote.Create(doc, view.Id, P(xTick - V3Units.Ft(9 * s), (breaks[i] + breaks[i + 1]) / 2), t, textType);
+                            }
+                        }
+                    }
+                }
+                // 3) Rebar Tag thép chủ trên MCD theo chuẩn Mr. Khoa: Leader = False, Attached, Orient = Vertical.
+                //    Đặt dọc sát đường Bending Detail thép chủ, tránh chồng lấn giữa các thanh.
                 double bestLen = 0, midZ = (sh.MinZ + sh.MaxZ) / 2;
                 for (int i = 0; i + 1 < sh.Pts.Count; i++)
                 {
                     double len = Math.Abs(sh.Pts[i + 1].Z - sh.Pts[i].Z);
                     if (len > bestLen && Math.Abs(sh.Pts[i + 1].X - sh.Pts[i].X) < 1e-6) { bestLen = len; midZ = (sh.Pts[i].Z + sh.Pts[i + 1].Z) / 2; }
                 }
-                double rightEdge = xs + sh.LateralMax;
                 var tagSymbol = doc.GetElement(tagType) as FamilySymbol;
                 if (tagSymbol != null && AnnotationEnabled("LongBendingTagEnabled", "LongShowValue"))
                 {
                     if (!tagSymbol.IsActive) { tagSymbol.Activate(); doc.Regenerate(); }
-                    V3TagHorizontalSide side = V3TagPlacement.Resolve(tagSymbol.FamilyName, tagSymbol.Name,
-                        V3TagHorizontalSide.Right);
-                    double sideX = side == V3TagHorizontalSide.Right
-                        ? xs + sh.LateralMax
-                        : xs + sh.LateralMin;
-                    XYZ anchor = P(sideX, midZ);
-                    XYZ head = anchor + right * ((int)side *
-                        KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 15));
+                    XYZ head = P(rightEdge + V3Units.Ft((placedNativeBending ? 3.0 : 2.5) * s), midZ);
                     head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
-                        view, head, occupiedTagHeads, 5);
+                        view, head, occupiedTagHeads, 6);
                     var sub = sh.Bar.GetSubelements().FirstOrDefault();
                     var candidates = new List<Reference>();
                     if (sub != null) candidates.Add(sub.GetReference());
@@ -202,11 +274,10 @@ namespace ColumnRebarPro.V3
                             step.Start();
                             try
                             {
-                                var tag = IndependentTag.Create(doc, tagType, view.Id, candidate, true,
-                                    TagOrientation.Horizontal, anchor);
-                                Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidate;
-                                KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
-                                V3TagValidator.FreeEnd(doc, view, tag, taggedRef, anchor, head, false);
+                                var tag = IndependentTag.Create(doc, tagType, view.Id, candidate, false,
+                                    TagOrientation.Vertical, head);
+                                tag.HasLeader = false;
+                                tag.TagHeadPosition = head;
                                 step.Commit();
                                 tagged = true;
                                 break;
@@ -223,14 +294,24 @@ namespace ColumnRebarPro.V3
                         throw new InvalidOperationException("Không thể gắn Tag khai triển thép dọc: " + lastTagEx.Message, lastTagEx);
                     occupiedTagHeads.Add(head);
                     touched.Add(head);
-                    XYZ tagFar = head + right *
-                        (side == V3TagHorizontalSide.Right ? V3Units.Ft(14 * s) : -V3Units.Ft(14 * s));
+                    XYZ tagFar = head + right * V3Units.Ft(3.0 * s);
                     touched.Add(tagFar);
-                    if (side == V3TagHorizontalSide.Right)
+                    if (!placedNativeBending)
                         rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
                 }
 
-                cursor = rightEdge + V3Units.Ft((bendingDim ? 12 : 6) * s);
+                if (colIdx >= 0)
+                {
+                    colRanges[colIdx].Add(Tuple.Create(sh.MinZ, sh.MaxZ));
+                    colEnds[colIdx] = Math.Max(colEnds[colIdx], rightEdge);
+                }
+                else
+                {
+                    colStarts.Add(colCursor);
+                    colEnds.Add(rightEdge);
+                    colRanges.Add(new List<Tuple<double, double>> { Tuple.Create(sh.MinZ, sh.MaxZ) });
+                    cursor = rightEdge + V3Units.Ft((placedNativeBending ? bendingGapPaperMm : (bendingDim ? 12 : 6)) * s);
+                }
             }
 
             // Mở rộng crop để mọi chi tiết nằm trong view (cùng cách ZoneDetail đang làm).

@@ -261,6 +261,8 @@ static class Program
         Reject(()=>Plan(height:60));
         Reject(()=>V3TieLayoutPlan.Create(3000,30,8,500,100,175,true,1,9,false,0,0));
         Reject(()=>V3TieLayoutPlan.Create(3000,30,8,500,100,175,false,0,0,true,400,0));
+        Check(V3RebarOwnership.Partition(42).Contains("C"), "Column partition contains 'C' for standard column schedule filtering");
+        Check(V3RebarOwnership.Matches(42, V3RebarOwnership.Partition(42)), "Recognize current V3 column partition");
         Check(V3RebarOwnership.Matches(42,"KSTR_V3_42"), "Recognize legacy V3 partition, regardless of column/foundation host");
         foreach (string partition in new[]{null,"","KSTR_V3_420","KSTR_V3_41","kstr_v3_42","Manual"," KSTR_V3_42"})
             Check(!V3RebarOwnership.Matches(42,partition), "Keep foreign/untagged steel");
