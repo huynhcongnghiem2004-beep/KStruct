@@ -55,6 +55,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 case "Plan-Bot": return "CHI TIẾT MÓNG " + shortMark + " - BOT";
                 case "Plan-Top": return "CHI TIẾT MÓNG " + shortMark + " - TOP";
+                case "Plan-Ring": return "CHI TIẾT MÓNG " + shortMark + " - THÉP VÒNG";
                 case "Detail-X": return "MC: 1-1";
                 case "Detail-Y": return "MC: 2-2";
                 default: return Format(DefaultPattern, role, mark, elementId);
@@ -67,6 +68,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 case "Plan-Top": return "MẶT BẰNG THÉP LỚP TRÊN";
                 case "Plan-Bot": return "MẶT BẰNG THÉP LỚP DƯỚI";
+                case "Plan-Ring": return "MẶT BẰNG THÉP VÒNG";
                 case "Detail-X": return "MẶT CẮT A-A";
                 case "Detail-Y": return "MẶT CẮT B-B";
                 default: return role ?? "";

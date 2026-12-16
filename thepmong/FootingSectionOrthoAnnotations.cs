@@ -94,9 +94,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     midBars.Add(info);
             }
 
-            // Head column neatly aligned on the right side (11 mm on paper outside footing right edge)
+            // Head column neatly aligned on the right side (14.5 mm on paper outside footing right edge, matching sample standard)
             double scale = Math.Max(1, view.Scale);
-            double headR = capRightR + Ft(11.0 * scale);
+            double headR = capRightR + Ft(14.5 * scale);
             double stepZ = Ft(5.0 * scale); // ~5 mm vertical spacing on paper (125 mm at 1:25)
 
             var planned = new List<PlannedOrthoTag>();
@@ -152,27 +152,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Document doc,
             FamilyInstance footing,
             View view,
-            IList<string> warnings)
+            IList<string> warnings,
+            FootingDrawingProfile profile = null)
         {
             if (doc == null || footing == null || !(view is ViewSection))
                 return;
 
-            FamilySymbol sym = ResolveElevationSymbol(doc);
-            if (sym == null)
-                return;
-
-            if (!sym.IsActive)
-                sym.Activate();
-
             FootingDrawingDetailState.Clear(view, footing, ElevationKind);
-            EnsureGenericAnnotationVisibility(view, warnings);
 
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
             XYZ normal = view.ViewDirection.Normalize();
             XYZ origin = view.Origin;
 
-            ResolveCapExtents(footing, view, right, out double capLeftR, out double _, out double capBotZ, out double capTopZ);
+            ResolveCapExtents(footing, view, right, out double capLeftR, out double capRightR, out double capBotZ, out double capTopZ);
 
             BoundingBoxXYZ fbb = footing.get_BoundingBox(view) ?? footing.get_BoundingBox(null);
             if (fbb == null) return;
@@ -180,12 +173,191 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ mid = ProjectToView((fbb.Min + fbb.Max) * 0.5, origin, normal);
             double curR = mid.DotProduct(right);
             double curZ = mid.DotProduct(up);
-
             double scale = Math.Max(1, view.Scale);
+            double dimOffMm = profile != null ? Math.Max(1.0, profile.DimensionOffsetPaperMm) : 8.0;
+            double dimGapMm = profile != null ? Math.Max(1.0, profile.DimensionGapPaperMm) : 6.5;
+            double outerPaperMm = dimOffMm + dimGapMm + 4.0; // 4 mm paper past outermost vertical dim
+
+            // 1. Preferred sample standard: native Spot Elevation ('Floor Plan') on footing top & bottom horizontal faces.
+            if (TryPlaceSpotElevations(doc, footing, view, right, up, capLeftR, capRightR, capBotZ, capTopZ, scale, outerPaperMm, warnings))
+                return;
+
+            // 2. Fallback: Generic Annotation elevation symbol (@BS-KH Cao do nhieu tang_A3_A4)
+            FamilySymbol sym = ResolveElevationSymbol(doc);
+            if (sym == null)
+                return;
+
+            if (!sym.IsActive)
+                sym.Activate();
+
+            EnsureGenericAnnotationVisibility(view, warnings);
+
             double placeR = capLeftR - Ft(12.0 * scale); // ~12 mm left of footing edge on paper (300 mm at 1:25)
 
             PlaceElevationSymbol(doc, view, footing, sym, mid + right * (placeR - curR) + up * (capTopZ - curZ), capTopZ, "Top", warnings);
             PlaceElevationSymbol(doc, view, footing, sym, mid + right * (placeR - curR) + up * (capBotZ - curZ), capBotZ, "Bottom", warnings);
+        }
+
+        private static bool TryPlaceSpotElevations(
+            Document doc,
+            FamilyInstance footing,
+            View view,
+            XYZ right,
+            XYZ up,
+            double capLeftR,
+            double capRightR,
+            double capBotZ,
+            double capTopZ,
+            double scale,
+            double outerPaperMm,
+            IList<string> warnings)
+        {
+            SpotDimensionType spotType = ResolveSpotElevationType(doc);
+            if (spotType == null) return false;
+
+            EnsureSpotElevationVisibility(view, warnings);
+
+            var horizFaces = new List<Tuple<Reference, XYZ>>();
+            CollectHorizontalFaces(footing.get_Geometry(new Options { ComputeReferences = true, View = view }), Transform.Identity, horizFaces);
+            if (horizFaces.Count == 0)
+                CollectHorizontalFaces(footing.get_Geometry(new Options { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine }), Transform.Identity, horizFaces);
+            if (horizFaces.Count == 0) return false;
+
+            double zTol = Ft(25.0);
+            Tuple<Reference, XYZ> topFace = horizFaces
+                .Where(f => Math.Abs(f.Item2.Z - capTopZ) <= zTol)
+                .OrderBy(f => Math.Abs(f.Item2.Z - capTopZ))
+                .FirstOrDefault()
+                ?? horizFaces.OrderByDescending(f => f.Item2.Z).FirstOrDefault();
+            Tuple<Reference, XYZ> botFace = horizFaces
+                .Where(f => Math.Abs(f.Item2.Z - capBotZ) <= zTol)
+                .OrderBy(f => Math.Abs(f.Item2.Z - capBotZ))
+                .FirstOrDefault()
+                ?? horizFaces.OrderBy(f => f.Item2.Z).FirstOrDefault();
+
+            int placedCount = 0;
+            // Anchor safely inside the concrete cap face (past any 100 mm blinding overhang) so Revit accepts the reference,
+            // then pull the straight horizontal leader LEFT to 4 mm (paper) past the outermost vertical dimension line.
+            double capSpan = Math.Max(Ft(100.0), capRightR - capLeftR);
+            double anchorR = capLeftR + Math.Min(Ft(160.0), capSpan * 0.25);
+            double endR = capLeftR - Ft(outerPaperMm * scale);
+            XYZ viewOrigin = view.Origin;
+            XYZ viewNormal = view.ViewDirection.Normalize();
+
+            if (topFace != null && TryCreateSingleSpotElevation(doc, footing, view, spotType, topFace.Item1,
+                ProjectToView(topFace.Item2, viewOrigin, viewNormal), anchorR, endR, capTopZ, right, up, "SpotTop", warnings))
+                placedCount++;
+
+            if (botFace != null && Math.Abs(capTopZ - capBotZ) > Ft(50.0) &&
+                TryCreateSingleSpotElevation(doc, footing, view, spotType, botFace.Item1,
+                ProjectToView(botFace.Item2, viewOrigin, viewNormal), anchorR, endR, capBotZ, right, up, "SpotBottom", warnings))
+                placedCount++;
+
+            return placedCount > 0;
+        }
+
+        private static bool TryCreateSingleSpotElevation(
+            Document doc,
+            FamilyInstance footing,
+            View view,
+            SpotDimensionType spotType,
+            Reference faceRef,
+            XYZ facePointOnView,
+            double anchorR,
+            double endR,
+            double targetZ,
+            XYZ right,
+            XYZ up,
+            string key,
+            IList<string> warnings)
+        {
+            using (var attempt = new SubTransaction(doc))
+            {
+                attempt.Start();
+                try
+                {
+                    double curR = facePointOnView.DotProduct(right);
+                    double curZ = facePointOnView.DotProduct(up);
+                    XYZ origin = facePointOnView + right * (anchorR - curR) + up * (targetZ - curZ);
+                    // Straight horizontal leader to the left (-right), ending flush beside the outer vertical dimension.
+                    XYZ end = facePointOnView + right * (endR - curR) + up * (targetZ - curZ);
+                    XYZ bend = (origin + end) * 0.5;
+                    SpotDimension spot = doc.Create.NewSpotElevation(view, faceRef, origin, bend, end, origin, true);
+                    if (spot != null)
+                    {
+                        if (spot.GetTypeId() != spotType.Id)
+                        {
+                            try { spot.ChangeTypeId(spotType.Id); } catch { }
+                        }
+                        FootingDrawingDetailState.Mark(spot, footing, view, ElevationKind, key);
+                        attempt.Commit();
+                        return true;
+                    }
+                    attempt.RollBack();
+                }
+                catch (Exception ex)
+                {
+                    if (attempt.GetStatus() == TransactionStatus.Started)
+                        attempt.RollBack();
+                    warnings?.Add(view.Name + ": bỏ qua Spot Elevation " + key + ": " + ex.Message);
+                }
+            }
+            return false;
+        }
+
+        private static SpotDimensionType ResolveSpotElevationType(Document doc)
+        {
+            var types = new FilteredElementCollector(doc)
+                .OfClass(typeof(SpotDimensionType))
+                .Cast<SpotDimensionType>()
+                .Where(t => t.StyleType == DimensionStyleType.SpotElevation)
+                .ToList();
+            if (types.Count == 0) return null;
+            return types.FirstOrDefault(t => string.Equals(t.Name, "Floor Plan", StringComparison.OrdinalIgnoreCase))
+                ?? types.FirstOrDefault(t => (t.Name ?? string.Empty).IndexOf("Floor Plan", StringComparison.OrdinalIgnoreCase) >= 0)
+                ?? types[0];
+        }
+
+        private static void CollectHorizontalFaces(GeometryElement geometry, Transform transform, List<Tuple<Reference, XYZ>> result)
+        {
+            if (geometry == null) return;
+            foreach (GeometryObject obj in geometry)
+            {
+                if (obj is Solid solid && solid.Volume > 1e-9)
+                {
+                    foreach (Face face in solid.Faces)
+                    {
+                        if (face is PlanarFace plane && plane.Reference != null)
+                        {
+                            XYZ n = transform.OfVector(plane.FaceNormal).Normalize();
+                            if (Math.Abs(n.DotProduct(XYZ.BasisZ)) > 0.999)
+                                result.Add(Tuple.Create(plane.Reference, transform.OfPoint(plane.Origin)));
+                        }
+                    }
+                }
+                else if (obj is GeometryInstance inst)
+                {
+                    CollectHorizontalFaces(inst.GetSymbolGeometry(), transform.Multiply(inst.Transform), result);
+                }
+            }
+        }
+
+        private static void EnsureSpotElevationVisibility(View view, IList<string> warnings)
+        {
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Annotation Categories."); }
+            }
+
+            ElementId spotCat = new ElementId(BuiltInCategory.OST_SpotElevations);
+            if (view.CanCategoryBeHidden(spotCat) && view.GetCategoryHidden(spotCat))
+            {
+                try { view.SetCategoryHidden(spotCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Spot Elevations."); }
+            }
         }
 
         private static void PlaceElevationSymbol(

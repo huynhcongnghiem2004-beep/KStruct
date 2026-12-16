@@ -287,9 +287,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Fit(views[1], width * 0.27);
             Fit(views[2], width * 0.27);
             doc.Regenerate();
-            Viewport.Create(doc, sheet.Id, views[0].Id, new XYZ(min.U + width * 0.35, min.V + height * 0.60, 0));
-            Viewport.Create(doc, sheet.Id, views[1].Id, new XYZ(min.U + width * 0.76, min.V + height * 0.70, 0));
-            Viewport.Create(doc, sheet.Id, views[2].Id, new XYZ(min.U + width * 0.76, min.V + height * 0.34, 0));
+            var vps = new List<Viewport>
+            {
+                Viewport.Create(doc, sheet.Id, views[0].Id, new XYZ(min.U + width * 0.35, min.V + height * 0.60, 0)),
+                Viewport.Create(doc, sheet.Id, views[1].Id, new XYZ(min.U + width * 0.76, min.V + height * 0.70, 0)),
+                Viewport.Create(doc, sheet.Id, views[2].Id, new XYZ(min.U + width * 0.76, min.V + height * 0.34, 0))
+            };
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, vps);
         }
 
         private static void Fit(View view, double paperWidth)

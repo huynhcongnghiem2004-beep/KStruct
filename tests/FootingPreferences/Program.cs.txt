@@ -108,6 +108,12 @@ internal static class Program
                 "TitleOnSheet must trim parenthetical suffix for Plan-Bot");
             Check(FootingDrawingViewNameFormatter.TitleOnSheet("Plan-Top", "M2", "102") == "CHI TIẾT MÓNG M2 - TOP",
                 "TitleOnSheet must format Plan-Top title");
+            Check(FootingDrawingViewNameFormatter.TitleOnSheet("Plan-Ring", "DC-2 (700x1600)", "103") == "CHI TIẾT MÓNG DC-2 - THÉP VÒNG",
+                "TitleOnSheet must format Plan-Ring title");
+            var ringOff = new FootingDrawingProfile { Name = "RingOff", CreatePlanRing = false };
+            FootingDrawingSessionStore.Save("ring-opt", new FootingDrawingSession { Profile = ringOff }, directory);
+            Check(new FootingDrawingProfile().CreatePlanRing && !FootingDrawingSessionStore.Load("ring-opt", directory).Profile.CreatePlanRing,
+                "CreatePlanRing must default to true and round-trip when disabled");
             Check(FootingDrawingViewNameFormatter.TitleOnSheet("Detail-X", "M1", "101") == "MC: 1-1" &&
                 FootingDrawingViewNameFormatter.TitleOnSheet("Detail-Y", "M1", "101") == "MC: 2-2",
                 "TitleOnSheet must format Detail-X and Detail-Y section titles");

@@ -11,6 +11,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
     internal static class FootingPlanRebarAnnotationBuilder
     {
         internal const string Kind = "FootingPlanRebarNote2D";
+        internal const string InlineTagKind = "FootingPlanInlineRebarTag";
+        private const string PreferredTagFamily = "@BSA3-RT_MID";
+        private const string PreferredTagType = "A3_P_RT_DK&KC_MID";
         private sealed class BarNote
         {
             internal string Text;
@@ -41,6 +44,88 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch { return bar.UniqueId; }
         }
+        internal static void RefreshRing(Document doc, View view, FamilyInstance host,
+            FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (doc == null || view == null || host == null || profile == null) return;
+            if (!profile.CreateTags)
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                return;
+            }
+            BoundingBoxXYZ box = host.get_BoundingBox(null);
+            var ringBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                .Where(r => r.GetHostId() == host.Id && FootingDrawingVisibility.IsRingBar(r, box))
+                .OrderBy(r => r.Id.Value)
+                .ToList();
+            if (ringBars.Count == 0)
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                return;
+            }
+
+            FamilySymbol tagSymbol = ResolvePlanTagSymbol(doc, profile);
+            if (tagSymbol != null)
+            {
+                if (!tagSymbol.IsActive) tagSymbol.Activate();
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                FootingDrawingDetailState.Clear(view, host, Kind);
+
+                var vertices = FootingDrawingGeometry.Rectangle(host, 0);
+                XYZ right = view.RightDirection.Normalize();
+                XYZ up = view.UpDirection.Normalize();
+                XYZ normal = view.ViewDirection.Normalize();
+                XYZ origin = view.Origin;
+                double minR = vertices.Min(p => p.DotProduct(right));
+                double maxR = vertices.Max(p => p.DotProduct(right));
+                double minU = vertices.Min(p => p.DotProduct(up));
+                double maxU = vertices.Max(p => p.DotProduct(up));
+                double midR = (minR + maxR) * 0.5;
+                double midU = (minU + maxU) * 0.5;
+                double step = UnitUtils.ConvertToInternalUnits(4.5 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+
+                int placed = 0;
+                for (int i = 0; i < ringBars.Count; i++)
+                {
+                    Rebar bar = ringBars[i];
+                    XYZ point = origin + right * (midR - origin.DotProduct(right)) + up * ((midU + i * step) - origin.DotProduct(up));
+                    point = point - normal * (point - origin).DotProduct(normal);
+
+                    var refs = new List<Reference> { new Reference(bar) };
+                    try { refs.AddRange(bar.GetSubelements().Select(s => s.GetReference()).Where(r => r != null)); }
+                    catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+
+                    foreach (Reference rf in refs)
+                    {
+                        using (var attempt = new SubTransaction(doc))
+                        {
+                            attempt.Start();
+                            try
+                            {
+                                IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, true, TagOrientation.Horizontal, point);
+                                if (tag != null)
+                                {
+                                    tag.TagHeadPosition = point;
+                                    FootingDrawingDetailState.Mark(tag, host, view, InlineTagKind, bar.UniqueId);
+                                    attempt.Commit();
+                                    placed++;
+                                    break;
+                                }
+                                attempt.RollBack();
+                            }
+                            catch
+                            {
+                                if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                            }
+                        }
+                    }
+                }
+                if (placed > 0) return;
+            }
+        }
+
         internal static void Refresh(Document doc, View view, FamilyInstance host, bool top,
             FootingDrawingProfile profile, IList<string> warnings)
         {
@@ -51,6 +136,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 profile.AnnotateBot, top, pileCap))
             {
                 FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
                 return;
             }
             var box = host.get_BoundingBox(null);
@@ -63,6 +149,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .Where(r => r.GetHostId() == host.Id &&
                         FootingDrawingVisibility.InLayer(r, box, top)).OrderBy(r => r.Id.Value).ToList();
             }
+
+            // Preferred sample standard: inline Rebar IndependentTag (Leader=False, Horizontal/Vertical inside footing cap)
+            if (TryRefreshInlineRebarTags(doc, view, host, bars, profile, warnings))
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                return;
+            }
+            FootingDrawingDetailState.Clear(view, host, InlineTagKind);
             var notes = new List<BarNote>();
             foreach (Rebar bar in bars)
             {
@@ -165,6 +259,222 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     warnings?.Add(view.Name + ": View Template đang khóa Annotation Crop; giữ theo template.");
                 }
             }
+        }
+
+        private static bool TryRefreshInlineRebarTags(Document doc, View view, FamilyInstance host,
+            IList<Rebar> bars, FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (bars == null || bars.Count == 0) return false;
+            FamilySymbol tagSymbol = ResolvePlanTagSymbol(doc, profile);
+            if (tagSymbol == null) return false;
+            if (!tagSymbol.IsActive) tagSymbol.Activate();
+
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { return false; }
+            }
+            ElementId tagCat = new ElementId(BuiltInCategory.OST_RebarTags);
+            if (view.CanCategoryBeHidden(tagCat) && view.GetCategoryHidden(tagCat))
+            {
+                try { view.SetCategoryHidden(tagCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { return false; }
+            }
+
+            FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+
+            var capBox = FootingDrawingGeometry.ConcreteCapLocalBounds(host);
+            var vertices = new[]
+            {
+                capBox.Transform.OfPoint(new XYZ(capBox.Min.X, capBox.Min.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Max.X, capBox.Min.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Max.X, capBox.Max.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Min.X, capBox.Max.Y, 0))
+            };
+            XYZ right = view.RightDirection.Normalize();
+            XYZ up = view.UpDirection.Normalize();
+            XYZ normal = view.ViewDirection.Normalize();
+            XYZ origin = view.Origin;
+            double minR = vertices.Min(p => p.DotProduct(right));
+            double maxR = vertices.Max(p => p.DotProduct(right));
+            double minU = vertices.Min(p => p.DotProduct(up));
+            double maxU = vertices.Max(p => p.DotProduct(up));
+            double midR = (minR + maxR) * 0.5;
+            double midU = (minU + maxU) * 0.5;
+            double spanR = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxR - minR);
+            double spanU = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxU - minU);
+            double scale = Math.Max(1, view.Scale);
+            double paper2Mm = UnitUtils.ConvertToInternalUnits(2.0 * scale, UnitTypeId.Millimeters);
+            double step = UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
+
+            // Detect actual L1 (longest horizontal) and L2 (longest vertical) lines from the placed 2D rebar detail family.
+            bool hasL1Line = TryFindPlan2DRebarLines(doc, view, host, right, up,
+                out double l1MidR, out double l1U, out bool hasL2Line, out double l2R, out double l2MidU);
+
+            int placed = 0, xIdx = 0, yIdx = 0;
+            foreach (Rebar bar in bars)
+            {
+                string dir = Direction(bar, host);
+                bool isVerticalBar = dir == "Y";
+                double targetR, targetU;
+                if (isVerticalBar)
+                {
+                    if (hasL2Line)
+                    {
+                        double sideSign = l2R >= midR ? -1.0 : 1.0;
+                        targetR = l2R + sideSign * (paper2Mm + yIdx * step);
+                        targetU = l2MidU;
+                    }
+                    else
+                    {
+                        targetR = maxR - spanR * 0.16 - yIdx * step;
+                        targetU = midU;
+                    }
+                    yIdx++;
+                }
+                else
+                {
+                    if (hasL1Line)
+                    {
+                        targetR = l1MidR;
+                        targetU = l1U + (paper2Mm + xIdx * step);
+                    }
+                    else
+                    {
+                        targetR = midR;
+                        targetU = minU + spanU * 0.28 + xIdx * step;
+                    }
+                    xIdx++;
+                }
+
+                XYZ point = origin + right * (targetR - origin.DotProduct(right)) + up * (targetU - origin.DotProduct(up));
+                point = point - normal * (point - origin).DotProduct(normal);
+
+                TagOrientation orient = isVerticalBar ? TagOrientation.Vertical : TagOrientation.Horizontal;
+                var refs = new List<Reference> { new Reference(bar) };
+                try { refs.AddRange(bar.GetSubelements().Select(s => s.GetReference()).Where(r => r != null)); }
+                catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+
+                foreach (Reference rf in refs)
+                {
+                    using (var attempt = new SubTransaction(doc))
+                    {
+                        attempt.Start();
+                        try
+                        {
+                            IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, false, orient, point);
+                            if (tag != null)
+                            {
+                                tag.TagHeadPosition = point;
+                                FootingDrawingDetailState.Mark(tag, host, view, InlineTagKind, bar.UniqueId);
+                                attempt.Commit();
+                                placed++;
+                                break;
+                            }
+                            attempt.RollBack();
+                        }
+                        catch
+                        {
+                            if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                        }
+                    }
+                }
+            }
+            return placed > 0;
+        }
+
+        private static bool TryFindPlan2DRebarLines(
+            Document doc,
+            View view,
+            FamilyInstance host,
+            XYZ right,
+            XYZ up,
+            out double l1MidR,
+            out double l1U,
+            out bool hasL2,
+            out double l2R,
+            out double l2MidU)
+        {
+            l1MidR = 0; l1U = 0; hasL2 = false; l2R = 0; l2MidU = 0;
+            FamilyInstance det = FootingDrawingDetailState.Annotations(view, host, FootingPlanDetailComponentBuilder.Kind)
+                .OfType<FamilyInstance>()
+                .FirstOrDefault()
+                ?? new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilyInstance))
+                    .Cast<FamilyInstance>()
+                    .FirstOrDefault(x => x.Symbol != null &&
+                        x.Symbol.FamilyName.IndexOf("Detail Rebar 2D", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (det == null) return false;
+
+            double bestHorizLen = 0;
+            double bestVertLen = 0;
+            bool hasL1 = false;
+            var lines = new List<Tuple<XYZ, XYZ>>();
+            CollectDetailLines(det.get_Geometry(new Options { View = view }), Transform.Identity, lines);
+            foreach (var seg in lines)
+            {
+                XYZ a = seg.Item1, b = seg.Item2;
+                double len = a.DistanceTo(b);
+                if (len < 1e-4) continue;
+                XYZ d = (b - a) / len;
+                if (Math.Abs(d.DotProduct(right)) > 0.9)
+                {
+                    if (len > bestHorizLen)
+                    {
+                        bestHorizLen = len;
+                        l1MidR = (a.DotProduct(right) + b.DotProduct(right)) * 0.5;
+                        l1U = (a.DotProduct(up) + b.DotProduct(up)) * 0.5;
+                        hasL1 = true;
+                    }
+                }
+                else if (Math.Abs(d.DotProduct(up)) > 0.9)
+                {
+                    if (len > bestVertLen)
+                    {
+                        bestVertLen = len;
+                        l2R = (a.DotProduct(right) + b.DotProduct(right)) * 0.5;
+                        l2MidU = (a.DotProduct(up) + b.DotProduct(up)) * 0.5;
+                        hasL2 = true;
+                    }
+                }
+            }
+            return hasL1;
+        }
+
+        private static void CollectDetailLines(GeometryElement geom, Transform tr, List<Tuple<XYZ, XYZ>> result)
+        {
+            if (geom == null) return;
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is Line line)
+                    result.Add(Tuple.Create(tr.OfPoint(line.GetEndPoint(0)), tr.OfPoint(line.GetEndPoint(1))));
+                else if (obj is GeometryInstance gi)
+                    CollectDetailLines(gi.GetSymbolGeometry(), tr.Multiply(gi.Transform), result);
+            }
+        }
+
+        private static FamilySymbol ResolvePlanTagSymbol(Document doc, FootingDrawingProfile profile)
+        {
+            var allTags = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_RebarTags)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .ToList();
+            if (allTags.Count == 0) return null;
+
+            if (!string.IsNullOrWhiteSpace(profile?.RebarTagType))
+            {
+                FamilySymbol fromProfile = allTags.FirstOrDefault(t =>
+                    string.Equals(t.Name, profile.RebarTagType, StringComparison.OrdinalIgnoreCase) &&
+                    (string.IsNullOrWhiteSpace(profile.RebarTagFamily) ||
+                     string.Equals(t.FamilyName, profile.RebarTagFamily, StringComparison.OrdinalIgnoreCase)));
+                if (fromProfile != null) return fromProfile;
+            }
+
+            return allTags.FirstOrDefault(t =>
+                string.Equals(t.FamilyName, PreferredTagFamily, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(t.Name, PreferredTagType, StringComparison.OrdinalIgnoreCase));
         }
 
         private static TextNoteType SelectTextNoteType(Document doc)

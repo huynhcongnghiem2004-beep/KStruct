@@ -12,6 +12,14 @@ namespace SDK_HD.KStruct
 {
     public class App : IExternalApplication
     {
+        private static string _hotReloadProxyDll;
+        private static Func<string, string> _hotReloadClassMapper;
+
+        internal static void ConfigureHotReload(string proxyDllPath, Func<string, string> classNameMapper)
+        {
+            _hotReloadProxyDll = proxyDllPath;
+            _hotReloadClassMapper = classNameMapper;
+        }
 
         public Result OnStartup(UIControlledApplication app)
         {
@@ -204,7 +212,9 @@ namespace SDK_HD.KStruct
         }
         private static PushButtonData Button(string dll, string id, string title, Type type, string icon)
         {
-            var data = new PushButtonData(id, title, dll, type.FullName);
+            string targetDll = !string.IsNullOrWhiteSpace(_hotReloadProxyDll) ? _hotReloadProxyDll : dll;
+            string targetClass = _hotReloadClassMapper != null ? _hotReloadClassMapper(type.FullName) : type.FullName;
+            var data = new PushButtonData(id, title, targetDll, targetClass);
             data.ToolTip = "KStruct - " + title.Replace('\n', ' ');
             data.Image = FlatRibbonIcons.Create(id, icon, 16);
             data.LargeImage = FlatRibbonIcons.Create(id, icon, 32);

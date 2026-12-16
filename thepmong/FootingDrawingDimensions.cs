@@ -24,7 +24,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 warnings?.Add(viewName + ": không tìm thấy kiểu kích thước '" + profile.DimensionTypeName +
                     "'; dùng tạm kiểu '" + linearTypes[0].Name + "'.");
             }
-            return linearTypes[0];
+            return linearTypes.FirstOrDefault(t => string.Equals(t.Name, "IR_ 2.0", StringComparison.OrdinalIgnoreCase))
+                ?? linearTypes.FirstOrDefault(t => (t.Name ?? string.Empty).IndexOf("IR_", StringComparison.OrdinalIgnoreCase) >= 0)
+                ?? linearTypes[0];
         }
 
         internal static void RefreshSection(Document doc, FamilyInstance host, View view, DimensionType type,
@@ -49,8 +51,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     var bounds = FootingDrawingGeometry.LocalBounds(host);
                     var vertices = FootingDrawingGeometry.WorldVertices(host);
                     var faces = new List<PlaneReference>();
-                    var geometryOptions = new Options { ComputeReferences = true, View = view };
+                    var geometryOptions = new Options { ComputeReferences = true, DetailLevel = ViewDetailLevel.Fine };
                     Collect(host.get_Geometry(geometryOptions), Transform.Identity, faces);
+                    if (faces.Count == 0)
+                        Collect(host.get_Geometry(new Options { ComputeReferences = true, View = view }), Transform.Identity, faces);
                     XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
                     foreach (XYZ axis in new[] { right, up })
                     {
@@ -128,6 +132,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         if (inner.Count == 2)
                             warnings.Add(view.Name + ": không có reference trung gian cho dim " + (axis == right ? "ngang" : "đứng") + ".");
                         double edge = vertices.Max(p => p.DotProduct(outward));
+                        if (axis == right)
+                        {
+                            // Keep horizontal section dimensions clear below 2D pile symbols when present.
+                            foreach (FamilyInstance pileSym in FootingDrawingDetailState.Annotations(view, host, FootingPileSectionDetailBuilder.Kind)
+                                .OfType<FamilyInstance>().Where(f => !f.IsHidden(view)))
+                            {
+                                BoundingBoxXYZ symBox = pileSym.get_BoundingBox(view);
+                                if (symBox == null) continue;
+                                double symEdge = Math.Max(symBox.Min.DotProduct(outward), symBox.Max.DotProduct(outward));
+                                if (symEdge > edge) edge = symEdge;
+                            }
+                        }
                         double offset = UnitUtils.ConvertToInternalUnits(profile.DimensionOffsetPaperMm * view.Scale, UnitTypeId.Millimeters);
                         double gap = UnitUtils.ConvertToInternalUnits(Math.Max(1, profile.DimensionGapPaperMm) * view.Scale, UnitTypeId.Millimeters);
                         if (inner.Count > 2)

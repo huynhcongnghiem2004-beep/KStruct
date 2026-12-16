@@ -63,8 +63,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 ViewSheet sheet = ViewSheet.Create(doc, titleBlock.Id);
                                 sheet.SheetNumber = UniqueSheetNumber("KSRW-" + wall.Id.Value, sheetNumbers);
                                 sheet.Name = "Tường chắn - " + ElementMark(wall);
-                                Viewport.Create(doc, sheet.Id, sections[0].Id, new XYZ(0.85, 1.05, 0));
-                                Viewport.Create(doc, sheet.Id, sections[1].Id, new XYZ(1.85, 1.05, 0));
+                                var vps = new List<Viewport>
+                                {
+                                    Viewport.Create(doc, sheet.Id, sections[0].Id, new XYZ(0.85, 1.05, 0)),
+                                    Viewport.Create(doc, sheet.Id, sections[1].Id, new XYZ(1.85, 1.05, 0))
+                                };
+                                SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, vps);
                                 if (sub.Commit() != TransactionStatus.Committed)
                                     throw new InvalidOperationException("Revit không chấp nhận view, sheet hoặc viewport.");
                                 foreach (ViewSection section in sections) viewNames.Add(section.Name);

@@ -15,7 +15,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             internal string Role;
         }
 
-        internal static bool IsPlanRole(string role) => role == "Plan-Top" || role == "Plan-Bot";
+        internal static bool IsPlanRole(string role) => role == "Plan-Top" || role == "Plan-Bot" || role == "Plan-Ring";
 
         internal static ViewSheet CreateForFooting(Document doc, ViewPlan parent, FamilyInstance footing,
             FootingDrawingConfiguration config, HashSet<string> names, HashSet<string> sheetNumbers,
@@ -47,6 +47,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (bot) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, false, warnings), Role = "Plan-Bot" });
             if (top) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, true, warnings), Role = "Plan-Top" });
+            if ((bot || top) && p.CreatePlanRing && FootingDrawingVisibility.HasRingBars(doc, footing, hostBox))
+                outputs.Add(new ViewOutput { View = CreatePlanRingOutput(doc, parent, footing, hostBox, config, names, warnings), Role = "Plan-Ring" });
             if (p.HasDetails && (config.DetailType == null || config.DetailType.ViewFamily != ViewFamily.Detail))
                 throw new InvalidOperationException("Hãy chọn View Family Type thuộc Detail. Lệnh không tạo Section View thay thế.");
             var linkedDetails = new List<ViewSection>();
@@ -85,7 +87,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 View view = output.View;
                 TrySetTitleOnSheet(view, footing, output.Role);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
+                {
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
+                    FootingDrawingVisibility.ClearColumnBarsUnobscuredInSection(pileSection, footing, warnings);
+                }
                 ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
                 FootingDrawingBeamBreaks.Refresh(doc, footing, view, p, warnings);
                 FootingDrawingDetailState.Save(view, footing, p, IsPlanRole(output.Role) ? linkedDetails : null);
@@ -148,7 +153,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             string layer = topLayer ? "Top" : "Bot";
             view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-" + layer), names);
             names.Add(view.Name);
-            FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
+            View planTemplate = ResolveLayerPlanTemplate(doc, view, config.PlanTemplate, topLayer);
+            FootingDrawingVisibility.ApplyTemplate(view, planTemplate, p.ApplyViewTemplatesOnce);
             SetViewScale(view, p.PlanScale, warnings);
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
             if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
@@ -167,6 +173,51 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return view;
         }
 
+        private static View CreatePlanRingOutput(Document doc, ViewPlan parent, FamilyInstance footing, BoundingBoxXYZ box,
+            FootingDrawingConfiguration config, HashSet<string> names, IList<string> warnings)
+        {
+            FootingDrawingProfile p = config.Profile;
+            View view;
+            if (p.CreateCallouts)
+            {
+                List<XYZ> corners = WorldCorners(box);
+                XYZ right = parent.RightDirection.Normalize(), up = parent.UpDirection.Normalize();
+                XYZ origin = parent.Origin;
+                double margin = UnitUtils.ConvertToInternalUnits(p.CropMarginMm, UnitTypeId.Millimeters);
+                double minX = corners.Min(x => (x - origin).DotProduct(right)) - margin;
+                double maxX = corners.Max(x => (x - origin).DotProduct(right)) + margin;
+                double minY = corners.Min(x => (x - origin).DotProduct(up)) - margin;
+                double maxY = corners.Max(x => (x - origin).DotProduct(up)) + margin;
+                double z = parent.GenLevel == null ? locationZ(footing) : parent.GenLevel.Elevation;
+                XYZ a = origin + right * minX + up * minY;
+                XYZ b = origin + right * maxX + up * maxY;
+                a = new XYZ(a.X, a.Y, z); b = new XYZ(b.X, b.Y, z);
+                View created = ViewSection.CreateCallout(doc, parent.Id, config.PlanType.Id, a, b);
+                if (created == null || !created.IsCallout || created.ViewType != ViewType.Detail)
+                    throw new InvalidOperationException("Revit không tạo được callout mặt bằng thép vòng dạng Detail.");
+                view = created;
+            }
+            else
+            {
+                Level level = doc.GetElement(footing.LevelId) as Level ?? new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
+                    .OrderBy(x => Math.Abs(x.Elevation - locationZ(footing))).FirstOrDefault();
+                if (level == null) throw new InvalidOperationException("Không tìm được Level để tạo mặt bằng thép vòng.");
+                ViewPlan createdPlan = ViewPlan.Create(doc, config.PlanType.Id, level.Id);
+                SetPlanCrop(createdPlan, box, p.CropMarginMm);
+                view = createdPlan;
+            }
+            view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-Ring"), names);
+            names.Add(view.Name);
+            View planTemplate = ResolveLayerPlanTemplate(doc, view, config.PlanTemplate, false);
+            FootingDrawingVisibility.ApplyTemplate(view, planTemplate, p.ApplyViewTemplatesOnce);
+            SetViewScale(view, p.PlanScale, warnings);
+            if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
+            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
+            FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+            FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings, null, box);
+            return view;
+        }
+
         private static List<ViewSection> CreateDetails(Document doc, FamilyInstance footing,
             FootingDrawingConfiguration config, HashSet<string> names, IList<string> warnings)
         {
@@ -179,7 +230,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             List<XYZ> corners = WorldCorners(footing.get_BoundingBox(null));
             double margin = UnitUtils.ConvertToInternalUnits(p.CropMarginMm, UnitTypeId.Millimeters);
             var result = new List<ViewSection>();
-            IList<FamilyInstance> piles = p.CreatePileSectionSymbols &&
+            bool enablePile2D = p.CreatePileSectionSymbols || HasStandardPile2DSymbol(doc);
+            IList<FamilyInstance> piles = enablePile2D &&
                 FootingDrawingLayerPolicy.IsPileCap(p.FootingKindMode, IsPileCap(footing))
                 ? FootingPileResolver.Resolve(doc, footing, p.PileFamilyFilter, warnings)
                 : new List<FamilyInstance>();
@@ -192,8 +244,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 bool reverse = i == 0 ? p.ReverseSectionX : p.ReverseSectionY;
                 if (reverse) right = -right;
                 XYZ across = (i == 0 ? axes.BasisY : axes.BasisX).Normalize();
-                bool autoAlign = i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles;
-                double requestedMm = autoAlign ? 0 : (i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm);
+                double manualOffsetMm = i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm;
+                bool autoAlign = (i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles)
+                    || (enablePile2D && Math.Abs(manualOffsetMm) < 1e-6);
+                double requestedMm = autoAlign ? 0 : manualOffsetMm;
                 double half = i == 0 ? (local.Max.Y - local.Min.Y) / 2 :
                     (local.Max.X - local.Min.X) / 2;
                 double offset = UnitUtils.ConvertToInternalUnits(requestedMm, UnitTypeId.Millimeters);
@@ -224,14 +278,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 transform.BasisY = XYZ.BasisZ;
                 transform.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 XYZ depth = transform.BasisZ;
-                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
+                double sectionSideMargin = SectionMarkerSideMarginFeet(p, margin);
+                double minR = corners.Min(point => (point - origin).DotProduct(right));
+                double maxR = corners.Max(point => (point - origin).DotProduct(right));
                 var crop = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - sectionSideMargin,
+                    Min = new XYZ(minR - sectionSideMargin,
                         corners.Min(point => point.Z - origin.Z) - margin,
                         corners.Min(point => (point - origin).DotProduct(depth)) - margin),
-                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + sectionSideMargin,
+                    Max = new XYZ(maxR + sectionSideMargin,
                         corners.Max(point => point.Z - origin.Z) + margin,
                         corners.Max(point => (point - origin).DotProduct(depth)) + margin)
                 };
@@ -239,7 +295,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing,
                     i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
-                FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
+                View sectionTemplate = ResolveSectionTemplate(doc, view, config.SectionTemplate);
+                FootingDrawingVisibility.ApplyTemplate(view, sectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
                 SetDetailFarClip(view, p.SectionDepthMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
@@ -260,8 +317,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double bottomMargin = UnitUtils.ConvertToInternalUnits(p.CropBottomMarginMm > 0 ? p.CropBottomMarginMm : p.CropMarginMm, UnitTypeId.Millimeters);
             var result = new List<ViewSection>();
             // Take the real pile centers once, so the detail cut can follow a physical row
-            // when the default centerline falls between symmetric piles.
-            IList<FamilyInstance> detailPiles = p.CreatePileSectionSymbols &&
+            // when the default centerline falls between symmetric piles or eccentric caps.
+            bool enableDetailPile2D = p.CreatePileSectionSymbols || HasStandardPile2DSymbol(doc);
+            IList<FamilyInstance> detailPiles = enableDetailPile2D &&
                 FootingDrawingLayerPolicy.IsPileCap(p.FootingKindMode, IsPileCap(host))
                 ? FootingPileResolver.Resolve(doc, host, p.PileFamilyFilter, warnings)
                 : new List<FamilyInstance>();
@@ -272,8 +330,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 bool reverse = i == 0 ? p.ReverseSectionX : p.ReverseSectionY;
                 if (reverse) right = -right;
                 XYZ across = (i == 0 ? axes.BasisY : axes.BasisX).Normalize();
-                bool autoAlign = i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles;
-                double requestedMm = autoAlign ? 0 : (i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm);
+                double manualOffsetMm = i == 0 ? p.SectionXOffsetMm : p.SectionYOffsetMm;
+                bool autoAlign = (i == 0 ? p.AutoAlignSectionXToPiles : p.AutoAlignSectionYToPiles)
+                    || (enableDetailPile2D && Math.Abs(manualOffsetMm) < 1e-6);
+                double requestedMm = autoAlign ? 0 : manualOffsetMm;
                 double half = i == 0 ? (bounds.Max.Y - bounds.Min.Y) / 2 : (bounds.Max.X - bounds.Min.X) / 2;
                 double offset = UnitUtils.ConvertToInternalUnits(requestedMm, UnitTypeId.Millimeters);
                 if (autoAlign && detailPiles.Count > 0)
@@ -300,17 +360,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
-                // Keep horizontal crop tight (+50 mm max) so section markers sit close to the footing edge.
+                // Extend horizontal crop symmetrically past the outer plan dimension lines so section markers sit evenly outside dims.
                 double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
-                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
+                double sectionSideMargin = SectionMarkerSideMarginFeet(p, margin);
+                double minR = vertices.Min(v => (v - origin).DotProduct(right));
+                double maxR = vertices.Max(v => (v - origin).DotProduct(right));
                 var crop = new BoundingBoxXYZ { Transform = t,
-                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
-                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
+                    Min = new XYZ(minR - sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
+                    Max = new XYZ(maxR + sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
-                FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
+                View sectionTemplate = ResolveSectionTemplate(doc, view, config.SectionTemplate);
+                FootingDrawingVisibility.ApplyTemplate(view, sectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
                 SetDetailFarClip(view, SectionFarClipMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
@@ -321,6 +384,67 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        private static double SectionMarkerSideMarginFeet(FootingDrawingProfile p, double fallbackMarginFeet)
+        {
+            if (p == null) return fallbackMarginFeet;
+            double dimOff = Math.Max(1.0, p.DimensionOffsetPaperMm);
+            double dimGap = Math.Max(1.0, p.DimensionGapPaperMm);
+            double planScale = Math.Max(1, p.PlanScale);
+            // Symmetric extension: beyond outer plan dimension line (offset + gap) plus 4.0 mm paper clearance.
+            double desiredFeet = UnitUtils.ConvertToInternalUnits((dimOff + dimGap + 4.0) * planScale, UnitTypeId.Millimeters);
+            return Math.Max(fallbackMarginFeet, desiredFeet);
+        }
+
+        private static bool HasStandardPile2DSymbol(Document doc)
+        {
+            if (doc == null) return false;
+            return new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .Any(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
+                    string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static View ResolveLayerPlanTemplate(Document doc, View view, View configured, bool topLayer)
+        {
+            if (doc == null || view == null) return configured;
+            string preferred = topLayer ? "BS-12-CT-MB-Móng Đài Cọc-Top" : "BS-13-CT-MB-Móng Đài Cọc-Bot";
+            var templates = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                .Where(t => t.IsTemplate && view.IsValidViewTemplate(t.Id)).ToList();
+
+            if (configured != null)
+            {
+                string name = configured.Name ?? string.Empty;
+                // If user selected one layer's paired template (-Top / -Bot), swap to the matching sibling for the opposite layer.
+                if (topLayer && name.EndsWith("-Bot", StringComparison.OrdinalIgnoreCase))
+                {
+                    string siblingName = name.Substring(0, name.Length - 4) + "-Top";
+                    View sibling = templates.FirstOrDefault(t => string.Equals(t.Name, siblingName, StringComparison.OrdinalIgnoreCase))
+                        ?? templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+                    if (sibling != null) return sibling;
+                }
+                else if (!topLayer && name.EndsWith("-Top", StringComparison.OrdinalIgnoreCase))
+                {
+                    string siblingName = name.Substring(0, name.Length - 4) + "-Bot";
+                    View sibling = templates.FirstOrDefault(t => string.Equals(t.Name, siblingName, StringComparison.OrdinalIgnoreCase))
+                        ?? templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+                    if (sibling != null) return sibling;
+                }
+                return configured;
+            }
+
+            return templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static View ResolveSectionTemplate(Document doc, View view, View configured)
+        {
+            if (configured != null || doc == null || view == null) return configured;
+            return new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                .FirstOrDefault(t => t.IsTemplate && view.IsValidViewTemplate(t.Id) &&
+                    string.Equals(t.Name, "BS-14-MC-CT-Móng Đài Cọc", StringComparison.OrdinalIgnoreCase));
         }
 
         internal static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)
@@ -380,12 +504,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshPlan(doc, footing, view, config.DimensionType, config.Profile, warnings);
+                FootingDrawingGrids.AdjustInView(doc, footing, view, config.Profile, warnings);
             }
             else if (role == "Detail-X" || role == "Detail-Y")
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
-                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
+                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings, config.Profile);
+                FootingDrawingGrids.AdjustInView(doc, footing, view, config.Profile, warnings);
             }
             else if (config.Profile.CreateDimensions && config.DimensionType != null)
             {
@@ -413,7 +539,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            if (config.Profile.UsePlanBendingDetails && IsPlanRole(role))
+            if (role == "Plan-Ring")
+            {
+                FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings, null, hostBox);
+                FootingPlanRebarAnnotationBuilder.RefreshRing(doc, view, footing, config.Profile, warnings);
+            }
+            else if (config.Profile.UsePlanBendingDetails && IsPlanRole(role))
             {
                 // Native Bending Details and their adjacent Structural Rebar Tags are placed in CreatePlanOutput.
             }
@@ -715,7 +846,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
                 double sideMargin = view is ViewSection && (role == "Detail-X" || role == "Detail-Y")
-                    ? Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters))
+                    ? SectionMarkerSideMarginFeet(saved, margin)
                     : margin;
                 double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
                     ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
@@ -735,15 +866,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (view is ViewSection section && (role == "Detail-X" || role == "Detail-Y"))
                 SetDetailFarClip(section, saved?.SectionDepthMm ?? 100, warnings);
             if ((view is ViewPlan || view.IsCallout) && role != null &&
-                (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
+                (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(role, "Plan-Ring", StringComparison.OrdinalIgnoreCase)))
             {
-                bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
-                if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
-                    FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
-                else
+                if (string.Equals(role, "Plan-Ring", StringComparison.OrdinalIgnoreCase))
                 {
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
-                    FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, topLayer, warnings);
+                    FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings);
+                }
+                else
+                {
+                    bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
+                    if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
+                        FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
+                    else
+                    {
+                        FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+                        FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings);
+                    }
                 }
             }
         }
@@ -766,20 +906,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double leftCenter = minX + usableWidth * 0.28;
             double rightCenter = minX + usableWidth * 0.72;
 
+            var created = new List<Viewport>();
+            XYZ tempCenter = new XYZ((minX + usableRight) * 0.5, (minY + maxY) * 0.5, 0);
             for (int i = 0; i < views.Count; i++)
             {
-                int row = i / columns, column = i % columns;
-                XYZ center = new XYZ(column == 0 ? leftCenter : rightCenter,
-                    usableTop - (row + 0.5) * cellHeight, 0);
-                Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, center);
-                doc.Regenerate();
-
-                FitViewportToCell(doc, views[i], viewport, targetWidth, targetHeight, warnings);
-                viewport.SetBoxCenter(center);
+                Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, tempCenter);
+                FootingDrawingSheetLayout.ApplyPreferredViewportType(doc, viewport, views[i]);
                 doc.Regenerate();
                 FootingDrawingViewportTitles.Center(viewport, warnings);
-                doc.Regenerate();
+                created.Add(viewport);
             }
+            double rightReserveMm = reserveRightForSchedule ? 140.0 : 70.0;
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, created, 10.0, rightReserveMm, 35.0, 5.0);
+            foreach (Viewport vp in created)
+                FootingDrawingViewportTitles.Center(vp, warnings);
+            doc.Regenerate();
         }
 
         private static void FitViewportToCell(Document doc, View view, Viewport viewport,

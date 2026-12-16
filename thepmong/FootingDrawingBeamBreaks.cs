@@ -7,16 +7,66 @@ namespace SDK_HD.KStruct.NativeDocumentation
 {
     internal static class FootingDrawingBeamBreaks
     {
-        internal static FamilySymbol Resolve(Document doc,FootingDrawingProfile p)=>new FilteredElementCollector(doc)
-            .OfCategory(BuiltInCategory.OST_DetailComponents).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
-            .FirstOrDefault(s=>s.FamilyName==p.BreakLineFamily&&s.Name==p.BreakLineType);
+        private static readonly string[] PreferredBreakLineFamilies =
+        {
+            "BS_BreakLine",
+            "@BS-Break Line _Nhieu ty le",
+            "_Break Line_MultiScale",
+            "_Break Line"
+        };
+
+        internal static FamilySymbol Resolve(Document doc, FootingDrawingProfile p, View view = null)
+        {
+            var candidates = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .Where(s => s.Family != null &&
+                    (s.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail ||
+                     s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased))
+                .ToList();
+
+            if (!string.IsNullOrWhiteSpace(p?.BreakLineFamily))
+            {
+                FamilySymbol exact = candidates.FirstOrDefault(s =>
+                    s.FamilyName == p.BreakLineFamily &&
+                    (string.IsNullOrWhiteSpace(p.BreakLineType) || s.Name == p.BreakLineType));
+                if (exact != null) return exact;
+            }
+
+            string scaleTag = view != null ? ("1-" + Math.Max(1, view.Scale)) : "1-25";
+            foreach (string familyName in PreferredBreakLineFamilies)
+            {
+                var familyMatches = candidates.Where(s =>
+                    string.Equals(s.FamilyName, familyName, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (familyMatches.Count == 0) continue;
+                FamilySymbol byScale = familyMatches.FirstOrDefault(s =>
+                    string.Equals(s.Name, scaleTag, StringComparison.OrdinalIgnoreCase) ||
+                    (s.Name ?? string.Empty).IndexOf(scaleTag, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (byScale != null) return byScale;
+                return familyMatches.FirstOrDefault(s =>
+                    (s.Name ?? string.Empty).IndexOf("1-25", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (s.Name ?? string.Empty).IndexOf("1-20", StringComparison.OrdinalIgnoreCase) >= 0)
+                    ?? familyMatches[0];
+            }
+
+            var generic = candidates.Where(s =>
+                (s.FamilyName ?? string.Empty).IndexOf("Break", StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            if (generic.Count > 0)
+            {
+                return generic.FirstOrDefault(s =>
+                    string.Equals(s.Name, scaleTag, StringComparison.OrdinalIgnoreCase))
+                    ?? generic[0];
+            }
+            return null;
+        }
 
         internal static void Refresh(Document doc,FamilyInstance host,View view,FootingDrawingProfile profile,IList<string> warnings)
         {
             if(!profile.CreateBeamBreakLines){FootingDrawingDetailState.Clear(view,host,"BeamBreak");return;}
             if(double.IsNaN(profile.BreakLinePaddingPaperMm) || double.IsInfinity(profile.BreakLinePaddingPaperMm) || profile.BreakLinePaddingPaperMm<0)
                 throw new InvalidOperationException("Khoảng dư Breakline không hợp lệ.");
-            FamilySymbol symbol=Resolve(doc,profile);
+            FamilySymbol symbol=Resolve(doc,profile,view);
             if(symbol==null){warnings.Add("Chưa chọn/nạp family Breakline cho "+view.Name+"; không tự vẽ ký hiệu thay thế.");return;}
             if(symbol.Family.FamilyPlacementType!=FamilyPlacementType.CurveBasedDetail&&symbol.Family.FamilyPlacementType!=FamilyPlacementType.ViewBased)
                 throw new InvalidOperationException("Breakline phải là Detail Item đặt theo đường hoặc điểm.");

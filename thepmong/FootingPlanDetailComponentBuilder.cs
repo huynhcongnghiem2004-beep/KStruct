@@ -15,9 +15,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             if (!profile.UsePlanDetailComponents) return null;
             string uid = top ? profile.PlanTopDetailTypeUniqueId : profile.PlanBotDetailTypeUniqueId;
-            if (string.IsNullOrWhiteSpace(uid))
-                throw new InvalidOperationException("Chưa chọn Detail Item Type cho mặt bằng " + (top ? "TOP" : "BOT") + ".");
-            var symbol = doc.GetElement(uid) as FamilySymbol;
+            FamilySymbol symbol = null;
+            if (!string.IsNullOrWhiteSpace(uid))
+            {
+                symbol = doc.GetElement(uid) as FamilySymbol;
+            }
+            else
+            {
+                var detailSymbols = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilySymbol))
+                    .Cast<FamilySymbol>()
+                    .Where(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
+                    .ToList();
+                string preferredType = top ? "2D-Top" : "2D-Bot";
+                symbol = detailSymbols.FirstOrDefault(s =>
+                    string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.Name, preferredType, StringComparison.OrdinalIgnoreCase))
+                    ?? detailSymbols.FirstOrDefault(s =>
+                        string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase));
+                if (symbol == null)
+                    throw new InvalidOperationException("Chưa chọn Detail Item Type cho mặt bằng " + (top ? "TOP" : "BOT") + ".");
+            }
             if (symbol == null || symbol.Category == null ||
                 symbol.Category.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Detail Item đã chọn không còn trong project: " + uid);
@@ -57,13 +76,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             doc.Regenerate();
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
                 throw new InvalidOperationException("View Template đang ẩn Detail Items; hãy bật category trong template.");
-            // Control per-layer visibility via Reinforcement View Visibility States (View Unobscured) instead of hiding elements or VG categories.
+            // Hide 3D rebar behind concrete via Reinforcement View Visibility States (View Unobscured = false) so 2D Detail Item reads cleanly while keeping Rebar taggable.
             var hostBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
                 .Where(r => r.GetHostId() == footing.Id).ToList();
             FootingDrawingVisibility.UnhideHostRebars(view, hostBars);
-            FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, top, warnings, hostBars);
+            FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings, hostBars);
 
-            BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
+            BoundingBoxXYZ local = FootingDrawingGeometry.ConcreteCapLocalBounds(footing);
             Transform frame = local.Transform;
             XYZ center = frame.OfPoint((local.Min + local.Max) * 0.5);
             // Project to the view plane so placement does not depend on footing elevation.

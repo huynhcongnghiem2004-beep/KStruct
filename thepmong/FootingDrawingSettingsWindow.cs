@@ -85,6 +85,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private readonly CheckBox _topLayer = new CheckBox { Content = "Tạo chế độ xem chi tiết trên cùng", IsChecked = true, Margin = new Thickness(4) };
         private readonly CheckBox _bottomLayer = new CheckBox { Content = "Tạo chế độ xem chi tiết dưới cùng", IsChecked = true, Margin = new Thickness(4) };
         private readonly CheckBox _callouts = new CheckBox { Content = "Tạo callout mặt bằng", IsChecked = true };
+        private readonly CheckBox _planRing = new CheckBox { Content = "Mặt bằng thép Vòng", IsChecked = true };
         private readonly CheckBox _detailA = new CheckBox { Content = "Detail A–A", IsChecked = true };
         private readonly CheckBox _detailB = new CheckBox { Content = "Detail B–B", IsChecked = true };
         private bool AnyDetailSelected => _detailA.IsChecked == true || _detailB.IsChecked == true;
@@ -216,7 +217,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _newSheet.Unchecked += (s, e) => RefreshPreviews();
             _callouts.Checked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
             _callouts.Unchecked += (s, e) => { PopulatePlanTypes(); PopulatePlanTemplates(); };
-            foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _callouts, _detailA, _detailB, _dimensions, _tags })
+            foreach (CheckBox check in new[] { _topLayer, _bottomLayer, _planRing, _callouts, _detailA, _detailB, _dimensions, _tags })
             { check.Checked += (s, e) => RefreshPreviews(); check.Unchecked += (s, e) => RefreshPreviews(); }
             foreach (ComboBox combo in new[] { _planType, _detailType, _planTemplate, _sectionTemplate, _dimension, _rebarTag, _foundationTag })
                 combo.SelectionChanged += (s, e) => RefreshPreviews();
@@ -514,7 +515,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             SheetMarginMm = ParseDouble(_sheetMargin.Text, 10), SourceViewUniqueId = Selected(_sourcePlan)?.UniqueId,
             CreateRebarSchedule = _rebarSchedule.IsChecked == true,
             ScheduleWidthMm = ParseDouble(_scheduleWidth.Text, FootingRebarSchedulePolicy.DefaultScheduleWidthMm),
-            CreateCallouts = _callouts.IsChecked == true, CreateSections = AnyDetailSelected, CreateDetailA = _detailA.IsChecked == true, CreateDetailB = _detailB.IsChecked == true,
+            CreateCallouts = _callouts.IsChecked == true, CreatePlanRing = _planRing.IsChecked == true, CreateSections = AnyDetailSelected, CreateDetailA = _detailA.IsChecked == true, CreateDetailB = _detailB.IsChecked == true,
             CreateDimensions = _dimensions.IsChecked == true, CreateTags = _tags.IsChecked == true,
             FootingKindMode = SelectedFootingKindMode(),
             AnnotateBot = _noteBot.IsChecked == true, AnnotateTop = _noteTop.IsChecked == true,
@@ -609,7 +610,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _sheetPrefix.Text = p.SheetPrefix ?? "KSMD-"; _sheetName.Text = p.SheetNamePattern ?? "Móng đơn - {Mark}"; _viewName.Text = FootingDrawingViewNameFormatter.PatternForEditing(p.ViewNamePattern);
             _planScale.Text = p.PlanScale.ToString(); _sectionScale.Text = p.SectionScale.ToString(); _cropMargin.Text = p.CropMarginMm.ToString("0.##");
             _cropBottomMargin.Text = (p.CropBottomMarginMm > 0 ? p.CropBottomMarginMm : 500).ToString("0.##");
-            _callouts.IsChecked = p.CreateCallouts; _detailA.IsChecked = p.WantsDetailA; _detailB.IsChecked = p.WantsDetailB; _dimensions.IsChecked = p.CreateDimensions; _tags.IsChecked = p.CreateTags;
+            _callouts.IsChecked = p.CreateCallouts; _planRing.IsChecked = p.CreatePlanRing; _detailA.IsChecked = p.WantsDetailA; _detailB.IsChecked = p.WantsDetailB; _dimensions.IsChecked = p.CreateDimensions; _tags.IsChecked = p.CreateTags;
             _newSheet.IsChecked = p.PlaceOnNewSheet; _existingSheet.IsEnabled = !p.PlaceOnNewSheet;
             var sheet = new FilteredElementCollector(_doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>().FirstOrDefault(x => x.UniqueId == p.ExistingSheetUniqueId);
             _existingSheet.SelectedIndex = 0;

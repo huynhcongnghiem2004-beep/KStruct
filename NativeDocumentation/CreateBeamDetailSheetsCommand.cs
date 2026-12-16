@@ -199,14 +199,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double targetHeight = height * 0.60;
             foreach (ViewSection view in views) FitViewToSheet(view, targetWidth / views.Count, targetHeight);
             doc.Regenerate();
+            var createdViewports = new List<Viewport>();
             double spacing = width / (views.Count + 1.0);
             for (int i = 0; i < views.Count; i++)
             {
                 if (!Viewport.CanAddViewToSheet(doc, sheet.Id, views[i].Id))
                     throw new InvalidOperationException("View '" + views[i].Name + "' không thể đặt lên Sheet này.");
                 XYZ center = new XYZ(min.U + spacing * (i + 1), min.V + height * 0.53, 0);
-                Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                createdViewports.Add(Viewport.Create(doc, sheet.Id, views[i].Id, center));
             }
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, createdViewports);
         }
 
         private static void FitViewToSheet(ViewSection view, double targetPaperWidth, double targetPaperHeight)

@@ -151,19 +151,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     }
                                     if (view is ViewSection pileSection &&
                                         (tagRole == "Detail-X" || tagRole == "Detail-Y"))
+                                    {
                                         FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, options, warnings);
+                                        FootingDrawingVisibility.ClearColumnBarsUnobscuredInSection(pileSection, footing, warnings);
+                                    }
                                     if (tagRole == "Detail-X" || tagRole == "Detail-Y")
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshSection(doc, footing, view, dimensionType, options, warnings);
-                                        FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
+                                        FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings, options);
+                                        FootingDrawingGrids.AdjustInView(doc, footing, view, options, warnings);
                                     }
                                     else if (isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshPlan(doc, footing, view, dimensionType, options, warnings);
+                                        FootingDrawingGrids.AdjustInView(doc, footing, view, options, warnings);
                                     }
-                                    if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
+                                    if (tagRole == "Plan-Ring" && isPlanView)
+                                    {
+                                        FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings);
+                                        FootingPlanRebarAnnotationBuilder.RefreshRing(doc, view, footing, options, warnings);
+                                    }
+                                    else if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                     }

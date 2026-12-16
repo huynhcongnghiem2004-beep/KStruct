@@ -10,6 +10,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
     internal static class FootingPileSectionDetailBuilder
     {
         internal const string Kind = "FootingPileSection2D";
+        private const double PileEmbedmentIntoCapMm = 50.0;
 
         internal static void Refresh(Document doc, ViewSection view, FamilyInstance cap,
             FootingDrawingProfile profile, IList<string> warnings)
@@ -21,19 +22,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
             profile.HiddenSectionPileIds = new List<string>();
             bool pileCap = FootingDrawingLayerPolicy.IsPileCap(profile.FootingKindMode,
                 FootingDrawingBuilder.IsPileCapForPolicy(cap));
-            if (!profile.CreatePileSectionSymbols || !pileCap)
+            FamilySymbol autoStandardSymbol = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .FirstOrDefault(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
+                    string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
+
+            bool autoEnabledStandard = !profile.CreatePileSectionSymbols && pileCap && autoStandardSymbol != null;
+            if ((!profile.CreatePileSectionSymbols && !autoEnabledStandard) || !pileCap)
             {
                 if (existing.Count != 0) FootingDrawingDetailState.Clear(view, cap, Kind);
                 RestorePiles(doc, view, hiddenByKStruct);
                 return;
             }
-            if (!profile.PileSymbolOriginConfirmed)
-                throw new InvalidOperationException("Chưa xác nhận gốc Family BS_FM_Detail Cọc 2D nằm trên tim hình học cọc. Hãy kiểm tra Reference Planes trong Family Editor và đánh dấu xác nhận.");
             if (view.ViewType != ViewType.Detail)
                 throw new InvalidOperationException("Ký hiệu Cọc 2D chỉ áp dụng cho View Detail-X/Detail-Y.");
-            var symbol = doc.GetElement(profile.PileSectionDetailTypeUniqueId) as FamilySymbol;
+            FamilySymbol symbol = !string.IsNullOrWhiteSpace(profile.PileSectionDetailTypeUniqueId)
+                ? doc.GetElement(profile.PileSectionDetailTypeUniqueId) as FamilySymbol
+                : autoStandardSymbol;
             if (symbol == null || symbol.Category?.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Chưa chọn Type Detail Item Cọc 2D hợp lệ trong project.");
+            bool isStandardBsPileSymbol = string.Equals(symbol.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase);
+            if (!profile.PileSymbolOriginConfirmed && !isStandardBsPileSymbol)
+                throw new InvalidOperationException("Chưa xác nhận gốc Family BS_FM_Detail Cọc 2D nằm trên tim hình học cọc. Hãy kiểm tra Reference Planes trong Family Editor và đánh dấu xác nhận.");
             if (symbol.Family.FamilyPlacementType != FamilyPlacementType.ViewBased)
                 throw new InvalidOperationException("Family Cọc 2D không phải Detail Item đặt theo điểm (ViewBased). Không thể gán đúng vị trí bằng chế độ này.");
             if (view.GetCategoryHidden(new ElementId(BuiltInCategory.OST_DetailComponents)))
@@ -49,6 +61,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double xmin = capBox.Min.X, xmax = capBox.Max.X;
             double ymin = capBox.Min.Y, ymax = capBox.Max.Y;
             double capBottom = capBox.Transform.OfPoint(new XYZ(0, 0, capBox.Min.Z)).Z;
+            double capConcreteBottom = ResolveCapConcreteBottomZ(cap, capBox);
+            double pileHeadEmbedZ = capConcreteBottom + UnitUtils.ConvertToInternalUnits(PileEmbedmentIntoCapMm, UnitTypeId.Millimeters);
             // Revit's view origin and normal define the actual cutting plane, including
             // user-configured offsets and reverse directions. Depth alone is not a cut.
             XYZ normal = view.ViewDirection.Normalize();
@@ -144,8 +158,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (originDiff > tol)
                     throw new InvalidOperationException("Cọc " + pile.Id.Value +
                         " có gốc Family lệch tim Solid > 1 mm. Cần xác minh Family cọc trước khi đặt ký hiệu.");
-                // Anchor at the real pile-head elevation, along actual centerline.
-                XYZ pileHead = new XYZ(pileCenter.X, pileCenter.Y, pileTop);
+                // Anchor at 50 mm embedment into the structural cap concrete (excluding blinding layer), along actual centerline.
+                XYZ pileHead = new XYZ(pileCenter.X, pileCenter.Y, pileHeadEmbedZ);
                 XYZ point = pileHead - normal * (pileHead - origin).DotProduct(normal);
                 double diameter = FootingPileSectionDiameter.ReadPileDiameter(doc, pile, profile.PileDiameterParameterName);
                 targets.Add(Tuple.Create(pile, point, diameter));
@@ -213,6 +227,43 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             RestorePiles(doc, view, hiddenByKStruct.Except(replaced));
             profile.HiddenSectionPileIds = replaced.ToList();
+        }
+
+        private static double ResolveCapConcreteBottomZ(FamilyInstance cap, BoundingBoxXYZ capBox)
+        {
+            double capTopZ = capBox.Transform.OfPoint(new XYZ(0, 0, capBox.Max.Z)).Z;
+            double capMinZ = capBox.Transform.OfPoint(new XYZ(0, 0, capBox.Min.Z)).Z;
+
+            double thickness = ReadPositiveFeet(cap, "High foundation");
+            if (thickness <= 0) thickness = ReadPositiveFeet(cap, "High Foundation");
+            if (thickness <= 0) thickness = ReadPositiveFeet(cap, "H móng");
+            if (thickness <= 0) thickness = ReadPositiveFeet(cap?.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS));
+            if (thickness <= 0) thickness = ReadPositiveFeet(cap?.Symbol?.get_Parameter(BuiltInParameter.STRUCTURAL_FOUNDATION_THICKNESS));
+            if (thickness <= 0) thickness = ReadPositiveFeet(cap, "Foundation Thickness");
+            if (thickness > 0)
+                return capTopZ - thickness;
+
+            double blinding = ReadPositiveFeet(cap, "High concrete under foundation");
+            if (blinding <= 0) blinding = ReadPositiveFeet(cap, "Dày bê tông lót");
+            if (blinding <= 0) blinding = ReadPositiveFeet(cap, "Blinding Thickness");
+            if (blinding > 0)
+                return capMinZ + blinding;
+
+            return capMinZ;
+        }
+
+        private static double ReadPositiveFeet(FamilyInstance inst, string paramName)
+        {
+            double v = ReadPositiveFeet(inst?.LookupParameter(paramName));
+            if (v > 0) return v;
+            return ReadPositiveFeet(inst?.Symbol?.LookupParameter(paramName));
+        }
+
+        private static double ReadPositiveFeet(Parameter p)
+        {
+            if (p == null || p.StorageType != StorageType.Double) return 0;
+            double v = p.AsDouble();
+            return v > 1e-4 ? v : 0;
         }
 
         private static void RestorePiles(Document doc, View view, IEnumerable<string> ids)
