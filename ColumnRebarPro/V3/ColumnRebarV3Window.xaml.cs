@@ -18,7 +18,7 @@ namespace ColumnRebarPro.V3
     /// </summary>
     public partial class ColumnRebarV3Window : Window
     {
-        private sealed class BarSizeChoice
+        public sealed class BarSizeChoice
         {
             public double Mm { get; set; }
             public string UniqueId { get; set; }
@@ -28,30 +28,181 @@ namespace ColumnRebarPro.V3
             public override string ToString() { return Label; }
         }
 
+        public List<int> BarCountChoices { get; } = Enumerable.Range(2, 19).ToList();
+        public List<BarSizeChoice> BarSizeChoices => _sizes;
+
         public sealed class FloorRow : INotifyPropertyChanged
         {
+            private readonly Action<FloorRow> _onEdited;
+            private bool _suppressNotify;
+
+            public FloorRow(Action<FloorRow> onEdited = null)
+            {
+                _onEdited = onEdited;
+            }
+
             public ColumnSegment Segment { get; set; }
-            public string FloorTitle { get { return "▼ " + Segment.LevelName; } }
-            public string HeightText { get { return "H = " + Math.Round(Segment.TopMm - Segment.BottomMm) + " (mm)"; } }
-            public string SizeText { get { return "S = " + Math.Round(Segment.WidthMm) + "×" + Math.Round(Segment.DepthMm); } }
+            public string LevelName => Segment?.LevelName ?? "";
+            public string FloorTitle => "▼ " + LevelName;
+            public string HeightShort => Segment == null ? "" : "H = " + Math.Round(Segment.TopMm - Segment.BottomMm) + " mm";
+            public string HeightText => HeightShort;
+            public string SizeShort => Segment == null ? "" : Math.Round(Segment.WidthMm) + "×" + Math.Round(Segment.DepthMm);
+            public string SizeText => "S = " + SizeShort;
+
+            private int _cx = 2;
+            public int Cx
+            {
+                get => _cx;
+                set { if (_cx == value) return; _cx = value; OnPropertyChanged(nameof(Cx)); NotifyEdited(); }
+            }
+
+            private int _cy = 2;
+            public int Cy
+            {
+                get => _cy;
+                set { if (_cy == value) return; _cy = value; OnPropertyChanged(nameof(Cy)); NotifyEdited(); }
+            }
+
+            private BarSizeChoice _mainBarChoice;
+            public BarSizeChoice MainBarChoice
+            {
+                get => _mainBarChoice;
+                set { if (ReferenceEquals(_mainBarChoice, value)) return; _mainBarChoice = value; OnPropertyChanged(nameof(MainBarChoice)); NotifyEdited(); }
+            }
+
+            private BarSizeChoice _tieBarChoice;
+            public BarSizeChoice TieBarChoice
+            {
+                get => _tieBarChoice;
+                set { if (ReferenceEquals(_tieBarChoice, value)) return; _tieBarChoice = value; OnPropertyChanged(nameof(TieBarChoice)); NotifyEdited(); }
+            }
+
+            private string _endSpacingText = "";
+            public string EndSpacingText
+            {
+                get => _endSpacingText;
+                set { if (_endSpacingText == value) return; _endSpacingText = value ?? ""; OnPropertyChanged(nameof(EndSpacingText)); NotifyEdited(); }
+            }
+
+            private string _midSpacingText = "";
+            public string MidSpacingText
+            {
+                get => _midSpacingText;
+                set { if (_midSpacingText == value) return; _midSpacingText = value ?? ""; OnPropertyChanged(nameof(MidSpacingText)); NotifyEdited(); }
+            }
+
+            private string _endZoneText = "";
+            public string EndZoneText
+            {
+                get => _endZoneText;
+                set { if (_endZoneText == value) return; _endZoneText = value ?? ""; OnPropertyChanged(nameof(EndZoneText)); NotifyEdited(); }
+            }
+
+            private string _coverText = "";
+            public string CoverText
+            {
+                get => _coverText;
+                set { if (_coverText == value) return; _coverText = value ?? ""; OnPropertyChanged(nameof(CoverText)); NotifyEdited(); }
+            }
+
+            private bool _starterBars;
+            public bool StarterBars
+            {
+                get => _starterBars;
+                set { if (_starterBars == value) return; _starterBars = value; OnPropertyChanged(nameof(StarterBars)); NotifyEdited(); }
+            }
+
+            private string _ratioSummary = "—";
+            public string RatioSummary
+            {
+                get => _ratioSummary;
+                set { if (_ratioSummary == value) return; _ratioSummary = value; OnPropertyChanged(nameof(RatioSummary)); }
+            }
+
+            public void SyncFromConfig(V3RebarConfig c, IList<BarSizeChoice> sizes)
+            {
+                if (c == null) return;
+                _suppressNotify = true;
+                try
+                {
+                    _cx = c.Cx;
+                    _cy = c.Cy;
+                    _mainBarChoice = FindSize(sizes, c.MainDiameter, c.MainBarTypeUniqueId);
+                    _tieBarChoice = FindSize(sizes, c.TieDiameter, c.TieBarTypeUniqueId);
+                    _endSpacingText = c.EndSpacing > 0 ? c.EndSpacing.ToString("0.##", CultureInfo.InvariantCulture) : "";
+                    _midSpacingText = c.MidSpacing > 0 ? c.MidSpacing.ToString("0.##", CultureInfo.InvariantCulture) : "";
+                    _endZoneText = c.EndZone >= 0 ? c.EndZone.ToString("0.##", CultureInfo.InvariantCulture) : "";
+                    _coverText = c.Cover > 0 ? c.Cover.ToString("0.##", CultureInfo.InvariantCulture) : "";
+                    _starterBars = c.StarterBars;
+                    UpdateRatioSummary(c);
+                    OnPropertyChanged(nameof(Cx));
+                    OnPropertyChanged(nameof(Cy));
+                    OnPropertyChanged(nameof(MainBarChoice));
+                    OnPropertyChanged(nameof(TieBarChoice));
+                    OnPropertyChanged(nameof(EndSpacingText));
+                    OnPropertyChanged(nameof(MidSpacingText));
+                    OnPropertyChanged(nameof(EndZoneText));
+                    OnPropertyChanged(nameof(CoverText));
+                    OnPropertyChanged(nameof(StarterBars));
+                }
+                finally { _suppressNotify = false; }
+            }
+
+            public void UpdateRatioSummary(V3RebarConfig c)
+            {
+                if (c == null || Segment == null || c.Cx < 2 || c.Cy < 2 || c.MainDiameter <= 0)
+                {
+                    RatioSummary = "Thiếu dữ liệu";
+                    return;
+                }
+                double area = c.BarCount * Math.PI * c.MainDiameter * c.MainDiameter / 4.0;
+                double concreteArea = Segment.WidthMm * Segment.DepthMm;
+                string ratio = concreteArea > 0
+                    ? (100.0 * area / concreteArea).ToString("0.00", CultureInfo.InvariantCulture) + "%"
+                    : "—";
+                RatioSummary = c.BarCount + "Ø" + c.MainDiameter.ToString("0.##", CultureInfo.InvariantCulture) + " (" + ratio + ")";
+            }
+
+            private static BarSizeChoice FindSize(IList<BarSizeChoice> sizes, double diameter, string uniqueId)
+            {
+                if (sizes == null || sizes.Count == 0) return null;
+                if (!string.IsNullOrWhiteSpace(uniqueId))
+                {
+                    var byId = sizes.FirstOrDefault(x => x.UniqueId == uniqueId);
+                    if (byId != null) return byId;
+                }
+                if (diameter > 0)
+                    return sizes.FirstOrDefault(x => Math.Abs(x.Mm - diameter) <= 0.01);
+                return null;
+            }
+
             private ImageSource _sectionPreview;
             public ImageSource SectionPreview
             {
                 get { return _sectionPreview; }
-                set { _sectionPreview = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("SectionPreview")); }
+                set { _sectionPreview = value; OnPropertyChanged(nameof(SectionPreview)); }
             }
             private string _tieTag;
             public string TieTag
             {
                 get { return _tieTag; }
-                set { _tieTag = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs("TieTag")); }
+                set { _tieTag = value; OnPropertyChanged(nameof(TieTag)); }
             }
             private string _barText;
             public string BarText
             {
                 get { return _barText; }
-                set { _barText = value; if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs("BarText")); }
+                set { _barText = value; OnPropertyChanged(nameof(BarText)); }
             }
+
+            private void NotifyEdited()
+            {
+                if (!_suppressNotify) _onEdited?.Invoke(this);
+            }
+
+            private void OnPropertyChanged(string name)
+                => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+
             public event PropertyChangedEventHandler PropertyChanged;
         }
 
@@ -72,17 +223,6 @@ namespace ColumnRebarPro.V3
         private Point _longSectionLastPanPoint;
         private bool _longSectionPanning;
         private V3DeploymentControl _deployment;
-        private sealed class QuickBarChoice
-        {
-            public BarSizeChoice Size;
-            public int Count;
-            public override string ToString()
-            {
-                return Count + "Ø" + Size.Mm.ToString("0.##", CultureInfo.InvariantCulture) +
-                    (string.IsNullOrWhiteSpace(Size.TypeName) ? "" : " (" + Size.TypeName + ")");
-            }
-        }
-
 
         public DeploymentSettingsFile DeploymentSettings { get { return DeploymentHost.Children.OfType<V3DeploymentControl>().Single().Capture(); } }
         public bool Accepted { get; private set; }
@@ -192,26 +332,17 @@ namespace ColumnRebarPro.V3
                 new RoutedEventHandler((sender, args) => DrawV4DynamicPreviews()), true);
             // Keep the mockup's primary-button caption stable. The drawing flag
             // is controlled by the deployment settings, not by changing the label.
-            for (int n = 2; n <= 20; n++) { CxBox.Items.Add(n); CyBox.Items.Add(n); }
-            foreach (BarSizeChoice size in _sizes) { MainBarBox.Items.Add(size); TieBarBox.Items.Add(size); }
-            for (int n = 2; n <= 20; n++) { QuickCxBox.Items.Add(n); QuickCyBox.Items.Add(n); }
-            foreach (BarSizeChoice size in _sizes) QuickTieBarBox.Items.Add(size);
-            foreach (var label in new[] { "B20", "B25", "B30", "B35", "B40" }) QuickConcreteBox.Items.Add(label);
-            foreach (var label in new[] { "CB300-V", "CB400-V", "CB500-V" }) QuickSteelGradeBox.Items.Add(label);
-            QuickConcreteBox.SelectedItem = "B20";
-            QuickSteelGradeBox.SelectedItem = "CB400-V";
             foreach (ColumnSegment s in _segments.OrderByDescending(s => s.BottomMm))
             {
                 V3RebarConfig c = _configs[s.Id.Value];
-                var floorRow = new FloorRow { Segment = s, BarText = FormatBars(c) };
+                var floorRow = new FloorRow(OnFloorRowEdited) { Segment = s, BarText = FormatBars(c) };
+                floorRow.SyncFromConfig(c, _sizes);
                 RefreshFloorPreview(floorRow, c);
                 _rows.Add(floorRow);
             }
             FloorList.ItemsSource = _rows;
-            AnchorageRouteList.ItemsSource = _rows;
-            AnchorageSectionList.ItemsSource = _rows;
             AnchorageElevationCanvas.Dispatcher.BeginInvoke(new Action(DrawAnchorageElevation));
-            CountLabel.Text = "Số lượng: " + _rows.Count;
+            CountLabel.Text = _rows.Count + " tầng";
             _loading = false;
             FloorList.SelectedIndex = Math.Max(0, _rows.Count - 1);
         }
@@ -303,17 +434,15 @@ namespace ColumnRebarPro.V3
                         : "Đã xác định Hook từ cấu hình/mẫu Rebar hợp lệ của project.";
         }
 
-        private Autodesk.Revit.DB.Structure.RebarBarType SelectedBarType(ComboBox diameterBox)
+        private Autodesk.Revit.DB.Structure.RebarBarType SelectedBarType(BarSizeChoice size)
         {
-            if (_document == null) return null;
-            var size = diameterBox.SelectedItem as BarSizeChoice;
-            if (size == null) return null;
+            if (_document == null || size == null || string.IsNullOrWhiteSpace(size.UniqueId)) return null;
             return _document.GetElement(size.UniqueId) as Autodesk.Revit.DB.Structure.RebarBarType;
         }
 
         private Autodesk.Revit.DB.Structure.RebarBarType SelectedTieBarType()
         {
-            return SelectedBarType(TieBarBox);
+            return SelectedBarType(ActiveRow?.TieBarChoice);
         }
 
         private void RefreshTypeChoices(V3RebarConfig config)
@@ -325,19 +454,8 @@ namespace ColumnRebarPro.V3
             _loading = true;
             try
             {
-                var mainType = SelectedBarType(MainBarBox);
-                var tieType = SelectedTieBarType();
                 LoadHookBox(TieHook135Box, config.TieHook135UniqueId, 135);
                 LoadHookBox(TieHook90Box, config.TieHook90UniqueId, 90);
-                LoadShapeBox(LongitudinalShapeBox, V3RebarShapeFactory.Choices(_document, mainType,
-                    V3RebarShapeGroup.Longitudinal, config.TieStyle, false), config.LongitudinalShapeUniqueId);
-                LoadShapeBox(AnchorShapeBox, V3RebarShapeFactory.Choices(_document, mainType,
-                    V3RebarShapeGroup.Anchor, config.TieStyle, false), config.AnchorShapeUniqueId);
-                LoadShapeBox(OuterTieShapeBox, V3RebarShapeFactory.Choices(_document, tieType,
-                    V3RebarShapeGroup.OuterTie, config.TieStyle, false), config.OuterTieShapeUniqueId);
-                LoadShapeBox(CrossTieShapeBox, V3RebarShapeFactory.Choices(_document, tieType,
-                    V3RebarShapeGroup.CrossTie, config.TieStyle, config.CrossTiesAlternating),
-                    config.CrossTieShapeUniqueId);
             }
             finally { _loading = wasLoading; }
         }
@@ -373,43 +491,92 @@ namespace ColumnRebarPro.V3
                         : "Dùng RebarShape có sẵn trong project, không tạo Shape mới.";
         }
 
+        private void OnFloorRowEdited(FloorRow row)
+        {
+            if (_loading || _compactSync || row == null || row.Segment == null) return;
+            ClearActionStatus();
+            long id = row.Segment.Id.Value;
+            if (!_configs.TryGetValue(id, out V3RebarConfig existing)) return;
+            var c = existing.Copy();
+            c.Cx = Math.Max(2, Math.Min(20, row.Cx));
+            c.Cy = Math.Max(2, Math.Min(20, row.Cy));
+            if (row.MainBarChoice != null)
+            {
+                c.MainDiameter = row.MainBarChoice.Mm;
+                c.MainBarTypeUniqueId = row.MainBarChoice.UniqueId ?? "";
+            }
+            if (row.TieBarChoice != null)
+            {
+                c.TieDiameter = row.TieBarChoice.Mm;
+                c.TieBarTypeUniqueId = row.TieBarChoice.UniqueId ?? "";
+            }
+            if (TryParseNumber(row.CoverText, out double cover) && cover > 0) c.Cover = cover;
+            if (TryParseNumber(row.EndZoneText, out double zone) && zone >= 0) c.EndZone = zone;
+            if (TryParseNumber(row.EndSpacingText, out double s1) && s1 > 0) c.EndSpacing = s1;
+            if (TryParseNumber(row.MidSpacingText, out double s2) && s2 > 0) c.MidSpacing = s2;
+            c.StarterBars = row.StarterBars;
+            if (c.StarterBars && c.StarterLength <= 0 && c.MainDiameter > 0)
+                c.StarterLength = Math.Max(600, Math.Round(50 * c.MainDiameter));
+
+            _configs[id] = c;
+            row.UpdateRatioSummary(c);
+            RefreshFloorPreview(row, c);
+
+            if (!_activeId.HasValue || _activeId.Value != id)
+            {
+                _loading = true;
+                _activeId = id;
+                FloorList.SelectedItem = row;
+                _loading = false;
+                LoadActive();
+                return;
+            }
+
+            WithoutEvents(() =>
+            {
+                StarterCheck.IsChecked = c.StarterBars;
+                MainStarterLengthBox.Text = c.StarterLength > 0 ? c.StarterLength.ToString(CultureInfo.InvariantCulture) : "";
+                StarterLengthBox.Text = MainStarterLengthBox.Text;
+            });
+            RefreshTypeChoices(c);
+            TieLayoutControlState();
+            UpdateSummary();
+            DrawAnchorageElevation();
+            DrawV4DynamicPreviews();
+        }
+
+        private static bool TryParseNumber(string text, out double value)
+        {
+            return double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out value) && !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
         private void LoadActive()
         {
             var c = ActiveConfig;
             var row = ActiveRow;
             if (c == null || row == null) return;
             _loading = true;
-            CxBox.SelectedItem = c.Cx;
-            CyBox.SelectedItem = c.Cy;
-            SetDiameter(MainBarBox, c.MainDiameter, c.MainBarTypeUniqueId);
-            SetDiameter(TieBarBox, c.TieDiameter, c.TieBarTypeUniqueId);
+            row.SyncFromConfig(c, _sizes);
             GroupLongCheck.IsChecked = c.GroupLongBars;
-            GroupTiesCheck.IsChecked = true;
-            MainStarterCheck.IsChecked = c.StarterBars;
             MainStarterLengthBox.Text = c.StarterLength > 0 ? c.StarterLength.ToString(CultureInfo.InvariantCulture) : "";
             StarterCheck.IsChecked = c.StarterBars;
             BottleneckRibbedCheck.IsChecked = c.BottleneckRibbed;
             AllowExistingBendCheck.IsChecked = c.AllowExistingUndersizeBend;
             BottleneckClearanceBox.Text = (c.BottleneckClearanceMm >= 0 ? c.BottleneckClearanceMm : 2).ToString(CultureInfo.InvariantCulture);
             BottleneckSlopeBox.Text = (c.BottleneckSlope > 0 ? c.BottleneckSlope : 6).ToString(CultureInfo.InvariantCulture);
-            StarterLengthBox.Text = c.StarterLength > 0 ? c.StarterLength.ToString(CultureInfo.InvariantCulture) : "";
+            StarterLengthBox.Text = MainStarterLengthBox.Text;
             SupplementalAnchorLengthBox.Text = c.SupplementalAnchorLengthMm > 0
                 ? c.SupplementalAnchorLengthMm.ToString(CultureInfo.InvariantCulture) : "";
             BeamTopCoverBox.Text = c.BeamTopCoverMm > 0
                 ? c.BeamTopCoverMm.ToString(CultureInfo.InvariantCulture) : "";
-            CoverBox.Text = c.Cover > 0 ? c.Cover.ToString(CultureInfo.InvariantCulture) : "";
-            ZoneBox.Text = c.EndZone.ToString(CultureInfo.InvariantCulture);
-            EndStepBox.Text = c.EndSpacing > 0 ? c.EndSpacing.ToString(CultureInfo.InvariantCulture) : "";
-            MidStepBox.Text = c.MidSpacing > 0 ? c.MidSpacing.ToString(CultureInfo.InvariantCulture) : "";
-            TieLayoutBox.SelectedIndex = 0;
-            EndCountBox.Text = c.EndTieCount > 0 ? c.EndTieCount.ToString(CultureInfo.InvariantCulture) : "";
-            MidCountBox.Text = c.MidTieCount > 0 ? c.MidTieCount.ToString(CultureInfo.InvariantCulture) : "";
             RefreshTypeChoices(c);
             CrossCheck.IsChecked = c.CrossTies;
             CrossAlternateCheck.IsChecked = c.CrossTiesAlternating;
-            JointTiesCheck.IsChecked = c.JointTies;
             QuickJointTiesCheck.IsChecked = c.ShowJointTies;
-            if (JointOmitTiesCheck != null) JointOmitTiesCheck.IsChecked = !c.ShowJointTies;
+            QuickBeamHeightBox.Text = c.JointBeamHeight > 0 ? c.JointBeamHeight.ToString(CultureInfo.InvariantCulture) : "";
+            QuickTieStyleBox.SelectedIndex = c.TieStyle == V3TieStyle.ClosedLoop ? 1 : 0;
+            QuickDrawingCheck.IsChecked = _deployment != null && _deployment.IsDeploymentEnabled;
             if (RoofHookCheck != null)
             {
                 bool terminal = _segments.Count > 0 && _activeId.Value == _segments[_segments.Count - 1].Id.Value;
@@ -431,16 +598,11 @@ namespace ColumnRebarPro.V3
                     SetRoofHookControlState(terminal);
                 }
             }
-            JointHeightBox.Text = c.JointBeamHeight > 0 ? c.JointBeamHeight.ToString(CultureInfo.InvariantCulture) : "";
-            BeamHeightBox.Text = c.JointBeamHeight > 0 ? c.JointBeamHeight.ToString(CultureInfo.InvariantCulture) : "";
-            JointStepBox.Text = c.JointSpacing > 0 ? c.JointSpacing.ToString(CultureInfo.InvariantCulture) : "";
-            HookRadio.IsChecked = c.TieStyle == V3TieStyle.Hook135;
-            LoopRadio.IsChecked = c.TieStyle == V3TieStyle.ClosedLoop;
             _loading = false;
             TieLayoutControlState();
             UpdateSummary();
             UpdateFoundationAnchorSummary();
-            SyncCompactFromLegacy();
+            RefreshDiagramSelections();
             RefreshLivePreviews();
         }
 
@@ -450,26 +612,33 @@ namespace ColumnRebarPro.V3
             ClearActionStatus();
             try
             {
-                var main = MainBarBox.SelectedItem as BarSizeChoice;
-                var tie = TieBarBox.SelectedItem as BarSizeChoice;
-                if (main == null || tie == null || CxBox.SelectedItem == null || CyBox.SelectedItem == null)
-                    throw new InvalidOperationException("Vui lòng chọn đầy đủ Cx, Cy và loại thép.");
+                var row = ActiveRow;
+                if (row == null) return true;
+                var main = row.MainBarChoice;
+                var tie = row.TieBarChoice;
+                if (main == null || tie == null || row.Cx < 2 || row.Cy < 2)
+                    throw new InvalidOperationException("Vui lòng chọn đầy đủ Cx, Cy và loại thép cho tầng " + row.LevelName + ".");
                 var c = _configs[_activeId.Value].Copy();
-                c.Cx = (int)CxBox.SelectedItem;
-                c.Cy = (int)CyBox.SelectedItem;
+                c.Cx = row.Cx;
+                c.Cy = row.Cy;
                 c.MainDiameter = main.Mm;
                 c.MainBarTypeUniqueId = main.UniqueId ?? "";
                 c.TieDiameter = tie.Mm;
                 c.TieBarTypeUniqueId = tie.UniqueId ?? "";
-                c.Cover = ReadPositive(CoverBox, "Lớp bảo vệ");
-                c.EndZone = ReadPositive(ZoneBox, "Chiều dài vùng đai đầu", true);
+                if (!TryParseNumber(row.CoverText, out double cover) || cover <= 0)
+                    throw new InvalidOperationException("Giá trị 'Cover' tại " + row.LevelName + " phải là số dương.");
+                if (!TryParseNumber(row.EndZoneText, out double zone) || zone < 0)
+                    throw new InvalidOperationException("Giá trị 'Vùng dày' tại " + row.LevelName + " không hợp lệ.");
+                if (!TryParseNumber(row.EndSpacingText, out double s1) || s1 <= 0)
+                    throw new InvalidOperationException("Giá trị 'Bước đai s1' tại " + row.LevelName + " phải là số dương.");
+                if (!TryParseNumber(row.MidSpacingText, out double s2) || s2 <= 0)
+                    throw new InvalidOperationException("Giá trị 'Bước đai s2' tại " + row.LevelName + " phải là số dương.");
+                c.Cover = cover;
+                c.EndZone = zone;
                 c.TieLayout = V3TieLayout.MaximumSpacing;
-                c.EndSpacing = ReadPositive(EndStepBox, "Bước đai hai đầu");
-                c.MidSpacing = ReadPositive(MidStepBox, "Bước đai giữa");
-                // Inactive spacing values are unused in Fixed Number, but keep the stored profile valid.
-                if (c.EndSpacing <= 0) c.EndSpacing = 1;
-                if (c.MidSpacing <= 0) c.MidSpacing = 1;
-                c.StarterBars = (MainStarterCheck.IsChecked == true || StarterCheck.IsChecked == true);
+                c.EndSpacing = s1;
+                c.MidSpacing = s2;
+                c.StarterBars = row.StarterBars;
                 c.SupplementalAnchorLengthMm = ReadOptionalPositive(SupplementalAnchorLengthBox,
                     "Chiều dài neo thép bổ sung trong dầm");
                 c.BeamTopCoverMm = ReadOptionalPositive(BeamTopCoverBox,
@@ -488,8 +657,6 @@ namespace ColumnRebarPro.V3
                     StarterLengthBox.Text = c.StarterLength.ToString(CultureInfo.InvariantCulture);
                     MainStarterLengthBox.Text = c.StarterLength.ToString(CultureInfo.InvariantCulture);
                 }
-                // The editor explicitly supplies a new length or disables the old connection.
-                // LapLength has a different datum and is never copied to StarterLength.
                 if (c.Splice == V3SpliceStyle.AtStoreyJoint)
                 {
                     c.Splice = V3SpliceStyle.None;
@@ -499,15 +666,9 @@ namespace ColumnRebarPro.V3
                 }
                 c.TieHook135UniqueId = (TieHook135Box.SelectedItem as V3HookChoice)?.Id ?? "";
                 c.TieHook90UniqueId = (TieHook90Box.SelectedItem as V3HookChoice)?.Id ?? "";
-                c.LongitudinalShapeUniqueId = (LongitudinalShapeBox.SelectedItem as V3RebarShapeChoice)?.UniqueId ?? "";
-                c.AnchorShapeUniqueId = (AnchorShapeBox.SelectedItem as V3RebarShapeChoice)?.UniqueId ?? "";
-                c.OuterTieShapeUniqueId = (OuterTieShapeBox.SelectedItem as V3RebarShapeChoice)?.UniqueId ?? "";
-                c.CrossTieShapeUniqueId = (CrossTieShapeBox.SelectedItem as V3RebarShapeChoice)?.UniqueId ?? "";
                 c.CrossTies = CrossCheck.IsChecked == true;
                 c.CrossTiesAlternating = CrossAlternateCheck.IsChecked == true;
                 c.ShowJointTies = QuickJointTiesCheck.IsChecked == true;
-                if (JointOmitTiesCheck != null)
-                    c.ShowJointTies = JointOmitTiesCheck.IsChecked != true;
                 if (RoofHookCheck != null && RoofHookPreset != null)
                 {
                     bool terminal = _segments.Count > 0 && _activeId.Value == _segments[_segments.Count - 1].Id.Value;
@@ -527,29 +688,15 @@ namespace ColumnRebarPro.V3
                         c.TerminalInwardHook90 = false;
                     }
                 }
-                c.JointTies = false; // Legacy starter-zone setting remains disabled.
-                double beamHeight = ReadOptionalPositive(QuickBeamHeightBox, "Cao dầm sàn");
-                if (c.JointTies)
-                {
-                    c.JointBeamHeight = ReadPositive(JointHeightBox, "Chiều cao nút dầm sàn");
-                    c.JointSpacing = ReadPositive(JointStepBox, "Bước đai trong nút dầm");
-                }
-                else
-                {
-                    c.JointBeamHeight = beamHeight;
-                    c.JointSpacing = 0;
-                }
-                BeamHeightBox.Text = c.JointBeamHeight > 0
-                    ? c.JointBeamHeight.ToString(CultureInfo.InvariantCulture)
-                    : "";
+                c.JointTies = false;
+                c.JointBeamHeight = ReadOptionalPositive(QuickBeamHeightBox, "Cao dầm sàn");
+                c.JointSpacing = 0;
                 c.GroupLongBars = GroupLongCheck.IsChecked == true;
                 c.GroupTies = true;
-                if (LoopRadio.IsChecked != true && HookRadio.IsChecked != true)
-                    throw new InvalidOperationException("Chọn hình dạng đai theo chi tiết thiết kế đã duyệt.");
-                c.TieStyle = LoopRadio.IsChecked == true ? V3TieStyle.ClosedLoop : V3TieStyle.Hook135;
+                c.TieStyle = QuickTieStyleBox.SelectedIndex == 1 ? V3TieStyle.ClosedLoop : V3TieStyle.Hook135;
                 _configs[_activeId.Value] = c;
-                var row = ActiveRow;
-                if (row != null) RefreshFloorPreview(row, c);
+                row.UpdateRatioSummary(c);
+                RefreshFloorPreview(row, c);
                 DrawAnchorageElevation();
                 TieLayoutControlState();
                 UpdateSummary();
@@ -573,202 +720,55 @@ namespace ColumnRebarPro.V3
 
         private void TieLayoutControlState()
         {
-            StarterLengthBox.IsEnabled = StarterCheck.IsChecked == true;
+            bool starterEnabled = StarterCheck.IsChecked == true;
+            StarterLengthBox.IsEnabled = starterEnabled;
             MainStarterLengthBox.IsReadOnly = false;
-            MainStarterLengthBox.IsEnabled = MainStarterCheck.IsChecked == true;
-            bool enabled = false; // Maximum Spacing is the only user-facing tie layout
-            EndStepBox.IsEnabled = !enabled;
-            MidStepBox.IsEnabled = !enabled;
-            EndCountBox.IsEnabled = enabled;
-            MidCountBox.IsEnabled = enabled;
-            GroupTiesCheck.IsEnabled = false;
-            TieHook135Box.IsEnabled = HookRadio.IsChecked == true || CrossCheck.IsChecked == true;
+            MainStarterLengthBox.IsEnabled = starterEnabled;
+            bool closedLoop = QuickTieStyleBox.SelectedIndex == 1;
+            TieHook135Box.IsEnabled = !closedLoop || CrossCheck.IsChecked == true;
             TieHook90Box.IsEnabled = CrossCheck.IsChecked == true && CrossAlternateCheck.IsChecked == true;
             CrossAlternateCheck.IsEnabled = CrossCheck.IsChecked == true;
-            JointTiesCheck.IsEnabled = false;
-            JointHeightBox.IsEnabled = false;
-            JointStepBox.IsEnabled = false;
         }
-
 
         private void SyncCompactFromLegacy()
         {
-            if (_compactSync || QuickMainBarBox == null || ActiveConfig == null) return;
+            if (_compactSync || ActiveConfig == null) return;
             _compactSync = true;
             try
             {
-                int count = ActiveConfig.BarCount;
-                var current = MainBarBox.SelectedItem as BarSizeChoice;
-                QuickMainBarBox.Items.Clear();
-                QuickBarChoice selected = null;
-                foreach (var size in _sizes)
-                {
-                    var option = new QuickBarChoice { Size = size, Count = count };
-                    QuickMainBarBox.Items.Add(option);
-                    if (current != null && option.Size.UniqueId == current.UniqueId &&
-                        Math.Abs(option.Size.Mm - current.Mm) < .01) selected = option;
-                }
-                QuickMainBarBox.SelectedItem = selected;
-                QuickCxBox.SelectedItem = CxBox.SelectedItem;
-                QuickCyBox.SelectedItem = CyBox.SelectedItem;
-                QuickWidthBox.Text = Math.Round(ActiveRow.Segment.WidthMm).ToString(CultureInfo.InvariantCulture);
-                QuickHeightBox.Text = Math.Round(ActiveRow.Segment.DepthMm).ToString(CultureInfo.InvariantCulture);
-                QuickBeamHeightBox.Text = BeamHeightBox.Text;
-                SetDiameter(QuickTieBarBox, ActiveConfig.TieDiameter, ActiveConfig.TieBarTypeUniqueId);
-                string diameter = ActiveConfig.TieDiameter.ToString("0.##", CultureInfo.InvariantCulture);
-                QuickCoverBox.Text = CoverBox.Text;
-                QuickZoneBox.Text = ZoneBox.Text;
-                QuickEndBox.Text = EndStepBox.Text;
-                QuickMidBox.Text = MidStepBox.Text;
-                QuickStarterCheck.IsChecked = MainStarterCheck.IsChecked == true;
-                QuickJointTiesCheck.IsChecked = ActiveConfig.ShowJointTies;
-                QuickTieStyleBox.SelectedIndex = LoopRadio.IsChecked == true ? 1 : 0;
+                ActiveRow?.SyncFromConfig(ActiveConfig, _sizes);
                 QuickDrawingCheck.IsChecked = _deployment != null && _deployment.IsDeploymentEnabled;
             }
             finally { _compactSync = false; }
         }
 
-        // The mockup fields are shortcuts to the original V4 controls. No
-        // parallel reinforcement configuration is stored.
         private void QuickInput_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading || _compactSync || !_activeId.HasValue) return;
             ClearActionStatus();
-            _compactSync = true;
-            try
+            if (ReferenceEquals(sender, QuickTieStyleBox))
             {
-                if (ReferenceEquals(sender, QuickMainBarBox))
+                if (SaveActive(false) && ActiveConfig != null)
                 {
-                    var selected = QuickMainBarBox.SelectedItem as QuickBarChoice;
-                    if (selected != null) MainBarBox.SelectedItem = selected.Size;
+                    V4StackTieSettings.Apply(ActiveConfig, _configs.Values);
+                    foreach (FloorRow row in _rows)
+                        RefreshFloorPreview(row, _configs[row.Segment.Id.Value]);
                 }
-                else if (ReferenceEquals(sender, QuickCxBox)) { CxBox.SelectedItem = QuickCxBox.SelectedItem; }
-                else if (ReferenceEquals(sender, QuickCyBox)) { CyBox.SelectedItem = QuickCyBox.SelectedItem; }
-                else if (ReferenceEquals(sender, QuickTieBarBox)) { TieBarBox.SelectedItem = QuickTieBarBox.SelectedItem; }
-                else if (ReferenceEquals(sender, QuickTieStyleBox))
-                {
-                    if (QuickTieStyleBox.SelectedIndex == 1) LoopRadio.IsChecked = true;
-                    else HookRadio.IsChecked = true;
-                }
-                else if (ReferenceEquals(sender, QuickStarterCheck))
-                {
-                    MainStarterCheck.IsChecked = QuickStarterCheck.IsChecked;
-                    StarterCheck.IsChecked = QuickStarterCheck.IsChecked;
-                }
-                else if (ReferenceEquals(sender, QuickJointTiesCheck))
-                {
-                    ActiveConfig.ShowJointTies = QuickJointTiesCheck.IsChecked == true;
-                    if (JointOmitTiesCheck != null)
-                        JointOmitTiesCheck.IsChecked = !ActiveConfig.ShowJointTies;
-                }
-            }
-            finally { _compactSync = false; }
-            // A checked starter requires a genuine engineer-specified length,
-            // which is intentionally edited in the advanced tab.
-            if (ReferenceEquals(sender, QuickStarterCheck) && QuickStarterCheck.IsChecked == true &&
-                string.IsNullOrWhiteSpace(MainStarterLengthBox.Text))
-            {
-                MessageBox.Show(this, "Hãy nhập chiều dài thép chờ ở Thiết lập nâng cao → Thép chờ / Neo móng trước khi tạo.",
-                    "KStruct - Thép chờ", MessageBoxButton.OK, MessageBoxImage.Information);
+                RefreshTypeChoices(ActiveConfig);
+                RefreshLivePreviews();
+                return;
             }
             SaveActive(false);
-            SyncCompactFromLegacy();
             RefreshLivePreviews();
-        }
-
-        private static string QuickNumber(string value, string caption)
-        {
-            string clean = (value ?? "").Replace("mm", "").Trim();
-            if (!double.TryParse(clean, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
-                || double.IsNaN(parsed) || double.IsInfinity(parsed) || parsed <= 0)
-                throw new InvalidOperationException(caption + " phải là số mm dương.");
-            return parsed.ToString("0.##", CultureInfo.InvariantCulture);
-        }
-
-        private string QuickTieSpacing(string notation, string caption)
-        {
-            string text = (notation ?? "").Replace(" ", "").ToLowerInvariant();
-            int divider = text.IndexOf('a');
-            if (!text.StartsWith("ø") || divider < 2)
-                throw new InvalidOperationException(caption + ": nhập dạng Ø8a100.");
-            string inputDiameter = QuickNumber(text.Substring(1, divider - 1), caption + " - đường kính");
-            string actualDiameter = ActiveConfig.TieDiameter.ToString("0.##", CultureInfo.InvariantCulture);
-            if (inputDiameter != actualDiameter)
-                throw new InvalidOperationException(caption + ": đường kính đai hiện chọn là Ø" + actualDiameter +
-                    ". Để đổi đường kính đai, sử dụng Thiết lập nâng cao.");
-            return QuickNumber(text.Substring(divider + 1), caption + " - bước đai");
         }
 
         private void QuickText_LostFocus(object sender, RoutedEventArgs e)
         {
             if (_loading || _compactSync || !_activeId.HasValue) return;
             ClearActionStatus();
-            try
-            {
-                // Validate *all* visible fields before changing any legacy values.
-                string cover = QuickNumber(QuickCoverBox.Text, "Lớp bảo vệ");
-                string zone = QuickNumber(QuickZoneBox.Text, "Chiều dài vùng đầu");
-                string end = QuickNumber(QuickEndBox.Text, "Bước đai dày");
-                string mid = QuickNumber(QuickMidBox.Text, "Bước đai thưa");
-                string beam = QuickNumber(QuickBeamHeightBox.Text, "Cao dầm sàn");
-                _compactSync = true;
-                try
-                {
-                    CoverBox.Text = cover;
-                    ZoneBox.Text = zone;
-                    EndStepBox.Text = end;
-                    MidStepBox.Text = mid;
-                    BeamHeightBox.Text = beam;
-                    JointHeightBox.Text = beam;
-                }
-                finally { _compactSync = false; }
-                if (!SaveActive(false))
-                {
-                    return;
-                }
-                SyncCompactFromLegacy();
-            }
-            catch (Exception)
-            {
-                // Incomplete live input is reported only when the user creates steel.
-            }
+            SaveActive(false);
         }
 
-        private void ShowAdvanced(bool show)
-        {
-            // Both editors now live inside Tab 1; switch its nested view, not the entire window.
-            MainTabs.SelectedIndex = 0;
-            ColumnModeTabs.SelectedIndex = 0;
-            if (QuickAdvancedCheck.IsChecked != false)
-            {
-                _compactSync = true;
-                QuickAdvancedCheck.IsChecked = false;
-                _compactSync = false;
-            }
-        }
-        private void QuickAdvanced_Click(object sender, RoutedEventArgs e)
-        {
-            // Always allow opening Advanced to fix an incomplete design profile.
-            SaveActive(false);
-            string caption = (sender as Button)?.Content?.ToString() ?? "";
-            ShowAdvanced(false);
-            if (caption.Contains("Hook")) MainTabs.SelectedIndex = 1;
-            else if (caption.Contains("Neo")) MainTabs.SelectedIndex = 2;
-            else MainTabs.SelectedIndex = 3;
-        }
-        private void QuickAdvanced_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_loading || _compactSync) return;
-            if (QuickAdvancedCheck.IsChecked == true)
-                QuickAdvanced_Click(sender, e);
-            else ShowAdvanced(false);
-        }
-        private void QuickBack_Click(object sender, RoutedEventArgs e)
-        {
-            if (!SaveActive(true)) return;
-            SyncCompactFromLegacy();
-            ShowAdvanced(false);
-        }
         private void QuickDrawing_Changed(object sender, RoutedEventArgs e)
         {
             if (_loading || _compactSync || _deployment == null) return;
@@ -789,14 +789,6 @@ namespace ColumnRebarPro.V3
                 config.EndSpacing + " / a" + config.MidSpacing +
                 "\nĐây là bản xem trước hình học; không thay thế kiểm tra kết cấu và bản vẽ thi công.",
                 "KStruct - Xem trước dữ liệu", MessageBoxButton.OK, MessageBoxImage.Information);
-        }
-
-        private void AnchorageSettings_SizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            // Two readable card columns on wide windows; preserve access on small screens.
-            int columns = e.NewSize.Width >= 840 ? 2 : 1;
-            if (AnchoragePrimaryCards != null) AnchoragePrimaryCards.Columns = columns;
-            if (AnchorageSecondaryCards != null) AnchorageSecondaryCards.Columns = columns;
         }
 
         private void AnchorageElevationCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1005,48 +997,34 @@ namespace ColumnRebarPro.V3
         {
             if (_loading) return;
             ClearActionStatus();
-            TieLayoutControlState();
-            WithoutEvents(() =>
+            if (ReferenceEquals(sender, StarterCheck) && ActiveRow != null)
             {
-                // Hai checkbox "thép chờ" ở hai tab là cùng một thiết lập: giữ đồng bộ để bỏ chọn được.
-                bool starterSender = ReferenceEquals(sender, MainStarterCheck) || ReferenceEquals(sender, StarterCheck);
-                if (ReferenceEquals(sender, MainStarterCheck)) StarterCheck.IsChecked = MainStarterCheck.IsChecked;
-                else if (ReferenceEquals(sender, StarterCheck)) MainStarterCheck.IsChecked = StarterCheck.IsChecked;
-
-            });
+                bool isChecked = StarterCheck.IsChecked == true;
+                ActiveRow.StarterBars = isChecked;
+                if (isChecked && string.IsNullOrWhiteSpace(MainStarterLengthBox.Text) && ActiveConfig != null && ActiveConfig.MainDiameter > 0)
+                {
+                    string defaultStarter = Math.Max(600, Math.Round(50 * ActiveConfig.MainDiameter)).ToString("0.##", CultureInfo.InvariantCulture);
+                    WithoutEvents(() =>
+                    {
+                        MainStarterLengthBox.Text = defaultStarter;
+                        StarterLengthBox.Text = defaultStarter;
+                    });
+                }
+            }
+            TieLayoutControlState();
             SaveActive(false);
-            if (ReferenceEquals(sender, TieBarBox) || ReferenceEquals(sender, MainBarBox) ||
-                ReferenceEquals(sender, HookRadio) || ReferenceEquals(sender, LoopRadio) ||
-                ReferenceEquals(sender, CrossAlternateCheck))
+            if (ReferenceEquals(sender, CrossAlternateCheck) || ReferenceEquals(sender, CrossCheck))
                 RefreshTypeChoices(ActiveConfig);
             UpdateFoundationAnchorSummary();
-            SyncCompactFromLegacy();
-            RefreshLivePreviews();
-        }
-        private void TieStyle_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_loading) return;
-            ClearActionStatus();
-            if (SaveActive(false) && ActiveConfig != null)
-            {
-                V4StackTieSettings.Apply(ActiveConfig, _configs.Values);
-                foreach (FloorRow row in _rows)
-                    RefreshFloorPreview(row, _configs[row.Segment.Id.Value]);
-            }
-            RefreshTypeChoices(ActiveConfig);
-            SyncCompactFromLegacy();
             RefreshLivePreviews();
         }
         private void Text_LostFocus(object sender, RoutedEventArgs e)
         {
             if (_loading) return;
             ClearActionStatus();
-            if (ReferenceEquals(sender, BeamHeightBox)) JointHeightBox.Text = BeamHeightBox.Text;
-            else if (ReferenceEquals(sender, JointHeightBox)) BeamHeightBox.Text = JointHeightBox.Text;
-            else if (ReferenceEquals(sender, MainStarterLengthBox)) StarterLengthBox.Text = MainStarterLengthBox.Text;
+            if (ReferenceEquals(sender, MainStarterLengthBox)) StarterLengthBox.Text = MainStarterLengthBox.Text;
             else if (ReferenceEquals(sender, StarterLengthBox)) MainStarterLengthBox.Text = StarterLengthBox.Text;
             SaveActive(false);
-            SyncCompactFromLegacy();
             RefreshLivePreviews();
         }
         private void RefreshLivePreviews()
@@ -1078,10 +1056,71 @@ namespace ColumnRebarPro.V3
                 _configs[_segments[i].Id.Value] = copy;
             }
             foreach (FloorRow row in _rows)
-                RefreshFloorPreview(row, _configs[row.Segment.Id.Value]);
+            {
+                var cfg = _configs[row.Segment.Id.Value];
+                row.SyncFromConfig(cfg, _sizes);
+                RefreshFloorPreview(row, cfg);
+            }
             LoadActive();
-            MessageBox.Show(this, "Đã áp dụng cấu hình cho " + _segments.Count + " tầng trong cửa sổ. Chưa thay đổi mô hình Revit.",
+            MessageBox.Show(this, "Đã áp dụng cấu hình cho " + _segments.Count + " tầng trong bảng. Chưa thay đổi mô hình Revit.",
                 "KStruct", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+
+        private void ApplySelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (!SaveActive(true)) return;
+            var c = ActiveConfig;
+            if (c == null) return;
+            var selectedRows = FloorList.SelectedItems.OfType<FloorRow>().ToList();
+            if (selectedRows.Count <= 1)
+            {
+                MessageBox.Show(this, "Hãy giữ Ctrl hoặc Shift để chọn từ 2 tầng trở lên trong bảng trước khi bấm nút này.",
+                    "KStruct", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            long bottomId = _segments[0].Id.Value;
+            long topId = _segments[_segments.Count - 1].Id.Value;
+            foreach (FloorRow row in selectedRows)
+            {
+                long id = row.Segment.Id.Value;
+                var copy = c.Copy();
+                if (id != bottomId) copy.FoundationAnchorEnabled = false;
+                if (id != topId) copy.TerminalInwardHook90 = false;
+                _configs[id] = copy;
+                row.SyncFromConfig(copy, _sizes);
+                RefreshFloorPreview(row, copy);
+            }
+            LoadActive();
+        }
+
+        private void CopyFromBelow_Click(object sender, RoutedEventArgs e)
+        {
+            CopyFromNeighbor(-1);
+        }
+
+        private void CopyFromAbove_Click(object sender, RoutedEventArgs e)
+        {
+            CopyFromNeighbor(1);
+        }
+
+        private void CopyFromNeighbor(int delta)
+        {
+            if (!_activeId.HasValue || ActiveRow == null) return;
+            int idx = _segments.FindIndex(s => s.Id.Value == _activeId.Value);
+            int sourceIdx = idx + delta;
+            if (idx < 0 || sourceIdx < 0 || sourceIdx >= _segments.Count)
+            {
+                MessageBox.Show(this, delta < 0 ? "Tầng đang chọn là tầng thấp nhất trong tuyến." : "Tầng đang chọn là tầng cao nhất trong tuyến.",
+                    "KStruct", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var copy = _configs[_segments[sourceIdx].Id.Value].Copy();
+            if (idx != 0) copy.FoundationAnchorEnabled = false;
+            if (idx != _segments.Count - 1) copy.TerminalInwardHook90 = false;
+            _configs[_activeId.Value] = copy;
+            ActiveRow.SyncFromConfig(copy, _sizes);
+            RefreshFloorPreview(ActiveRow, copy);
+            LoadActive();
         }
         // V5 is a read-only advisory preflight. V4 remains the sole production writer.
         // Do not interpret V5InputReview.CanCreateRebar=false as permission to run its pilot writer.
@@ -1171,13 +1210,6 @@ namespace ColumnRebarPro.V3
             // using the same tie diameter, unless they already have their own IDs.
             V4StackTieSettings.Apply(ActiveConfig, _configs.Values);
             V4FloorHookInheritance.Apply(_configs.Values);
-            if (DistributedRadio.IsChecked != true)
-            {
-                SetActionBlocker("Kiểu phân bố hiện tại chưa được hỗ trợ.");
-                MessageBox.Show(this, "Chỉ hỗ trợ phân bố đều. Chọn kiểu này sau khi đối chiếu với thiết kế đã duyệt.",
-                    "KStruct - Kiểm tra cấu hình", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
             try
             {
                 if(_document != null)new V3DrawingBuilder(DeploymentSettings).Validate(_document,new List<V3SegmentWork>());
@@ -1225,10 +1257,8 @@ namespace ColumnRebarPro.V3
             catch (Exception ex)
             {
                 SetActionBlocker("Tiền kiểm tuyến chưa đạt; xem thông báo để biết chi tiết cần xử lý.");
-                MainTabs.SelectedIndex = ex.Message.IndexOf("móc",StringComparison.OrdinalIgnoreCase)>=0 ||
-                    ex.Message.Contains("Hook") || ex.Message.Contains("Shape") ? 1 : 2;
-                // Keep the quick editor active; route to the relevant main tab.
-                ColumnModeTabs.SelectedIndex = 0;
+                MainTabs.SelectedIndex = ex.Message.IndexOf("móc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    ex.Message.Contains("Hook") || ex.Message.Contains("Shape") ? 0 : 1;
                 if (!V3AnchorDiagnostic.Show(this, ex))
                     MessageBox.Show(this, ex.Message, "KStruct - Kiểm tra tuyến cột", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -1271,8 +1301,6 @@ namespace ColumnRebarPro.V3
                     _loading = true;
                     string value = info.HeightMm.ToString("0.##", CultureInfo.InvariantCulture);
                     QuickBeamHeightBox.Text = value;
-                    BeamHeightBox.Text = value;
-                    JointHeightBox.Text = value;
                     BeamTopCoverBox.Text = info.TopCoverMm.ToString("0.##", CultureInfo.InvariantCulture);
                     _loading = wasLoading;
                 }
@@ -1303,16 +1331,6 @@ namespace ColumnRebarPro.V3
                     throw new InvalidOperationException("Không thể tự nhận diện đủ chiều cao dầm và lớp bảo vệ mặt trên cho nút " +
                         lower.Segment.LevelName + " → " + upper.Segment.LevelName + ". " + reason);
             }
-        }
-
-        private void JointOmitTies_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_loading || JointOmitTiesCheck == null || ActiveConfig == null) return;
-            ActiveConfig.ShowJointTies = JointOmitTiesCheck.IsChecked != true;
-            QuickJointTiesCheck.IsChecked = ActiveConfig.ShowJointTies;
-            SaveActive(false);
-            DrawAnchorageElevation();
-            DrawV4DynamicPreviews();
         }
 
         private void RoofHook_Changed(object sender, RoutedEventArgs e)
@@ -1434,8 +1452,6 @@ namespace ColumnRebarPro.V3
             if (button == null || !int.TryParse(button.Tag as string, out index)) return;
             SpliceLengthSelector.SelectedIndex = index;
             RefreshDiagramSelections();
-            if (SplicePanelToggle != null && SplicePanelToggle.IsChecked != true)
-                SplicePanelToggle.IsChecked = true;
         }
 
         private void SplicePanel_Changed(object sender, RoutedEventArgs e)
@@ -1445,16 +1461,13 @@ namespace ColumnRebarPro.V3
             ClearActionStatus();
             int index = Math.Max(0, SpliceLengthSelector.SelectedIndex);
             double factor = index == 0 ? 50 : index == 1 ? 55 : 60;
-            double diameter = _configs[_segments[0].Id.Value].MainDiameter;
+            double diameter = ActiveConfig != null && ActiveConfig.MainDiameter > 0
+                ? ActiveConfig.MainDiameter
+                : _configs[_segments[0].Id.Value].MainDiameter;
             double lap = Math.Max(600, factor * diameter);
             RefreshDiagramSelections();
             SpliceLengthHint.Text = "Lₛ = max(" + factor.ToString("0") + "d, 600 mm) = " +
                 lap.ToString("0.##", CultureInfo.InvariantCulture) + " mm · cần thiết kế duyệt";
-            if (SpliceDesignStatus != null)
-                SpliceDesignStatus.Text = SplicePanelToggle.IsChecked == true
-                    ? "Cấu hình thiết kế Lₛ = " + lap.ToString("0.##", CultureInfo.InvariantCulture) +
-                      " mm. Chưa áp dụng vị trí giữa tầng hoặc nối so le vào Rebar; bộ ghép cũ vẫn kiểm tra ngầm."
-                    : "Tắt lựa chọn nối ở panel. Bộ thép chờ hiện hữu trong tab Hình học không bị tự thay đổi.";
             DrawV4DynamicPreviews();
         }
 
@@ -1915,7 +1928,7 @@ namespace ColumnRebarPro.V3
                 double yy = by1 + (by2 - by1) * j / (c.Cy - 1);
                 AddBar(bx1, yy, barRadius); AddBar(bx2, yy, barRadius);
             }
-            var selectedMainType = MainBarBox.SelectedItem as BarSizeChoice;
+            var selectedMainType = ActiveRow?.MainBarChoice;
             string mainTypeLabel = selectedMainType == null
                 ? "D" + c.MainDiameter.ToString("0.##", CultureInfo.InvariantCulture)
                 : selectedMainType.Label;
@@ -1929,67 +1942,6 @@ namespace ColumnRebarPro.V3
             SectionCanvas.Children.Add(sizeLabel);
             DrawSectionAnnotations(SectionCanvas, left, top, w, h, bx2, by2,
                 tieLeft + tieW, tieTop, widthMm, depthMm, c);
-            RefreshAllFloorSections();
-        }
-
-        private void RefreshAllFloorSections()
-        {
-            if (FloorSectionPreviewStack == null || _segments == null) return;
-            // Retain the interactive section canvas and its parent Grid.
-            var interactive = SectionCanvas.Parent as Grid;
-            FloorSectionPreviewStack.Children.Clear();
-            foreach (var segment in _segments)
-            {
-                V3RebarConfig cfg;
-                if (!_configs.TryGetValue(segment.Id.Value, out cfg)) continue;
-                var title = new TextBlock {
-                    Text = "LEVEL " + segment.LevelName + "  ·  " +
-                        Math.Round(segment.WidthMm) + " × " + Math.Round(segment.DepthMm) +
-                        " mm  ·  " + cfg.BarCount + " thanh",
-                    FontWeight = FontWeights.SemiBold, Margin = new Thickness(8,12,8,4),
-                    Foreground = Brushes.DarkSlateBlue };
-                FloorSectionPreviewStack.Children.Add(title);
-                var diagram = new Canvas { Height=190, MinWidth=300, Margin=new Thickness(8),
-                    Background=Brushes.White };
-                double size = 105, cx = 85, cy = 85;
-                double factor = size / Math.Max(segment.WidthMm,segment.DepthMm);
-                double ww = segment.WidthMm*factor, hh=segment.DepthMm*factor;
-                var concrete = new Rectangle { Width=ww,Height=hh,
-                    Stroke=Brushes.SeaGreen,StrokeThickness=2,
-                    Fill=new SolidColorBrush(Color.FromArgb(18,47,143,86)) };
-                Canvas.SetLeft(concrete,cx-ww/2); Canvas.SetTop(concrete,cy-hh/2);
-                diagram.Children.Add(concrete);
-                double tieInset = (cfg.Cover + cfg.TieDiameter / 2) * factor;
-                double barInset = (cfg.Cover + cfg.TieDiameter + cfg.MainDiameter / 2) * factor;
-                var tie = new Rectangle { Width=Math.Max(2,ww-2*tieInset),
-                    Height=Math.Max(2,hh-2*tieInset), Stroke=Brushes.Firebrick,StrokeThickness=2 };
-                Canvas.SetLeft(tie,cx-ww/2+tieInset);Canvas.SetTop(tie,cy-hh/2+tieInset);
-                diagram.Children.Add(tie);
-                int nx=Math.Max(2,cfg.Cx),ny=Math.Max(2,cfg.Cy);
-                Action<double,double> dot=(px,py) =>
-                {
-                    var circle=new Ellipse { Width=7,Height=7,Fill=Brushes.OrangeRed };
-                    Canvas.SetLeft(circle,px-3.5);Canvas.SetTop(circle,py-3.5);
-                    diagram.Children.Add(circle);
-                };
-                double x0=cx-ww/2+barInset,x1=cx+ww/2-barInset;
-                double y0=cy-hh/2+barInset,y1=cy+hh/2-barInset;
-                for(int i=0;i<nx;i++) {double xx=x0+(x1-x0)*i/(nx-1);dot(xx,y0);dot(xx,y1);}
-                for(int j=1;j<ny-1;j++) {double yy=y0+(y1-y0)*j/(ny-1);dot(x0,yy);dot(x1,yy);}
-                DrawSectionAnnotations(diagram, cx-ww/2, cy-hh/2, ww, hh, x1, y1,
-                    cx+ww/2-tieInset, cy-hh/2+tieInset, segment.WidthMm, segment.DepthMm, cfg);
-                FloorSectionPreviewStack.Children.Add(diagram);
-            }
-            // The live interactive section remains accessible after the floor cards.
-            if (interactive != null)
-            {
-                var oldParent = interactive.Parent as Panel;
-                if (oldParent != null) oldParent.Children.Remove(interactive);
-                FloorSectionPreviewStack.Children.Add(new TextBlock {
-                    Text="Mặt cắt tương tác · tầng đang chọn",Margin=new Thickness(8,8,8,2),
-                    Foreground=Brushes.DimGray });
-                FloorSectionPreviewStack.Children.Add(interactive);
-            }
         }
         private void AddOutline(double x, double y, double w, double h, Color color, double stroke, double radius)
         {
@@ -2240,7 +2192,7 @@ namespace ColumnRebarPro.V3
 
             double colHalfW = widthMm / 2;
             double colH = heightMm;
-            var selectedMainType = MainBarBox.SelectedItem as BarSizeChoice;
+            var selectedMainType = ActiveRow?.MainBarChoice;
             string mainTypeLabel = selectedMainType == null
                 ? "D" + c.MainDiameter.ToString("0.##", CultureInfo.InvariantCulture)
                 : selectedMainType.Label;

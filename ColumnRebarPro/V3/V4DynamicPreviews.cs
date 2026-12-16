@@ -52,104 +52,9 @@ namespace ColumnRebarPro.V3
         private void DrawV4DynamicPreviews()
         {
             if (_loading || ActiveConfig == null || ActiveRow == null) return;
-            DrawTieDynamicPreview();
             DrawSpliceDynamicPreview();
-            DrawJointDynamicPreview();
             DrawRoofDynamicPreview();
             DrawDrawingDynamicPreview();
-        }
-
-        private void DrawTieDynamicPreview()
-        {
-            var c = ActiveConfig;
-            var seg = ActiveRow.Segment;
-            var plan = TiePlanPreviewCanvas;
-            if (plan != null)
-            {
-                plan.Children.Clear();
-                double width = plan.ActualWidth, height = plan.ActualHeight;
-                if (width > 130 && height > 120 && seg.WidthMm > 0 && seg.DepthMm > 0)
-                {
-                    double factor = Math.Min((width - 105) / seg.WidthMm, (height - 55) / seg.DepthMm);
-                    double w = seg.WidthMm * factor, h = seg.DepthMm * factor;
-                    double left = (width - w) / 2, top = (height - h) / 2;
-                    PBox(plan, left, top, w, h, PreviewConcrete, Brushes.SlateGray);
-                    double inset = (c.Cover + c.TieDiameter / 2) * factor;
-                    double bx = (c.Cover + c.TieDiameter + c.MainDiameter / 2) * factor;
-                    double x1 = left + bx, x2 = left + w - bx, y1 = top + bx, y2 = top + h - bx;
-                    if (w > 2 * inset && h > 2 * inset && x2 > x1 && y2 > y1)
-                    {
-                        PBox(plan, left + inset, top + inset, w - 2 * inset, h - 2 * inset,
-                            Brushes.Transparent, PreviewSteel, 2);
-                        int nx = Math.Max(2, c.Cx), ny = Math.Max(2, c.Cy);
-                        if (c.CrossTies)
-                        {
-                            for (int i = 1; i < nx - 1; i++)
-                            {
-                                double x = x1 + (x2 - x1) * i / (nx - 1);
-                                PLine(plan, x, y1, x, y2, PreviewSteel, 1.4);
-                            }
-                            for (int j = 1; j < ny - 1; j++)
-                            {
-                                double y = y1 + (y2 - y1) * j / (ny - 1);
-                                PLine(plan, x1, y, x2, y, PreviewSteel, 1.4);
-                            }
-                        }
-                        for (int i = 0; i < nx; i++)
-                        {
-                            double x = x1 + (x2 - x1) * i / (nx - 1);
-                            PDot(plan, x, y1); PDot(plan, x, y2);
-                        }
-                        for (int j = 1; j < ny - 1; j++)
-                        {
-                            double y = y1 + (y2 - y1) * j / (ny - 1);
-                            PDot(plan, x1, y); PDot(plan, x2, y);
-                        }
-                    }
-                    PText(plan, "MẶT CẮT · " + seg.LevelName, 7, 5, PreviewNavy);
-                    PText(plan, Math.Round(seg.WidthMm) + " × " + Math.Round(seg.DepthMm) + " mm", 7, height - 20, PreviewBlue);
-                }
-            }
-            var elev = TieElevationPreviewCanvas;
-            if (elev != null)
-            {
-                elev.Children.Clear();
-                double width = elev.ActualWidth, height = elev.ActualHeight;
-                if (width > 130 && height > 120)
-                {
-                    double x1 = width * .34, x2 = width * .6, y1 = 28, y2 = height - 28;
-                    double H = Math.Max(1, seg.TopMm - seg.BottomMm);
-                    double zone = Math.Min(Math.Max(0, c.EndZone), H / 2);
-                    PBox(elev, x1, y1, x2 - x1, y2 - y1, PreviewConcrete, Brushes.SlateGray);
-                    PLine(elev, x1 + 6, y1, x1 + 6, y2, PreviewSteel);
-                    PLine(elev, x2 - 6, y1, x2 - 6, y2, PreviewSteel);
-                    var marks = new List<double>();
-                    Action<double, double, double> add = (start, end, spacing) =>
-                    {
-                        if (spacing <= 0 || end < start) return;
-                        int n = Math.Min(100, Math.Max(1, (int)Math.Ceiling((end - start) / spacing)));
-                        for (int i = 0; i <= n; i++) marks.Add(start + (end - start) * i / n);
-                    };
-                    add(0, zone, c.EndSpacing);
-                    add(zone, H - zone, c.MidSpacing);
-                    add(H - zone, H, c.EndSpacing);
-                    foreach (double z in marks.Distinct())
-                    {
-                        double y = y2 - (y2 - y1) * z / H;
-                        PLine(elev, x1 + 3, y, x2 - 3, y, PreviewSteel, 1.3);
-                    }
-                    PText(elev, "MẶT ĐỨNG ĐAI", 7, 5, PreviewNavy);
-                    PText(elev, "a" + Math.Round(c.EndSpacing), x2 + 9, y1 + 15, PreviewSteel);
-                    PText(elev, "a" + Math.Round(c.MidSpacing), x2 + 9, (y1 + y2) / 2, PreviewSteel);
-                    PText(elev, "H " + Math.Round(H) + " mm", 7, height - 20, PreviewBlue);
-                }
-            }
-            if (TiePreviewStatus != null)
-                TiePreviewStatus.Text = seg.LevelName + " · " + c.BarCount + "D" + c.MainDiameter.ToString("0.#") +
-                    " · đai D" + c.TieDiameter.ToString("0.#") + " · " +
-                    (c.CrossTies ? "có đai phụ" : "không đai phụ") + " · " +
-                    (c.ShowJointTies ? "giữ đai nút" : "bỏ đai nút") +
-                    ". Mô phỏng Maximum Spacing; chưa tạo Rebar 3D.";
         }
 
         private void DrawSpliceDynamicPreview()
@@ -161,7 +66,7 @@ namespace ColumnRebarPro.V3
             int i = SpliceLengthSelector == null ? 0 : Math.Max(0, SpliceLengthSelector.SelectedIndex);
             double factor = i == 1 ? 55 : i == 2 ? 60 : 50;
             double lap = Math.Max(600, factor * c.MainDiameter);
-            bool enabled = SplicePanelToggle != null && SplicePanelToggle.IsChecked == true;
+            bool enabled = c.StarterBars;
             PBox(canvas, 62, 7, 80, 112, PreviewConcrete, Brushes.SlateGray);
             double visible = Math.Max(25, Math.Min(83,
                 lap / Math.Max(1, ActiveRow.Segment.TopMm - ActiveRow.Segment.BottomMm) * 110));
@@ -175,37 +80,6 @@ namespace ColumnRebarPro.V3
                 enabled ? PreviewNavy : PreviewWarning);
             PText(canvas, "D" + c.MainDiameter.ToString("0.#"), 7, 8, PreviewSteel);
             PText(canvas, "MÔ PHỎNG", 6, 108, PreviewWarning, 9);
-        }
-
-        private void DrawJointDynamicPreview()
-        {
-            var canvas = JointDetailCanvas;
-            if (canvas == null) return;
-            canvas.Children.Clear();
-            var c = ActiveConfig;
-            double H = Math.Max(1, ActiveRow.Segment.TopMm - ActiveRow.Segment.BottomMm);
-            double beam = Math.Max(0, c.JointBeamHeight);
-            double band = beam > 0 ? Math.Max(13, Math.Min(62, beam / H * 90)) : 25;
-            double y = 50 - band / 2;
-            PBox(canvas, 72, 3, 40, 94, PreviewConcrete, Brushes.SlateGray);
-            PBox(canvas, 5, y, 174, band, PreviewConcrete, Brushes.SlateGray);
-            PLine(canvas, 82, 5, 82, 95, PreviewSteel, 2.5);
-            PLine(canvas, 102, 5, 102, 95, PreviewSteel, 2.5);
-            for (int i = 0; i < 7; i++)
-            {
-                double yy = 10 + i * 13;
-                if (!c.ShowJointTies && yy >= y && yy <= y + band) continue;
-                PLine(canvas, 79, yy, 105, yy, PreviewSteel, 1.5);
-            }
-            PText(canvas, "DẦM", 10, y + 2, PreviewNavy, 9);
-            PText(canvas, "h " + Math.Round(beam), 123, y + 2, PreviewBlue, 9);
-            PText(canvas, c.ShowJointTies ? "GIỮ ĐAI" : "BỎ ĐAI", 117, 82,
-                c.ShowJointTies ? PreviewNavy : PreviewWarning, 9);
-            Tuple<bool, V3BeamJointInfo, string> detection;
-            bool detected = _beamDetectionCache.TryGetValue(ActiveRow.Segment.Id.Value, out detection) &&
-                detection != null && detection.Item1;
-            PText(canvas, detected ? "DẦM ĐÃ NHẬN DIỆN" : "DẦM: CHƯA XÁC MINH",
-                3, 2, detected ? PreviewNavy : PreviewWarning, 8);
         }
 
         private void DrawRoofDynamicPreview()
