@@ -54,7 +54,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     XYZ right = view.RightDirection.Normalize(), up = view.UpDirection.Normalize();
                     foreach (XYZ axis in new[] { right, up })
                     {
-                        XYZ outward = axis == right ? up : right;
+                        // Standard structural section convention: horizontal dims below (-up), vertical dims on the left (-right).
+                        XYZ outward = axis == right ? -up : -right;
                         var chain = faces.Where(f => f.Reference != null && Math.Abs(f.Normal.DotProduct(axis)) > 0.9999)
                             .Select(f => new MeasuredReference { Reference = f.Reference, Coordinate = f.Point.DotProduct(axis) })
                             .OrderBy(f => f.Coordinate).ToList();
@@ -273,6 +274,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 PlaneReference low = candidates.First(), high = candidates.Last();
                 double a = low.Point.DotProduct(axis), b = high.Point.DotProduct(axis);
                 var inner = new List<MeasuredReference> { new MeasuredReference { Reference = low.Reference, Coordinate = a } };
+                // Include intermediate footing/blinding step faces (e.g., 100 mm blinding concrete overhang)
+                foreach (PlaneReference midFace in candidates.Skip(1).Take(Math.Max(0, candidates.Count - 2)))
+                {
+                    double c = midFace.Point.DotProduct(axis);
+                    if (c > a + 1e-6 && c < b - 1e-6)
+                        inner.Add(new MeasuredReference { Reference = midFace.Reference, Coordinate = c });
+                }
                 foreach (Grid grid in grids)
                 {
                     if (!(grid.Curve is Line gridLine)) continue;

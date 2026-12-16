@@ -83,6 +83,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             foreach (ViewOutput output in outputs)
             {
                 View view = output.View;
+                TrySetTitleOnSheet(view, footing, output.Role);
                 if (view is ViewSection pileSection && (output.Role == "Detail-X" || output.Role == "Detail-Y"))
                     FootingPileSectionDetailBuilder.Refresh(doc, pileSection, footing, p, warnings);
                 ApplyAnnotations(doc, footing, view, output.Role, config, hostBox, warnings);
@@ -223,13 +224,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 transform.BasisY = XYZ.BasisZ;
                 transform.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 XYZ depth = transform.BasisZ;
+                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
                 var crop = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - margin,
+                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - sectionSideMargin,
                         corners.Min(point => point.Z - origin.Z) - margin,
                         corners.Min(point => (point - origin).DotProduct(depth)) - margin),
-                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + margin,
+                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + sectionSideMargin,
                         corners.Max(point => point.Z - origin.Z) + margin,
                         corners.Max(point => (point - origin).DotProduct(depth)) + margin)
                 };
@@ -298,11 +300,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
+                // Keep horizontal crop tight (+50 mm max) so section markers sit close to the footing edge.
                 double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
+                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
                 var crop = new BoundingBoxXYZ { Transform = t,
-                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-margin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
-                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+margin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
+                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
+                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
@@ -317,6 +321,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        internal static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)
+        {
+            if (view == null || footing == null) return;
+            Parameter titleParam = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION);
+            if (titleParam == null || titleParam.IsReadOnly) return;
+            string mark = footing.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString();
+            string title = FootingDrawingViewNameFormatter.TitleOnSheet(role, mark, footing.Id.Value.ToString());
+            try { titleParam.Set(title); } catch { }
         }
 
         private static void TrySetCropBoxFlags(View view, IList<string> warnings)
@@ -371,6 +385,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 if (config.Profile.CreateDimensions || config.DimensionType != null)
                     FootingDrawingDimensions.RefreshSection(doc, footing, view, config.DimensionType, config.Profile, warnings);
+                FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
             }
             else if (config.Profile.CreateDimensions && config.DimensionType != null)
             {
@@ -404,6 +419,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             else if (config.Profile.UsePlanDetailComponents && IsPlanRole(role))
                 FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, role == "Plan-Top", config.Profile, warnings);
+            else if ((role == "Detail-X" || role == "Detail-Y") &&
+                     FootingSectionOrthoAnnotations.TryRefreshSectionTags(doc, footing, view, config.Profile, config.RebarTagType, warnings))
+            {
+                // Section rebar tags placed with 90-degree orthogonal leaders onto real rebar centerlines.
+            }
             else
                 FootingDrawingRebarMultiTags.Refresh(doc, footing, view, role, config.Profile, warnings, config.RebarMultiTagType, config.RebarTagType);
         }
@@ -694,16 +714,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             else
             {
                 double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
+                double sideMargin = view is ViewSection && (role == "Detail-X" || role == "Detail-Y")
+                    ? Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters))
+                    : margin;
                 double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
                     ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)
                     : margin;
                 view.CropBox = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-margin,
+                    Min = new XYZ(corners.Min(p => (p-origin).DotProduct(x))-sideMargin,
                         corners.Min(p => (p-origin).DotProduct(y))-bottomMargin,
                         detailed && view is ViewSection ? prior.Min.Z : corners.Min(p => (p-origin).DotProduct(z))-margin),
-                    Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+margin,
+                    Max = new XYZ(corners.Max(p => (p-origin).DotProduct(x))+sideMargin,
                         corners.Max(p => (p-origin).DotProduct(y))+margin,
                         detailed && view is ViewSection ? prior.Max.Z : corners.Max(p => (p-origin).DotProduct(z))+margin)
                 };
@@ -714,13 +737,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if ((view is ViewPlan || view.IsCallout) && role != null &&
                 (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
             {
-                // The Detail Item / Bending Detail mode deliberately hides native 3D Rebars in generated plan views.
-                // Do not re-enable Rebar or alter view filters when recomputing the crop.
+                bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
                 if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
-                    FootingDrawingVisibility.Configure(view, footing, role.EndsWith("Top", StringComparison.OrdinalIgnoreCase),
-                        warnings ?? new List<string>());
+                    FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
                 else
+                {
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+                    FootingDrawingVisibility.ApplyPlanLayerUnobscured(view, footing, topLayer, warnings);
+                }
             }
         }
         private static void PlaceViewports(Document doc, ViewSheet sheet, IList<View> views, int batchIndex,

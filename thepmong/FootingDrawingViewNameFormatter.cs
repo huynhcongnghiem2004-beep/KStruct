@@ -45,6 +45,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return SanitizeRevitName(formatted, DisplayRole(role) + " - " + elementId);
         }
 
+        internal static string TitleOnSheet(string role, string mark, string elementId)
+        {
+            string raw = string.IsNullOrWhiteSpace(mark) ? elementId : mark.Trim();
+            int paren = raw.IndexOf('(');
+            string shortMark = paren > 0 ? raw.Substring(0, paren).Trim() : raw;
+            if (string.IsNullOrWhiteSpace(shortMark)) shortMark = elementId;
+            switch (role)
+            {
+                case "Plan-Bot": return "CHI TIẾT MÓNG " + shortMark + " - BOT";
+                case "Plan-Top": return "CHI TIẾT MÓNG " + shortMark + " - TOP";
+                case "Detail-X": return "MC: 1-1";
+                case "Detail-Y": return "MC: 2-2";
+                default: return Format(DefaultPattern, role, mark, elementId);
+            }
+        }
+
         private static string DisplayRole(string role)
         {
             switch (role)

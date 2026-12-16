@@ -104,6 +104,15 @@ internal static class Program
             File.WriteAllText(FootingDrawingSessionStore.PathFor("broken", directory), "<broken>");
             bool failed = false; try { FootingDrawingSessionStore.Load("broken", directory); } catch (InvalidOperationException) { failed = true; }
             Check(failed, "Corrupt settings must surface to the UI warning handler");
+            Check(FootingDrawingViewNameFormatter.TitleOnSheet("Plan-Bot", "M1 (2000x2000)", "101") == "CHI TIẾT MÓNG M1 - BOT",
+                "TitleOnSheet must trim parenthetical suffix for Plan-Bot");
+            Check(FootingDrawingViewNameFormatter.TitleOnSheet("Plan-Top", "M2", "102") == "CHI TIẾT MÓNG M2 - TOP",
+                "TitleOnSheet must format Plan-Top title");
+            Check(FootingDrawingViewNameFormatter.TitleOnSheet("Detail-X", "M1", "101") == "MC: 1-1" &&
+                FootingDrawingViewNameFormatter.TitleOnSheet("Detail-Y", "M1", "101") == "MC: 2-2",
+                "TitleOnSheet must format Detail-X and Detail-Y section titles");
+            Check(FootingDrawingViewNameFormatter.TitleOnSheet("Plan-Bot", "   ", "999") == "CHI TIẾT MÓNG 999 - BOT",
+                "TitleOnSheet must fall back to elementId when Mark is blank");
             Console.WriteLine("PASS: " + checks + " preference persistence and compatibility checks");
         }
         finally { Directory.Delete(directory, true); }

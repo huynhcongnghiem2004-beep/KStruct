@@ -136,6 +136,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         FootingDrawingDetailState.Save(view, footing, options, null);
                                         continue;
                                     }
+                                    FootingDrawingBuilder.TrySetTitleOnSheet(view, footing, tagRole);
                                     bool isPlanView = view is ViewPlan || (view.IsCallout && FootingDrawingBuilder.IsPlanRole(tagRole));
                                     if (isPlanView && view.IsCallout && options.HasDetails)
                                     {
@@ -155,6 +156,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshSection(doc, footing, view, dimensionType, options, warnings);
+                                        FootingSectionOrthoAnnotations.RefreshSectionElevations(doc, footing, view, warnings);
                                     }
                                     else if (isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
@@ -170,6 +172,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         FootingPlanBendingDetailBuilder.ClearAll(view, footing);
                                         FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                         FootingPlanRebarAnnotationBuilder.Refresh(doc, view, footing, tagRole == "Plan-Top", options, warnings);
+                                    }
+                                    else if ((tagRole == "Detail-X" || tagRole == "Detail-Y") &&
+                                             FootingSectionOrthoAnnotations.TryRefreshSectionTags(doc, footing, view, options, null, warnings))
+                                    {
+                                        // Section rebar tags refreshed with 90-degree orthogonal leaders.
                                     }
                                     else
                                     {

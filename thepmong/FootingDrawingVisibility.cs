@@ -203,6 +203,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var hiddenIds = hostBars.Where(r => r != null && r.IsHidden(view)).Select(r => r.Id).ToList();
             if (hiddenIds.Count > 0) view.UnhideElements(hiddenIds);
         }
+        internal static void ApplyPlanLayerUnobscured(View view, FamilyInstance host, bool top, IList<string> warnings,
+            IEnumerable<Rebar> hostBars = null, BoundingBoxXYZ hostBox = null)
+        {
+            if (view == null || host == null) return;
+            Document doc = view.Document;
+            BoundingBoxXYZ box = hostBox ?? host.get_BoundingBox(null);
+            if (box == null) return;
+            var bars = hostBars != null
+                ? hostBars.Where(r => r != null).ToList()
+                : new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                    .Where(r => r.GetHostId() == host.Id).ToList();
+            foreach (Rebar rebar in bars)
+            {
+                bool show = InLayer(rebar, box, top);
+                try
+                {
+                    rebar.SetUnobscuredInView(view, show);
+                }
+                catch (Exception ex)
+                {
+                    warnings?.Add((show ? "Không bật" : "Không tắt") +
+                        " được View Unobscured cho thép " + rebar.Id.Value + " trong " + view.Name + ": " + ex.Message);
+                }
+            }
+        }
         internal static void Configure(View view, FamilyInstance host, bool top, IList<string> warnings)
         {
             Document doc=view.Document;
@@ -242,11 +267,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     { warnings.Add("Filter ẩn thép trong view "+view.Name+" đang bị View Template khóa."); }
                 }
             }
-            foreach(Rebar rebar in selected)
-            {
-                try {rebar.SetUnobscuredInView(view,true);}
-                catch(Exception ex){warnings.Add("Không bật được hiện xuyên bê tông cho thép "+rebar.Id.Value+": "+ex.Message);}
-            }
+            ApplyPlanLayerUnobscured(view, host, top, warnings, bars, hostBox);
             doc.Regenerate();
             if (view is ViewPlan planView)
             {
