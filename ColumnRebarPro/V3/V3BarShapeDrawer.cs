@@ -129,7 +129,7 @@ namespace ColumnRebarPro.V3
             var colEnds = new List<double>();
             var colRanges = new List<List<Tuple<double, double>>>();
             double zGap = V3Units.Ft(3 * s);
-            double bendingGapPaperMm = 4.0;
+            double bendingGapPaperMm = 8.0;
 
             foreach (var sh in shapes)
             {
