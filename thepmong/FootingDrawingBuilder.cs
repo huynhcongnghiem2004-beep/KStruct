@@ -278,14 +278,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 transform.BasisY = XYZ.BasisZ;
                 transform.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 XYZ depth = transform.BasisZ;
-                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
+                double sectionSideMargin = SectionMarkerSideMarginFeet(p, margin);
+                double minR = corners.Min(point => (point - origin).DotProduct(right));
+                double maxR = corners.Max(point => (point - origin).DotProduct(right));
                 var crop = new BoundingBoxXYZ
                 {
                     Transform = transform,
-                    Min = new XYZ(corners.Min(point => (point - origin).DotProduct(right)) - sectionSideMargin,
+                    Min = new XYZ(minR - sectionSideMargin,
                         corners.Min(point => point.Z - origin.Z) - margin,
                         corners.Min(point => (point - origin).DotProduct(depth)) - margin),
-                    Max = new XYZ(corners.Max(point => (point - origin).DotProduct(right)) + sectionSideMargin,
+                    Max = new XYZ(maxR + sectionSideMargin,
                         corners.Max(point => point.Z - origin.Z) + margin,
                         corners.Max(point => (point - origin).DotProduct(depth)) + margin)
                 };
@@ -358,13 +360,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Transform t = Transform.Identity;
                 t.Origin = origin; t.BasisX = right; t.BasisY = XYZ.BasisZ; t.BasisZ = right.CrossProduct(XYZ.BasisZ).Normalize();
                 // Section starts at the chosen cut plane with fixed 100 mm Far Clip Offset.
-                // Keep horizontal crop tight (+50 mm max) so section markers sit close to the footing edge.
+                // Extend horizontal crop symmetrically past the outer plan dimension lines so section markers sit evenly outside dims.
                 double depth = UnitUtils.ConvertToInternalUnits(SectionFarClipMm, UnitTypeId.Millimeters);
                 if (depth <= doc.Application.ShortCurveTolerance) throw new InvalidOperationException("Chiều sâu mặt cắt không hợp lệ.");
-                double sectionSideMargin = Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters));
+                double sectionSideMargin = SectionMarkerSideMarginFeet(p, margin);
+                double minR = vertices.Min(v => (v - origin).DotProduct(right));
+                double maxR = vertices.Max(v => (v - origin).DotProduct(right));
                 var crop = new BoundingBoxXYZ { Transform = t,
-                    Min = new XYZ(vertices.Min(v => (v-origin).DotProduct(right))-sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
-                    Max = new XYZ(vertices.Max(v => (v-origin).DotProduct(right))+sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
+                    Min = new XYZ(minR - sectionSideMargin, vertices.Min(v => v.Z-origin.Z)-bottomMargin, 0),
+                    Max = new XYZ(maxR + sectionSideMargin, vertices.Max(v => v.Z-origin.Z)+margin, depth) };
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
@@ -380,6 +384,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        private static double SectionMarkerSideMarginFeet(FootingDrawingProfile p, double fallbackMarginFeet)
+        {
+            if (p == null) return fallbackMarginFeet;
+            double dimOff = Math.Max(1.0, p.DimensionOffsetPaperMm);
+            double dimGap = Math.Max(1.0, p.DimensionGapPaperMm);
+            double planScale = Math.Max(1, p.PlanScale);
+            // Symmetric extension: beyond outer plan dimension line (offset + gap) plus 4.5 mm paper clearance.
+            double desiredFeet = UnitUtils.ConvertToInternalUnits((dimOff + dimGap + 4.5) * planScale, UnitTypeId.Millimeters);
+            return Math.Max(fallbackMarginFeet, desiredFeet);
         }
 
         private static bool HasStandardPile2DSymbol(Document doc)
@@ -829,7 +844,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 double margin = UnitUtils.ConvertToInternalUnits(marginMm, UnitTypeId.Millimeters);
                 double sideMargin = view is ViewSection && (role == "Detail-X" || role == "Detail-Y")
-                    ? Math.Min(margin, UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters))
+                    ? SectionMarkerSideMarginFeet(saved, margin)
                     : margin;
                 double bottomMargin = detailed && view is ViewSection && saved != null && saved.CropBottomMarginMm > 0
                     ? UnitUtils.ConvertToInternalUnits(saved.CropBottomMarginMm, UnitTypeId.Millimeters)

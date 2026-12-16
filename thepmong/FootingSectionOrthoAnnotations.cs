@@ -231,8 +231,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ?? horizFaces.OrderBy(f => f.Item2.Z).FirstOrDefault();
 
             int placedCount = 0;
-            // Place inside-left third of footing cap (~30% from left edge), matching sample M1_MC01/M2_MC01
-            double anchorR = capLeftR + (capRightR - capLeftR) * 0.32;
+            // Place near the left edge of the footing cap and extend the leader to the LEFT (-right).
+            double anchorR = capLeftR + (capRightR - capLeftR) * 0.18;
             XYZ viewOrigin = view.Origin;
             XYZ viewNormal = view.ViewDirection.Normalize();
 
@@ -274,7 +274,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     XYZ origin = facePointOnView + right * (anchorR - curR) + up * (targetZ - curZ);
                     double dirSign = bendUp ? 1.0 : -1.0;
                     XYZ bend = origin + up * (dirSign * Ft(3.2 * scale));
-                    XYZ end = bend + right * Ft(6.5 * scale);
+                    XYZ end = bend - right * Ft(6.5 * scale);
                     SpotDimension spot = doc.Create.NewSpotElevation(view, faceRef, origin, bend, end, origin, true);
                     if (spot != null)
                     {
