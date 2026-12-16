@@ -136,6 +136,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         FootingDrawingDetailState.Save(view, footing, options, null);
                                         continue;
                                     }
+                                    FootingDrawingBuilder.TrySetTitleOnSheet(view, footing, tagRole);
                                     bool isPlanView = view is ViewPlan || (view.IsCallout && FootingDrawingBuilder.IsPlanRole(tagRole));
                                     if (isPlanView && view.IsCallout && options.HasDetails)
                                     {

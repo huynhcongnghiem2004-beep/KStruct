@@ -323,7 +323,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return result;
         }
 
-        private static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)
+        internal static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)
         {
             if (view == null || footing == null) return;
             Parameter titleParam = view.get_Parameter(BuiltInParameter.VIEW_DESCRIPTION);

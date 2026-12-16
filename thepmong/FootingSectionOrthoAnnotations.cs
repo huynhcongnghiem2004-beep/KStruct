@@ -28,8 +28,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ElementType chosenRebarTag,
             IList<string> warnings)
         {
-            if (doc == null || footing == null || !(view is ViewSection) || profile == null || !profile.CreateTags)
+            if (doc == null || footing == null || !(view is ViewSection) || profile == null)
                 return false;
+
+            if (!profile.CreateTags)
+            {
+                FootingDrawingDetailState.Clear(view, footing, RebarTagKind);
+                FootingDrawingDetailState.Clear(view, footing, "RebarIndependentTag");
+                FootingDrawingDetailState.Clear(view, footing, "RebarMultiTag");
+                return true;
+            }
 
             FamilySymbol tagSymbol = ResolveSectionTagSymbol(doc, profile, chosenRebarTag);
             if (tagSymbol == null)
@@ -91,6 +99,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double headR = capRightR + Ft(11.0 * scale);
             double stepZ = Ft(5.0 * scale); // ~5 mm vertical spacing on paper (125 mm at 1:25)
 
+            var planned = new List<PlannedOrthoTag>();
+
             // 1. Top bars: vertical stems UP above footing top -> 90 deg right
             topBars = topBars.OrderByDescending(b => b.CenterZ).ToList();
             for (int i = 0; i < topBars.Count; i++)
@@ -98,7 +108,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double frac = topBars.Count == 1 ? 0.80 : (0.72 + i * (0.16 / Math.Max(1, topBars.Count - 1)));
                 XYZ anchor = PickBarPoint(topBars[i], frac);
                 double targetZ = capTopZ + Ft(4.2 * scale) + (topBars.Count - 1 - i) * stepZ;
-                PlaceOrthoTag(doc, view, footing, tagSymbol, topBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+                planned.Add(new PlannedOrthoTag { Bar = topBars[i].Bar, Anchor = anchor, TargetZ = targetZ });
             }
 
             // 2. Middle ring stirrups: 90 deg right at mid-height
@@ -107,7 +117,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 XYZ anchor = PickBarPoint(midBars[i], 0.85);
                 double targetZ = capMidZ + Ft(1.6 * scale) - i * stepZ;
-                PlaceOrthoTag(doc, view, footing, tagSymbol, midBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+                planned.Add(new PlannedOrthoTag { Bar = midBars[i].Bar, Anchor = anchor, TargetZ = targetZ });
             }
 
             // 3. Bottom horizontal bars: short vertical stem UP inside footing -> 90 deg right
@@ -117,7 +127,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double frac = 0.88 - i * 0.08;
                 XYZ anchor = PickBarPoint(botHorizBars[i], Math.Max(0.55, frac));
                 double targetZ = capBotZ + Ft(5.8 * scale) + i * stepZ;
-                PlaceOrthoTag(doc, view, footing, tagSymbol, botHorizBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+                planned.Add(new PlannedOrthoTag { Bar = botHorizBars[i].Bar, Anchor = anchor, TargetZ = targetZ });
             }
 
             // 4. Bottom dot bars: vertical stem DOWN below footing & blinding -> 90 deg right
@@ -127,8 +137,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double frac = 0.78 - i * 0.10;
                 XYZ anchor = PickBarPoint(botDotBars[i], Math.Max(0.50, frac));
                 double targetZ = capBotZ - Ft(7.6 * scale) - i * stepZ;
-                PlaceOrthoTag(doc, view, footing, tagSymbol, botDotBars[i].Bar, anchor, headR, targetZ, right, up, warnings);
+                planned.Add(new PlannedOrthoTag { Bar = botDotBars[i].Bar, Anchor = anchor, TargetZ = targetZ });
             }
+
+            ResolveTagHeadCollisions(planned, stepZ);
+
+            foreach (PlannedOrthoTag item in planned)
+                PlaceOrthoTag(doc, view, footing, tagSymbol, item.Bar, item.Anchor, headR, item.TargetZ, right, up, warnings);
 
             return true;
         }
@@ -150,6 +165,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 sym.Activate();
 
             FootingDrawingDetailState.Clear(view, footing, ElevationKind);
+            EnsureGenericAnnotationVisibility(view, warnings);
 
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
@@ -269,6 +285,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (!string.IsNullOrEmpty(lastError))
                 warnings?.Add(view.Name + ": bỏ qua tag thép " + bar.Id.Value + ": " + lastError);
+        }
+
+        private sealed class PlannedOrthoTag
+        {
+            public Rebar Bar;
+            public XYZ Anchor;
+            public double TargetZ;
+        }
+
+        private static void ResolveTagHeadCollisions(List<PlannedOrthoTag> planned, double minStepZ)
+        {
+            if (planned == null || planned.Count <= 1 || minStepZ <= 0)
+                return;
+
+            // Sort from top to bottom and push lower tags down when vertical gap < minStepZ
+            planned.Sort((a, b) => b.TargetZ.CompareTo(a.TargetZ));
+            for (int i = 1; i < planned.Count; i++)
+            {
+                double maxAllowedZ = planned[i - 1].TargetZ - minStepZ;
+                if (planned[i].TargetZ > maxAllowedZ)
+                    planned[i].TargetZ = maxAllowedZ;
+            }
         }
 
         private sealed class BarAnchorInfo
@@ -478,6 +516,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 try { view.SetCategoryHidden(tagCat, false); }
                 catch (Autodesk.Revit.Exceptions.InvalidOperationException)
                 { warnings?.Add(view.Name + ": View Template đang khóa ẩn Rebar Tags."); }
+            }
+        }
+
+        private static void EnsureGenericAnnotationVisibility(View view, IList<string> warnings)
+        {
+            if (view.AreAnnotationCategoriesHidden)
+            {
+                try { view.AreAnnotationCategoriesHidden = false; }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Annotation Categories."); }
+            }
+
+            ElementId genericCat = new ElementId(BuiltInCategory.OST_GenericAnnotation);
+            if (view.CanCategoryBeHidden(genericCat) && view.GetCategoryHidden(genericCat))
+            {
+                try { view.SetCategoryHidden(genericCat, false); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                { warnings?.Add(view.Name + ": View Template đang khóa ẩn Generic Annotations (ký hiệu cao độ)."); }
             }
         }
 
