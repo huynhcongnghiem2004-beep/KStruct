@@ -45,10 +45,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
             string[] mapping = Expressions(profile);
             if (profile.PlanDetailAlignToCover)
             {
-                // Structural alignment overrides legacy full-footing dimensions L=B/W=H.
-                // The Family's L/W must control the line-to-line rebar envelope.
-                mapping[0] = spanX.ToString("R", CultureInfo.InvariantCulture);
-                mapping[1] = spanY.ToString("R", CultureInfo.InvariantCulture);
+                // Target L1 = B - 2*cover, L2 = H - 2*cover.
+                // If the family drives read-only L1/L2 via an internal formula (e.g. L1 = L - 100, L2 = W - 100),
+                // compensate L/W by that built-in offset so the resulting L1/L2 equals exact (B - 2*cover) / (H - 2*cover)
+                // without double-subtracting cover.
+                double targetL = spanX;
+                double targetW = spanY;
+                Parameter pL = placed.LookupParameter("L");
+                Parameter pW = placed.LookupParameter("W");
+                Parameter pL1 = placed.LookupParameter("L1");
+                Parameter pL2 = placed.LookupParameter("L2");
+                if (pL != null && pL1 != null && pL1.IsReadOnly && pL.StorageType == StorageType.Double && pL1.StorageType == StorageType.Double)
+                {
+                    double builtInOffsetL = UnitUtils.ConvertFromInternalUnits(pL.AsDouble() - pL1.AsDouble(), UnitTypeId.Millimeters);
+                    double desiredL1 = Math.Max(10.0, b - 2.0 * c);
+                    targetL = desiredL1 + Math.Max(0.0, builtInOffsetL);
+                }
+                if (pW != null && pL2 != null && pL2.IsReadOnly && pW.StorageType == StorageType.Double && pL2.StorageType == StorageType.Double)
+                {
+                    double builtInOffsetW = UnitUtils.ConvertFromInternalUnits(pW.AsDouble() - pL2.AsDouble(), UnitTypeId.Millimeters);
+                    double desiredL2 = Math.Max(10.0, h - 2.0 * c);
+                    targetW = desiredL2 + Math.Max(0.0, builtInOffsetW);
+                }
+                mapping[0] = targetL.ToString("R", CultureInfo.InvariantCulture);
+                mapping[1] = targetW.ToString("R", CultureInfo.InvariantCulture);
             }
             var desired = new List<Tuple<string, Parameter, double>>();
             for (int i = 0; i < Names.Length; i++)
