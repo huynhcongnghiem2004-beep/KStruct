@@ -258,7 +258,7 @@ namespace ColumnRebarPro.V3
                 if (tagSymbol != null && AnnotationEnabled("LongBendingTagEnabled", "LongShowValue"))
                 {
                     if (!tagSymbol.IsActive) { tagSymbol.Activate(); doc.Regenerate(); }
-                    XYZ head = P(rightEdge + V3Units.Ft((placedNativeBending ? 1.5 : 2.5) * s), midZ);
+                    XYZ head = P(rightEdge + V3Units.Ft((placedNativeBending ? 3.0 : 2.5) * s), midZ);
                     head = KStruct.Core.RebarTagPlacement.AvoidVerticalCollision(
                         view, head, occupiedTagHeads, 6);
                     var sub = sh.Bar.GetSubelements().FirstOrDefault();
