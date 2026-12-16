@@ -283,7 +283,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             FootingDrawingDetailState.Clear(view, host, InlineTagKind);
 
-            var vertices = FootingDrawingGeometry.Rectangle(host, 0);
+            var capBox = FootingDrawingGeometry.ConcreteCapLocalBounds(host);
+            var vertices = new[]
+            {
+                capBox.Transform.OfPoint(new XYZ(capBox.Min.X, capBox.Min.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Max.X, capBox.Min.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Max.X, capBox.Max.Y, 0)),
+                capBox.Transform.OfPoint(new XYZ(capBox.Min.X, capBox.Max.Y, 0))
+            };
             XYZ right = view.RightDirection.Normalize();
             XYZ up = view.UpDirection.Normalize();
             XYZ normal = view.ViewDirection.Normalize();
@@ -296,18 +303,49 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double midU = (minU + maxU) * 0.5;
             double spanR = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxR - minR);
             double spanU = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxU - minU);
-            double step = UnitUtils.ConvertToInternalUnits(4.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+            double scale = Math.Max(1, view.Scale);
+            double paper2Mm = UnitUtils.ConvertToInternalUnits(2.0 * scale, UnitTypeId.Millimeters);
+            double step = UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
+
+            // Detect actual L1 (longest horizontal) and L2 (longest vertical) lines from the placed 2D rebar detail family.
+            bool hasL1Line = TryFindPlan2DRebarLines(doc, view, host, right, up,
+                out double l1MidR, out double l1U, out bool hasL2Line, out double l2R, out double l2MidU);
 
             int placed = 0, xIdx = 0, yIdx = 0;
             foreach (Rebar bar in bars)
             {
                 string dir = Direction(bar, host);
                 bool isVerticalBar = dir == "Y";
-                // Match sample M1/M2 plan convention:
-                // Horizontal bar -> Horizontal tag inside lower half of footing; Vertical bar -> Vertical tag inside right side.
-                double targetR = isVerticalBar ? (maxR - spanR * 0.16 - yIdx * step) : midR;
-                double targetU = isVerticalBar ? midU : (minU + spanU * 0.28 + xIdx * step);
-                if (isVerticalBar) yIdx++; else xIdx++;
+                double targetR, targetU;
+                if (isVerticalBar)
+                {
+                    if (hasL2Line)
+                    {
+                        double sideSign = l2R >= midR ? -1.0 : 1.0;
+                        targetR = l2R + sideSign * (paper2Mm + yIdx * step);
+                        targetU = l2MidU;
+                    }
+                    else
+                    {
+                        targetR = maxR - spanR * 0.16 - yIdx * step;
+                        targetU = midU;
+                    }
+                    yIdx++;
+                }
+                else
+                {
+                    if (hasL1Line)
+                    {
+                        targetR = l1MidR;
+                        targetU = l1U + (paper2Mm + xIdx * step);
+                    }
+                    else
+                    {
+                        targetR = midR;
+                        targetU = minU + spanU * 0.28 + xIdx * step;
+                    }
+                    xIdx++;
+                }
 
                 XYZ point = origin + right * (targetR - origin.DotProduct(right)) + up * (targetU - origin.DotProduct(up));
                 point = point - normal * (point - origin).DotProduct(normal);
@@ -343,6 +381,77 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
             return placed > 0;
+        }
+
+        private static bool TryFindPlan2DRebarLines(
+            Document doc,
+            View view,
+            FamilyInstance host,
+            XYZ right,
+            XYZ up,
+            out double l1MidR,
+            out double l1U,
+            out bool hasL2,
+            out double l2R,
+            out double l2MidU)
+        {
+            l1MidR = 0; l1U = 0; hasL2 = false; l2R = 0; l2MidU = 0;
+            FamilyInstance det = FootingDrawingDetailState.Annotations(view, host, FootingPlanDetailComponentBuilder.Kind)
+                .OfType<FamilyInstance>()
+                .FirstOrDefault()
+                ?? new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilyInstance))
+                    .Cast<FamilyInstance>()
+                    .FirstOrDefault(x => x.Symbol != null &&
+                        x.Symbol.FamilyName.IndexOf("Detail Rebar 2D", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (det == null) return false;
+
+            double bestHorizLen = 0;
+            double bestVertLen = 0;
+            bool hasL1 = false;
+            var lines = new List<Tuple<XYZ, XYZ>>();
+            CollectDetailLines(det.get_Geometry(new Options { View = view }), Transform.Identity, lines);
+            foreach (var seg in lines)
+            {
+                XYZ a = seg.Item1, b = seg.Item2;
+                double len = a.DistanceTo(b);
+                if (len < 1e-4) continue;
+                XYZ d = (b - a) / len;
+                if (Math.Abs(d.DotProduct(right)) > 0.9)
+                {
+                    if (len > bestHorizLen)
+                    {
+                        bestHorizLen = len;
+                        l1MidR = (a.DotProduct(right) + b.DotProduct(right)) * 0.5;
+                        l1U = (a.DotProduct(up) + b.DotProduct(up)) * 0.5;
+                        hasL1 = true;
+                    }
+                }
+                else if (Math.Abs(d.DotProduct(up)) > 0.9)
+                {
+                    if (len > bestVertLen)
+                    {
+                        bestVertLen = len;
+                        l2R = (a.DotProduct(right) + b.DotProduct(right)) * 0.5;
+                        l2MidU = (a.DotProduct(up) + b.DotProduct(up)) * 0.5;
+                        hasL2 = true;
+                    }
+                }
+            }
+            return hasL1;
+        }
+
+        private static void CollectDetailLines(GeometryElement geom, Transform tr, List<Tuple<XYZ, XYZ>> result)
+        {
+            if (geom == null) return;
+            foreach (GeometryObject obj in geom)
+            {
+                if (obj is Line line)
+                    result.Add(Tuple.Create(tr.OfPoint(line.GetEndPoint(0)), tr.OfPoint(line.GetEndPoint(1))));
+                else if (obj is GeometryInstance gi)
+                    CollectDetailLines(gi.GetSymbolGeometry(), tr.Multiply(gi.Transform), result);
+            }
         }
 
         private static FamilySymbol ResolvePlanTagSymbol(Document doc, FootingDrawingProfile profile)
