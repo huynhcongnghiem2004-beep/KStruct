@@ -73,15 +73,18 @@ namespace ColumnRebarPro.V3
             DrawBarShapes(doc,works,longitudinal,aggregate);
             FitCrop(doc,longitudinal,null,footingBottomZ);
             var sections=new List<View>();int mcnIndex=1;
+            var keepReferenceViewers = new HashSet<long>();
             foreach(var w in ordered)
             {
-                // Each story has a mid-height cut and a cut near the upper joint.
+                // Đoạn cột ngắn (< 1000 mm, ví dụ cột mái) chỉ cắt 1 mặt cắt giữa để tránh 2 ký hiệu chồng sát nhau.
                 double height=w.Geometry.Height;
                 double inset=Math.Min(V3Units.Ft(100),height*0.12);
-                var levels=new[]{
-                    Tuple.Create("MID",w.Geometry.Bottom+height/2),
-                    Tuple.Create("NODE",w.Geometry.Top-inset)
-                };
+                var levels = height < V3Units.Ft(1000)
+                    ? new[] { Tuple.Create("MID", w.Geometry.Bottom + height / 2) }
+                    : new[] {
+                        Tuple.Create("MID", w.Geometry.Bottom + height / 2),
+                        Tuple.Create("NODE", w.Geometry.Top - inset)
+                    };
                 foreach(var level in levels)
                 {
                     var cross=Section(doc,w,"Cross",level.Item2,w.Geometry.Top);
@@ -94,7 +97,13 @@ namespace ColumnRebarPro.V3
                     XYZ cut = Project(longitudinal, w.Geometry.At(0, 0, level.Item2));
                     XYZ span = longitudinal.RightDirection *
                         (w.Geometry.Width / 2 + V3DrawStyle.P(longitudinal, 3));
+                    var beforeViewers = new HashSet<long>(new FilteredElementCollector(doc, longitudinal.Id)
+                        .OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType().Select(v => v.Id.Value));
                     ViewSection.CreateReferenceSection(doc, longitudinal.Id, cross.Id, cut - span, cut + span);
+                    doc.Regenerate();
+                    foreach (Element vw in new FilteredElementCollector(doc, longitudinal.Id)
+                        .OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType())
+                        if (!beforeViewers.Contains(vw.Id.Value)) keepReferenceViewers.Add(vw.Id.Value);
                     if (labelReviewCuts)
                     {
                         // These annotations exist only inside the review transaction, which is rolled back.
@@ -109,6 +118,13 @@ namespace ColumnRebarPro.V3
                     sections.Add(cross);mcnIndex++;
                 }
             }
+            // Ẩn các ký hiệu mặt cắt gốc (tránh trùng đôi với ReferenceSection) và ký hiệu từ các sheet/cột khác trong MCD.
+            ViewSection longView = longitudinal;
+            var extraViewers = new FilteredElementCollector(doc, longView.Id)
+                .OfCategory(BuiltInCategory.OST_Viewers).WhereElementIsNotElementType()
+                .Where(v => !keepReferenceViewers.Contains(v.Id.Value) && v.CanBeHidden(longView))
+                .Select(v => v.Id).ToList();
+            if (extraViewers.Count > 0) longView.HideElements(extraViewers);
             return sections;
         }
 
