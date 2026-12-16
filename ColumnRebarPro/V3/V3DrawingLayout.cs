@@ -445,19 +445,22 @@ namespace ColumnRebarPro.V3
             double labelSpace=V3Units.Ft(12),crossWidth=widths.Max();
             longPort.SetBoxCenter(new XYZ(left+longWidth/2,top-longHeight/2,0));
             longPort.get_Parameter(BuiltInParameter.VIEWPORT_DETAIL_NUMBER)?.Set("1");
-            // Bố trí mặt cắt ngang theo thuật toán tự động chia cột (nhiều tầng thì xuống cột kế bên)
+            // Bố trí mặt cắt ngang từ bên phải mặt cắt dọc đi sang phải, tự xuống cột kế tiếp để không chồng lên MCD.
             double cursorY = top;
-            double currentColRight = right;
+            double currentColLeft = left + longWidth + gap;
+            double currentColWidth = 0;
             for (int i = 0; i < ports.Count; i++)
             {
                 double hNeeded = heights[i] + labelSpace + gap;
                 if (cursorY - hNeeded < bottom && cursorY < top - 0.01)
                 {
-                    currentColRight -= (crossWidth + gap);
+                    currentColLeft += currentColWidth + gap;
+                    currentColWidth = 0;
                     cursorY = top;
                 }
-                ports[i].SetBoxCenter(new XYZ(currentColRight - widths[i] / 2, cursorY - heights[i] / 2, 0));
+                ports[i].SetBoxCenter(new XYZ(currentColLeft + widths[i] / 2, cursorY - heights[i] / 2, 0));
                 ports[i].get_Parameter(BuiltInParameter.VIEWPORT_DETAIL_NUMBER)?.Set((i + 2).ToString());
+                currentColWidth = Math.Max(currentColWidth, widths[i]);
                 cursorY -= hNeeded;
             }
 

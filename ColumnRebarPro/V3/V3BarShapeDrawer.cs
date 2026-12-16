@@ -123,11 +123,26 @@ namespace ColumnRebarPro.V3
                 .OfClass(typeof(RebarBendingDetailType))
                 .Cast<RebarBendingDetailType>()
                 .FirstOrDefault();
-            double cursor = overview.Width / 2 + V3Units.Ft((bendingType != null ? 10 : (bendingDim ? 14 : 6)) * s);
+            double cursor = overview.Width / 2 + V3Units.Ft((bendingType != null ? 8 : (bendingDim ? 14 : 6)) * s);
+            // Xếp chồng các thanh Bending Detail không trùng cao độ vào cùng cột (thanh tầng trên nằm thẳng trên thanh tầng dưới như hình mẫu).
+            var colStarts = new List<double>();
+            var colEnds = new List<double>();
+            var colRanges = new List<List<Tuple<double, double>>>();
+            double zGap = V3Units.Ft(3 * s);
 
             foreach (var sh in shapes)
             {
-                double xs = cursor - sh.LateralMin;   // đưa mép trái hình về đúng vị trí con trỏ
+                int colIdx = -1;
+                if (bendingType != null)
+                {
+                    for (int ci = 0; ci < colRanges.Count; ci++)
+                    {
+                        bool overlaps = colRanges[ci].Any(r => sh.MinZ - zGap < r.Item2 && sh.MaxZ + zGap > r.Item1);
+                        if (!overlaps) { colIdx = ci; break; }
+                    }
+                }
+                double colCursor = colIdx >= 0 ? colStarts[colIdx] : cursor;
+                double xs = colCursor - sh.LateralMin;   // đưa mép trái hình về đúng vị trí cột
                 double rightEdge = xs + sh.LateralMax;
                 bool placedNativeBending = false;
 
@@ -140,7 +155,7 @@ namespace ColumnRebarPro.V3
                         try
                         {
                             double barMidZ = (sh.MinZ + sh.MaxZ) / 2.0;
-                            XYZ initPos = P(cursor + V3Units.Ft(3 * s), barMidZ);
+                            XYZ initPos = P(colCursor + V3Units.Ft(2 * s), barMidZ);
                             Element bd = RebarBendingDetail.Create(doc, view.Id, sh.Bar.Id, 0, bendingType, initPos, 0.0);
                             if (bd != null)
                             {
@@ -161,7 +176,7 @@ namespace ColumnRebarPro.V3
                                                 if (pt.Z < minZ) minZ = pt.Z;
                                                 if (pt.Z > maxZ) maxZ = pt.Z;
                                             }
-                                    double shiftR = cursor - minR;
+                                    double shiftR = colCursor - minR;
                                     double shiftZ = barMidZ - (minZ + maxZ) / 2.0;
                                     if (Math.Abs(shiftR) > tol || Math.Abs(shiftZ) > tol)
                                     {
@@ -280,12 +295,23 @@ namespace ColumnRebarPro.V3
                         throw new InvalidOperationException("Không thể gắn Tag khai triển thép dọc: " + lastTagEx.Message, lastTagEx);
                     occupiedTagHeads.Add(head);
                     touched.Add(head);
-                    XYZ tagFar = head + right * V3Units.Ft(5.0 * s);
+                    XYZ tagFar = head + right * V3Units.Ft(4.0 * s);
                     touched.Add(tagFar);
                     rightEdge = Math.Max(rightEdge, (tagFar - basePt).DotProduct(right));
                 }
 
-                cursor = rightEdge + V3Units.Ft((bendingDim ? 12 : 6) * s);
+                if (colIdx >= 0)
+                {
+                    colRanges[colIdx].Add(Tuple.Create(sh.MinZ, sh.MaxZ));
+                    colEnds[colIdx] = Math.Max(colEnds[colIdx], rightEdge);
+                }
+                else
+                {
+                    colStarts.Add(colCursor);
+                    colEnds.Add(rightEdge);
+                    colRanges.Add(new List<Tuple<double, double>> { Tuple.Create(sh.MinZ, sh.MaxZ) });
+                    cursor = rightEdge + V3Units.Ft((placedNativeBending ? 5 : (bendingDim ? 12 : 6)) * s);
+                }
             }
 
             // Mở rộng crop để mọi chi tiết nằm trong view (cùng cách ZoneDetail đang làm).
