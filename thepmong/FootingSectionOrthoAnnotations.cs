@@ -231,18 +231,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ?? horizFaces.OrderBy(f => f.Item2.Z).FirstOrDefault();
 
             int placedCount = 0;
-            // Place near the left edge of the footing cap and extend the leader to the LEFT (-right).
-            double anchorR = capLeftR + (capRightR - capLeftR) * 0.18;
+            // Anchor safely inside the concrete cap face (past any 100 mm blinding overhang) so Revit accepts the reference,
+            // then pull the straight horizontal leader LEFT to end flush beside the outer vertical dimension line.
+            double capSpan = Math.Max(Ft(100.0), capRightR - capLeftR);
+            double anchorR = capLeftR + Math.Min(Ft(160.0), capSpan * 0.25);
+            double endR = capLeftR - Ft(15.5 * scale);
             XYZ viewOrigin = view.Origin;
             XYZ viewNormal = view.ViewDirection.Normalize();
 
             if (topFace != null && TryCreateSingleSpotElevation(doc, footing, view, spotType, topFace.Item1,
-                ProjectToView(topFace.Item2, viewOrigin, viewNormal), anchorR, capTopZ, right, up, scale, true, "SpotTop", warnings))
+                ProjectToView(topFace.Item2, viewOrigin, viewNormal), anchorR, endR, capTopZ, right, up, "SpotTop", warnings))
                 placedCount++;
 
             if (botFace != null && Math.Abs(capTopZ - capBotZ) > Ft(50.0) &&
                 TryCreateSingleSpotElevation(doc, footing, view, spotType, botFace.Item1,
-                ProjectToView(botFace.Item2, viewOrigin, viewNormal), anchorR, capBotZ, right, up, scale, false, "SpotBottom", warnings))
+                ProjectToView(botFace.Item2, viewOrigin, viewNormal), anchorR, endR, capBotZ, right, up, "SpotBottom", warnings))
                 placedCount++;
 
             return placedCount > 0;
@@ -256,11 +259,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Reference faceRef,
             XYZ facePointOnView,
             double anchorR,
+            double endR,
             double targetZ,
             XYZ right,
             XYZ up,
-            double scale,
-            bool bendUp,
             string key,
             IList<string> warnings)
         {
@@ -272,9 +274,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double curR = facePointOnView.DotProduct(right);
                     double curZ = facePointOnView.DotProduct(up);
                     XYZ origin = facePointOnView + right * (anchorR - curR) + up * (targetZ - curZ);
-                    double dirSign = bendUp ? 1.0 : -1.0;
-                    XYZ bend = origin + up * (dirSign * Ft(3.2 * scale));
-                    XYZ end = bend - right * Ft(6.5 * scale);
+                    // Straight horizontal leader to the left (-right), ending flush beside the outer vertical dimension.
+                    XYZ end = facePointOnView + right * (endR - curR) + up * (targetZ - curZ);
+                    XYZ bend = (origin + end) * 0.5;
                     SpotDimension spot = doc.Create.NewSpotElevation(view, faceRef, origin, bend, end, origin, true);
                     if (spot != null)
                     {
