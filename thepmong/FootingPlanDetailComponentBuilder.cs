@@ -82,7 +82,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FootingDrawingVisibility.UnhideHostRebars(view, hostBars);
             FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings, hostBars);
 
-            BoundingBoxXYZ local = FootingDrawingGeometry.LocalBounds(footing);
+            BoundingBoxXYZ local = FootingDrawingGeometry.ConcreteCapLocalBounds(footing);
             Transform frame = local.Transform;
             XYZ center = frame.OfPoint((local.Min + local.Max) * 0.5);
             // Project to the view plane so placement does not depend on footing elevation.

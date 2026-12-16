@@ -44,6 +44,70 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Min = new XYZ(p.Min(x => x.X), p.Min(x => x.Y), p.Min(x => x.Z)),
                 Max = new XYZ(p.Max(x => x.X), p.Max(x => x.Y), p.Max(x => x.Z)) };
         }
+
+        /// <summary>
+        /// Local bounding box of the structural concrete footing cap only (excluding thin bottom blinding concrete solids).
+        /// Prevents eccentric blinding overhangs on corner/edge pile caps from shifting 2D rebar placement or sizing.
+        /// </summary>
+        internal static BoundingBoxXYZ ConcreteCapLocalBounds(FamilyInstance host)
+        {
+            Transform axes = Axes(host);
+            Transform inv = axes.Inverse;
+            var solidBoxes = new List<Tuple<double, double, double, double, double, double>>();
+            CollectSolidLocalBounds(host.get_Geometry(new Options { DetailLevel = ViewDetailLevel.Fine }), inv, solidBoxes);
+            if (solidBoxes.Count <= 1)
+                return LocalBounds(host);
+
+            double maxZ = solidBoxes.Max(b => b.Item6);
+            double blindingMaxThick = UnitUtils.ConvertToInternalUnits(160.0, UnitTypeId.Millimeters);
+            double upperClearance = UnitUtils.ConvertToInternalUnits(180.0, UnitTypeId.Millimeters);
+            var capSolids = solidBoxes.Where(b =>
+            {
+                double h = b.Item6 - b.Item5;
+                bool isThinBottomBlinding = h <= blindingMaxThick && b.Item6 <= maxZ - upperClearance;
+                return !isThinBottomBlinding;
+            }).ToList();
+
+            if (capSolids.Count == 0)
+                capSolids = solidBoxes;
+
+            return new BoundingBoxXYZ
+            {
+                Transform = axes,
+                Min = new XYZ(capSolids.Min(b => b.Item1), capSolids.Min(b => b.Item2), capSolids.Min(b => b.Item5)),
+                Max = new XYZ(capSolids.Max(b => b.Item3), capSolids.Max(b => b.Item4), capSolids.Max(b => b.Item6))
+            };
+        }
+
+        private static void CollectSolidLocalBounds(GeometryElement geometry, Transform inv,
+            List<Tuple<double, double, double, double, double, double>> result)
+        {
+            if (geometry == null) return;
+            foreach (GeometryObject obj in geometry)
+            {
+                if (obj is Solid solid && solid.Volume > 1e-6)
+                {
+                    var pts = new List<XYZ>();
+                    foreach (Face face in solid.Faces)
+                    {
+                        Mesh mesh = face.Triangulate();
+                        if (mesh == null) continue;
+                        foreach (XYZ v in mesh.Vertices) pts.Add(inv.OfPoint(v));
+                    }
+                    if (pts.Count > 0)
+                    {
+                        result.Add(Tuple.Create(
+                            pts.Min(p => p.X), pts.Min(p => p.Y),
+                            pts.Max(p => p.X), pts.Max(p => p.Y),
+                            pts.Min(p => p.Z), pts.Max(p => p.Z)));
+                    }
+                }
+                else if (obj is GeometryInstance instance)
+                {
+                    CollectSolidLocalBounds(instance.GetInstanceGeometry(), inv, result);
+                }
+            }
+        }
         internal static List<XYZ> Rectangle(FamilyInstance host, double marginMm, IList<string> warnings = null)
         {
             BoundingBoxXYZ bounds = LocalBounds(host);
