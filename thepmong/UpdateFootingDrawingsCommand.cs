@@ -163,7 +163,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         DimensionType dimensionType = FootingDrawingDimensions.ResolveDimensionType(doc, options, warnings, view.Name);
                                         FootingDrawingDimensions.RefreshPlan(doc, footing, view, dimensionType, options, warnings);
                                     }
-                                    if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
+                                    if (tagRole == "Plan-Ring" && isPlanView)
+                                    {
+                                        FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings);
+                                        FootingPlanRebarAnnotationBuilder.RefreshRing(doc, view, footing, options, warnings);
+                                    }
+                                    else if (options.UsePlanBendingDetails && isPlanView && FootingDrawingBuilder.IsPlanRole(tagRole))
                                     {
                                         FootingPlanBendingDetailBuilder.Refresh(doc, view, footing, options, tagRole == "Plan-Top", warnings);
                                     }

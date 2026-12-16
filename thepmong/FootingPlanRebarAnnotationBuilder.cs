@@ -44,6 +44,88 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch { return bar.UniqueId; }
         }
+        internal static void RefreshRing(Document doc, View view, FamilyInstance host,
+            FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (doc == null || view == null || host == null || profile == null) return;
+            if (!profile.CreateTags)
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                return;
+            }
+            BoundingBoxXYZ box = host.get_BoundingBox(null);
+            var ringBars = new FilteredElementCollector(doc).OfClass(typeof(Rebar)).Cast<Rebar>()
+                .Where(r => r.GetHostId() == host.Id && FootingDrawingVisibility.IsRingBar(r, box))
+                .OrderBy(r => r.Id.Value)
+                .ToList();
+            if (ringBars.Count == 0)
+            {
+                FootingDrawingDetailState.Clear(view, host, Kind);
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                return;
+            }
+
+            FamilySymbol tagSymbol = ResolvePlanTagSymbol(doc, profile);
+            if (tagSymbol != null)
+            {
+                if (!tagSymbol.IsActive) tagSymbol.Activate();
+                FootingDrawingDetailState.Clear(view, host, InlineTagKind);
+                FootingDrawingDetailState.Clear(view, host, Kind);
+
+                var vertices = FootingDrawingGeometry.Rectangle(host, 0);
+                XYZ right = view.RightDirection.Normalize();
+                XYZ up = view.UpDirection.Normalize();
+                XYZ normal = view.ViewDirection.Normalize();
+                XYZ origin = view.Origin;
+                double minR = vertices.Min(p => p.DotProduct(right));
+                double maxR = vertices.Max(p => p.DotProduct(right));
+                double minU = vertices.Min(p => p.DotProduct(up));
+                double maxU = vertices.Max(p => p.DotProduct(up));
+                double midR = (minR + maxR) * 0.5;
+                double midU = (minU + maxU) * 0.5;
+                double step = UnitUtils.ConvertToInternalUnits(4.5 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+
+                int placed = 0;
+                for (int i = 0; i < ringBars.Count; i++)
+                {
+                    Rebar bar = ringBars[i];
+                    XYZ point = origin + right * (midR - origin.DotProduct(right)) + up * ((midU + i * step) - origin.DotProduct(up));
+                    point = point - normal * (point - origin).DotProduct(normal);
+
+                    var refs = new List<Reference> { new Reference(bar) };
+                    try { refs.AddRange(bar.GetSubelements().Select(s => s.GetReference()).Where(r => r != null)); }
+                    catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+
+                    foreach (Reference rf in refs)
+                    {
+                        using (var attempt = new SubTransaction(doc))
+                        {
+                            attempt.Start();
+                            try
+                            {
+                                IndependentTag tag = IndependentTag.Create(doc, tagSymbol.Id, view.Id, rf, true, TagOrientation.Horizontal, point);
+                                if (tag != null)
+                                {
+                                    tag.TagHeadPosition = point;
+                                    FootingDrawingDetailState.Mark(tag, host, view, InlineTagKind, bar.UniqueId);
+                                    attempt.Commit();
+                                    placed++;
+                                    break;
+                                }
+                                attempt.RollBack();
+                            }
+                            catch
+                            {
+                                if (attempt.GetStatus() == TransactionStatus.Started) attempt.RollBack();
+                            }
+                        }
+                    }
+                }
+                if (placed > 0) return;
+            }
+        }
+
         internal static void Refresh(Document doc, View view, FamilyInstance host, bool top,
             FootingDrawingProfile profile, IList<string> warnings)
         {

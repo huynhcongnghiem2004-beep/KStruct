@@ -15,7 +15,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             internal string Role;
         }
 
-        internal static bool IsPlanRole(string role) => role == "Plan-Top" || role == "Plan-Bot";
+        internal static bool IsPlanRole(string role) => role == "Plan-Top" || role == "Plan-Bot" || role == "Plan-Ring";
 
         internal static ViewSheet CreateForFooting(Document doc, ViewPlan parent, FamilyInstance footing,
             FootingDrawingConfiguration config, HashSet<string> names, HashSet<string> sheetNumbers,
@@ -47,6 +47,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (bot) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, false, warnings), Role = "Plan-Bot" });
             if (top) outputs.Add(new ViewOutput { View = CreatePlanOutput(doc, parent, footing, hostBox, config, names, true, warnings), Role = "Plan-Top" });
+            if ((bot || top) && FootingDrawingVisibility.HasRingBars(doc, footing, hostBox))
+                outputs.Add(new ViewOutput { View = CreatePlanRingOutput(doc, parent, footing, hostBox, config, names, warnings), Role = "Plan-Ring" });
             if (p.HasDetails && (config.DetailType == null || config.DetailType.ViewFamily != ViewFamily.Detail))
                 throw new InvalidOperationException("Hãy chọn View Family Type thuộc Detail. Lệnh không tạo Section View thay thế.");
             var linkedDetails = new List<ViewSection>();
@@ -165,6 +167,51 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FootingPlanDetailComponentBuilder.Refresh(doc, view, footing, p, topLayer, warnings);
             }
             else FootingDrawingVisibility.Configure(view, footing, topLayer, warnings);
+            return view;
+        }
+
+        private static View CreatePlanRingOutput(Document doc, ViewPlan parent, FamilyInstance footing, BoundingBoxXYZ box,
+            FootingDrawingConfiguration config, HashSet<string> names, IList<string> warnings)
+        {
+            FootingDrawingProfile p = config.Profile;
+            View view;
+            if (p.CreateCallouts)
+            {
+                List<XYZ> corners = WorldCorners(box);
+                XYZ right = parent.RightDirection.Normalize(), up = parent.UpDirection.Normalize();
+                XYZ origin = parent.Origin;
+                double margin = UnitUtils.ConvertToInternalUnits(p.CropMarginMm, UnitTypeId.Millimeters);
+                double minX = corners.Min(x => (x - origin).DotProduct(right)) - margin;
+                double maxX = corners.Max(x => (x - origin).DotProduct(right)) + margin;
+                double minY = corners.Min(x => (x - origin).DotProduct(up)) - margin;
+                double maxY = corners.Max(x => (x - origin).DotProduct(up)) + margin;
+                double z = parent.GenLevel == null ? locationZ(footing) : parent.GenLevel.Elevation;
+                XYZ a = origin + right * minX + up * minY;
+                XYZ b = origin + right * maxX + up * maxY;
+                a = new XYZ(a.X, a.Y, z); b = new XYZ(b.X, b.Y, z);
+                View created = ViewSection.CreateCallout(doc, parent.Id, config.PlanType.Id, a, b);
+                if (created == null || !created.IsCallout || created.ViewType != ViewType.Detail)
+                    throw new InvalidOperationException("Revit không tạo được callout mặt bằng thép vòng dạng Detail.");
+                view = created;
+            }
+            else
+            {
+                Level level = doc.GetElement(footing.LevelId) as Level ?? new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
+                    .OrderBy(x => Math.Abs(x.Elevation - locationZ(footing))).FirstOrDefault();
+                if (level == null) throw new InvalidOperationException("Không tìm được Level để tạo mặt bằng thép vòng.");
+                ViewPlan createdPlan = ViewPlan.Create(doc, config.PlanType.Id, level.Id);
+                SetPlanCrop(createdPlan, box, p.CropMarginMm);
+                view = createdPlan;
+            }
+            view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-Ring"), names);
+            names.Add(view.Name);
+            View planTemplate = ResolveLayerPlanTemplate(doc, view, config.PlanTemplate, false);
+            FootingDrawingVisibility.ApplyTemplate(view, planTemplate, p.ApplyViewTemplatesOnce);
+            SetViewScale(view, p.PlanScale, warnings);
+            if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
+            if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
+            FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+            FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings, null, box);
             return view;
         }
 
@@ -472,7 +519,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
             }
-            if (config.Profile.UsePlanBendingDetails && IsPlanRole(role))
+            if (role == "Plan-Ring")
+            {
+                FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings, null, hostBox);
+                FootingPlanRebarAnnotationBuilder.RefreshRing(doc, view, footing, config.Profile, warnings);
+            }
+            else if (config.Profile.UsePlanBendingDetails && IsPlanRole(role))
             {
                 // Native Bending Details and their adjacent Structural Rebar Tags are placed in CreatePlanOutput.
             }
@@ -794,15 +846,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (view is ViewSection section && (role == "Detail-X" || role == "Detail-Y"))
                 SetDetailFarClip(section, saved?.SectionDepthMm ?? 100, warnings);
             if ((view is ViewPlan || view.IsCallout) && role != null &&
-                (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase)))
+                (role.EndsWith("Top", StringComparison.OrdinalIgnoreCase) || role.EndsWith("Bot", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(role, "Plan-Ring", StringComparison.OrdinalIgnoreCase)))
             {
-                bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
-                if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
-                    FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
-                else
+                if (string.Equals(role, "Plan-Ring", StringComparison.OrdinalIgnoreCase))
                 {
                     FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
-                    FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings);
+                    FootingDrawingVisibility.ApplyPlanRingUnobscured(view, footing, warnings);
+                }
+                else
+                {
+                    bool topLayer = role.EndsWith("Top", StringComparison.OrdinalIgnoreCase);
+                    if (saved == null || (!saved.UsePlanBendingDetails && !saved.UsePlanDetailComponents))
+                        FootingDrawingVisibility.Configure(view, footing, topLayer, warnings ?? new List<string>());
+                    else
+                    {
+                        FootingDrawingVisibility.ConfigurePlanRangeAndDisplay(view, footing, null, warnings);
+                        FootingDrawingVisibility.ClearPlanRebarUnobscured(view, footing, warnings);
+                    }
                 }
             }
         }
