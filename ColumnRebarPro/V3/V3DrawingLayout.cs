@@ -162,18 +162,187 @@ namespace ColumnRebarPro.V3
                 sheet.Name = SafeSheetTitle(name, 240 - suffix.Length) + suffix;
         }
 
-        // Hai chuỗi Dim bên trái cột: chuỗi trong = từng vùng đai (kể cả đoạn lớp bảo vệ hai đầu),
-        // chuỗi ngoài = tổng chiều cao đoạn cột. Khoảng cách lấy từ V3DrawStyle (mm trên giấy).
+        // Hai chuỗi Dim bên trái cột:
+        // - Lớp 1 (trong): Dim trực tiếp từ mặt dầm/chân cột đến các thanh đai kết thúc từng vùng đai (không vẽ Detail Line giả).
+        // - Lớp 2 (ngoài): Dim tổng chiều cao tầng trực tiếp vào mặt cột/dầm.
         private void ZoneDetail(Document doc,V3SegmentWork work,View view)
         {
             if(!B("LongShowValue"))return;
-            var g=work.Geometry;var c=work.Config;
-            double inset=V3Units.Ft(c.Cover+c.TieDiameter/2);
-            double low=g.Bottom+inset,high=g.Top-inset;
-            double zone=Math.Min(V3Units.Ft(c.EndZone),(high-low)/2);
-            ChainLeft(doc,view,g,new[]{g.Bottom,low,low+zone,high-zone,high,g.Top},V3DrawStyle.ZoneChainOffset);
-            ChainLeft(doc,view,g,new[]{g.Bottom,g.Top},V3DrawStyle.TotalChainOffset);
+            var g=work.Geometry;
+            var type=doc.GetElement(Id("LongDimension")) as DimensionType;
+            if(type==null)return;
+
+            var faceRefs = CollectHorizontalBoundaryFaceRefs(doc, work, view);
+            var stirrupBands = CollectStirrupZoneEndRefs(doc, work, view);
+
+            // Lớp 1 (trong): mặt dầm dưới/chân cột -> đai kết thúc vùng đai dưới -> đai đầu vùng đai trên -> mặt đáy dầm trên -> mặt đỉnh cột/dầm trên.
+            var innerPoints = new List<Tuple<double, Reference>>();
+            var bottomFace = FindNearestRef(faceRefs, g.Bottom, V3Units.Ft(30));
+            if (bottomFace != null) innerPoints.Add(bottomFace);
+
+            if (stirrupBands.Count >= 3)
+            {
+                // 3 vùng đai: lấy thanh đai trên cùng của vùng dưới và thanh đai dưới cùng của vùng trên.
+                innerPoints.Add(stirrupBands[0].Item2);                       // kết thúc vùng đai dưới
+                innerPoints.Add(stirrupBands[stirrupBands.Count - 1].Item1);  // bắt đầu vùng đai trên (kết thúc vùng giữa)
+            }
+            else if (stirrupBands.Count == 2)
+            {
+                innerPoints.Add(stirrupBands[0].Item2);
+            }
+            else if (stirrupBands.Count == 1)
+            {
+                innerPoints.Add(stirrupBands[0].Item2);
+            }
+
+            // Nếu có mặt đáy dầm trên nằm trong đoạn cột (dưới g.Top), thêm vào chuỗi lớp 1 để Dim từ đai tới đáy dầm và chiều cao dầm.
+            var upperBeamBottom = faceRefs
+                .Where(r => r.Item1 < g.Top - V3Units.Ft(50) && r.Item1 > g.Bottom + g.Height * 0.5)
+                .OrderByDescending(r => r.Item1)
+                .FirstOrDefault();
+            if (upperBeamBottom != null) innerPoints.Add(upperBeamBottom);
+
+            var topFace = FindNearestRef(faceRefs, g.Top, V3Units.Ft(30));
+            if (topFace != null) innerPoints.Add(topFace);
+
+            CreateDirectVerticalChain(doc, view, g, innerPoints, V3DrawStyle.ZoneChainOffset, type);
+
+            // Lớp 2 (ngoài): tổng chiều cao đoạn cột trực tiếp vào mặt cột/dầm.
+            var outerPoints = new List<Tuple<double, Reference>>();
+            if (bottomFace != null) outerPoints.Add(bottomFace);
+            if (topFace != null) outerPoints.Add(topFace);
+            CreateDirectVerticalChain(doc, view, g, outerPoints, V3DrawStyle.TotalChainOffset, type);
+
             ExtendCropLeft(view,g,V3DrawStyle.TotalChainOffset);
+        }
+
+        private static Tuple<double, Reference> FindNearestRef(List<Tuple<double, Reference>> refs, double targetZ, double tol)
+        {
+            return refs.Where(r => Math.Abs(r.Item1 - targetZ) <= tol)
+                .OrderBy(r => Math.Abs(r.Item1 - targetZ))
+                .FirstOrDefault();
+        }
+
+        // Lấy Reference thật của các mặt nằm ngang (mặt trên/dưới dầm giao với cột và mặt đáy/đỉnh cột).
+        private static List<Tuple<double, Reference>> CollectHorizontalBoundaryFaceRefs(Document doc, V3SegmentWork work, View view)
+        {
+            var result = new List<Tuple<double, Reference>>();
+            var g = work.Geometry;
+            var opt = new Options { View = view, ComputeReferences = true, IncludeNonVisibleObjects = false };
+            double xyTol = V3Units.Ft(100), zTol = V3Units.Ft(100);
+
+            Action<Element> scanFaces = el =>
+            {
+                if (el == null) return;
+                GeometryElement ge = el.get_Geometry(opt);
+                if (ge == null) return;
+                Action<GeometryElement> walk = null;
+                walk = geom =>
+                {
+                    foreach (GeometryObject obj in geom)
+                    {
+                        Solid sol = obj as Solid;
+                        if (sol != null && sol.Volume > 1e-6)
+                        {
+                            foreach (Face f in sol.Faces)
+                            {
+                                PlanarFace pf = f as PlanarFace;
+                                if (pf != null && pf.Reference != null && Math.Abs(pf.FaceNormal.Z) > 0.99)
+                                    result.Add(Tuple.Create(pf.Origin.Z, pf.Reference));
+                            }
+                        }
+                        GeometryInstance gi = obj as GeometryInstance;
+                        if (gi != null) walk(gi.GetInstanceGeometry());
+                    }
+                };
+                walk(ge);
+            };
+
+            // Ưu tiên mặt dầm giao với cột trước, sau đó bổ sung mặt cột.
+            foreach (Element beam in new FilteredElementCollector(doc, view.Id)
+                .OfCategory(BuiltInCategory.OST_StructuralFraming).WhereElementIsNotElementType())
+            {
+                BoundingBoxXYZ bb = beam.get_BoundingBox(null);
+                if (bb == null) continue;
+                bool touchesXY = bb.Max.X >= g.Center.X - g.Width / 2 - xyTol && bb.Min.X <= g.Center.X + g.Width / 2 + xyTol &&
+                                 bb.Max.Y >= g.Center.Y - g.Depth / 2 - xyTol && bb.Min.Y <= g.Center.Y + g.Depth / 2 + xyTol;
+                bool touchesZ = bb.Max.Z >= g.Bottom - zTol && bb.Min.Z <= g.Top + zTol;
+                if (touchesXY && touchesZ) scanFaces(beam);
+            }
+            scanFaces(work.Column);
+            return result;
+        }
+
+        // Lấy Reference thật của thanh đai thấp nhất (Item1) và cao nhất (Item2) trong mỗi bộ thép đai của đoạn cột.
+        private static List<Tuple<Tuple<double, Reference>, Tuple<double, Reference>>> CollectStirrupZoneEndRefs(
+            Document doc, V3SegmentWork work, View view)
+        {
+            var bands = new List<Tuple<Tuple<double, Reference>, Tuple<double, Reference>>>();
+            var opt = new Options { View = view, ComputeReferences = true, IncludeNonVisibleObjects = false };
+            XYZ right = view.RightDirection.Normalize();
+            var stirrups = ColumnRebars(doc, work, view).Where(IsStirrupBar).ToList();
+
+            foreach (Rebar bar in stirrups)
+            {
+                GeometryElement ge = bar.get_Geometry(opt);
+                if (ge == null) continue;
+                Tuple<double, Reference> lowest = null, highest = null;
+                Action<GeometryElement> walk = null;
+                walk = geom =>
+                {
+                    foreach (GeometryObject obj in geom)
+                    {
+                        Line ln = obj as Line;
+                        if (ln != null && ln.IsBound && ln.Reference != null)
+                        {
+                            XYZ d = (ln.GetEndPoint(1) - ln.GetEndPoint(0)).Normalize();
+                            // Chỉ lấy đoạn đai nằm ngang song song trục ngang view để Dim đứng bắt điểm ổn định.
+                            if (Math.Abs(d.Z) < 0.05 && Math.Abs(d.DotProduct(right)) > 0.7)
+                            {
+                                double z = (ln.GetEndPoint(0).Z + ln.GetEndPoint(1).Z) / 2.0;
+                                if (lowest == null || z < lowest.Item1) lowest = Tuple.Create(z, ln.Reference);
+                                if (highest == null || z > highest.Item1) highest = Tuple.Create(z, ln.Reference);
+                            }
+                        }
+                        GeometryInstance gi = obj as GeometryInstance;
+                        if (gi != null) walk(gi.GetInstanceGeometry());
+                    }
+                };
+                walk(ge);
+                if (lowest != null && highest != null)
+                    bands.Add(Tuple.Create(lowest, highest));
+            }
+            return bands.OrderBy(b => b.Item1.Item1).ToList();
+        }
+
+        private static void CreateDirectVerticalChain(Document doc, View view, V3Geometry g,
+            List<Tuple<double, Reference>> points, double offsetPaper, DimensionType type)
+        {
+            if (points == null || points.Count < 2 || type == null) return;
+            double minGap = V3Units.Ft(15);
+            var ordered = new List<Tuple<double, Reference>>();
+            foreach (var pt in points.OrderBy(p => p.Item1))
+            {
+                if (ordered.Count == 0 || pt.Item1 - ordered[ordered.Count - 1].Item1 > minGap)
+                    ordered.Add(pt);
+            }
+            if (ordered.Count < 2) return;
+
+            XYZ edge = Project(view, g.At(0, 0, 0)) - view.RightDirection * (g.Width / 2);
+            XYZ lineBase = edge - view.RightDirection * V3DrawStyle.P(view, offsetPaper);
+            var references = new ReferenceArray();
+            foreach (var pt in ordered) references.Append(pt.Item2);
+
+            Line dimLine = Line.CreateBound(lineBase + XYZ.BasisZ * ordered[0].Item1,
+                lineBase + XYZ.BasisZ * ordered[ordered.Count - 1].Item1);
+            try
+            {
+                doc.Create.NewDimension(view, dimLine, references, type);
+            }
+            catch
+            {
+                // Nếu một cặp reference không tương thích (hiếm gặp), bỏ qua thay vì sinh DetailLine giả.
+            }
         }
 
         // Thép chờ lên tầng trên: Dim chiều dài thép chờ phía trên đỉnh cột, cùng đường Dim với chuỗi vùng đai.
