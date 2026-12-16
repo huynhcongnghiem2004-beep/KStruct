@@ -27,7 +27,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (box != null) occupied.Add(new Outline(box.Min, box.Max));
             }
             bool hasExistingContent = occupied.Count > 0;
-            double gap = Feet(6);
+            double gap = Feet(5);
             double vpRight = right;
 
             if (rebarSchedule != null)
@@ -48,71 +48,191 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             if (views != null && views.Count > 0)
             {
-                // Standard pile-cap stack (BOT -> TOP -> MC: 1-1): align in 1 vertical column.
-                int columns = views.Count <= 3 ? 1 : 2;
-                int rows = (views.Count + columns - 1) / columns;
-                double cellWidth = (vpRight - left) / columns, cellHeight = (top - bottom) / rows;
+                var createdPorts = new List<Tuple<View, Viewport, double, double>>();
+                XYZ tempCenter = new XYZ((left + vpRight) * 0.5, (bottom + top) * 0.5, 0);
                 for (int i = 0; i < views.Count; i++)
                 {
-                    if (!Viewport.CanAddViewToSheet(doc, sheet.Id, views[i].Id)) throw new InvalidOperationException("Không thể đặt view " + views[i].Name + " lên sheet.");
-                    int row = i / columns, col = i % columns;
-                    double x0 = left + col * cellWidth + gap / 2, x1 = left + (col + 1) * cellWidth - gap / 2;
-                    double y1 = top - row * cellHeight - gap / 2, y0 = top - (row + 1) * cellHeight + gap / 2;
-                    XYZ center = new XYZ((x0 + x1) / 2, (y0 + y1) / 2, 0);
-                    Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                    if (!Viewport.CanAddViewToSheet(doc, sheet.Id, views[i].Id))
+                        throw new InvalidOperationException("Không thể đặt view " + views[i].Name + " lên sheet.");
+                    Viewport viewport = Viewport.Create(doc, sheet.Id, views[i].Id, tempCenter);
                     ApplyPreferredViewportType(doc, viewport, views[i]);
                     doc.Regenerate();
                     FootingDrawingViewportTitles.Center(viewport, warnings);
-                    Outline extent = Extent(viewport);
-                    XYZ extentCenter = (extent.MinimumPoint + extent.MaximumPoint) * 0.5;
-                    XYZ targetCenter = center;
-                    if (hasExistingContent)
-                    {
-                        double vpW = extent.MaximumPoint.X - extent.MinimumPoint.X;
-                        double vpH = extent.MaximumPoint.Y - extent.MinimumPoint.Y;
-                        XYZ freeSlot = FindFreeSlot(left, vpRight, bottom, top, vpW, vpH, gap, occupied);
-                        if (freeSlot != null) targetCenter = freeSlot;
-                    }
-                    viewport.SetBoxCenter(viewport.GetBoxCenter() + targetCenter - new XYZ(extentCenter.X, extentCenter.Y, 0));
-                    doc.Regenerate();
-                    FootingDrawingViewportTitles.Center(viewport, warnings);
-                    extent = Extent(viewport);
-                    // Clamp inside the usable area if the viewport fits but its title slightly pushed one edge out.
-                    double shiftX = 0, shiftY = 0;
-                    if (extent.MinimumPoint.X < left) shiftX = left - extent.MinimumPoint.X;
-                    else if (extent.MaximumPoint.X > vpRight) shiftX = vpRight - extent.MaximumPoint.X;
-                    if (extent.MinimumPoint.Y < bottom) shiftY = bottom - extent.MinimumPoint.Y;
-                    else if (extent.MaximumPoint.Y > top) shiftY = top - extent.MaximumPoint.Y;
-                    if (Math.Abs(shiftX) > 1e-6 || Math.Abs(shiftY) > 1e-6)
-                    {
-                        viewport.SetBoxCenter(viewport.GetBoxCenter() + new XYZ(shiftX, shiftY, 0));
-                        doc.Regenerate();
-                        FootingDrawingViewportTitles.Center(viewport, warnings);
-                        extent = Extent(viewport);
-                    }
-                    if (occupied.Any(o => Intersects(extent, o, gap / 2)))
-                    {
-                        double vpW = extent.MaximumPoint.X - extent.MinimumPoint.X;
-                        double vpH = extent.MaximumPoint.Y - extent.MinimumPoint.Y;
-                        XYZ freeSlot = FindFreeSlot(left, vpRight, bottom, top, vpW, vpH, gap, occupied);
-                        if (freeSlot != null)
-                        {
-                            XYZ curCenter = (extent.MinimumPoint + extent.MaximumPoint) * 0.5;
-                            viewport.SetBoxCenter(viewport.GetBoxCenter() + freeSlot - new XYZ(curCenter.X, curCenter.Y, 0));
-                            doc.Regenerate();
-                            FootingDrawingViewportTitles.Center(viewport, warnings);
-                            extent = Extent(viewport);
-                        }
-                    }
-                    if (!hasExistingContent && !occupied.Any(o => Intersects(extent, o, gap / 2)) &&
-                        (extent.MinimumPoint.X < left || extent.MaximumPoint.X > vpRight || extent.MinimumPoint.Y < bottom || extent.MaximumPoint.Y > top))
-                        warnings.Add("View " + views[i].Name + " (1:" + views[i].Scale + ") vượt vùng bố trí trên sheet " + sheet.SheetNumber + "; có thể chỉnh lại vị trí viewport/tiêu đề.");
-                    if (occupied.Any(o => Intersects(extent, o, gap / 2)))
-                        warnings.Add("View " + views[i].Name + " gần hoặc chạm nội dung khác trên sheet " + sheet.SheetNumber + "; hãy kiểm tra bố cục.");
-                    occupied.Add(extent);
+                    Outline ext = Extent(viewport);
+                    double w = ext.MaximumPoint.X - ext.MinimumPoint.X;
+                    double h = ext.MaximumPoint.Y - ext.MinimumPoint.Y;
+                    createdPorts.Add(Tuple.Create(views[i], viewport, w, h));
                 }
+
+                ArrangeViewportsTight(doc, sheet, createdPorts, left, vpRight, bottom, top, gap, occupied, hasExistingContent, warnings);
             }
             ValidateNoOverlap(doc, sheet, views ?? new List<View>(), warnings, rebarSchedule);
+        }
+
+        internal static void RelayoutSheet(Document doc, ViewSheet sheet, FootingDrawingProfile profile, IList<string> warnings)
+        {
+            if (doc == null || sheet == null) return;
+            doc.Regenerate();
+            BoundingBoxUV outline = sheet.Outline;
+            double margin = Feet(profile?.SheetMarginMm ?? 10);
+            double rightReserve = Feet(profile?.SheetRightReserveMm ?? 70);
+            double bottomReserve = Feet(profile?.SheetBottomReserveMm ?? 35);
+            double left = outline.Min.U + margin;
+            double right = outline.Max.U - margin - rightReserve;
+            double bottom = outline.Min.V + margin + bottomReserve;
+            double top = outline.Max.V - margin;
+            double gap = Feet(5);
+
+            var occupied = new List<Outline>();
+            foreach (Element element in new FilteredElementCollector(doc, sheet.Id).WhereElementIsNotElementType())
+            {
+                if (element is Viewport || element is FamilyInstance fi && fi.Category?.Id.Value == (long)BuiltInCategory.OST_TitleBlocks) continue;
+                if (element is ScheduleSheetInstance ssi && ssi.IsTitleblockRevisionSchedule) continue;
+                BoundingBoxXYZ box = element.get_BoundingBox(sheet);
+                if (box != null) occupied.Add(new Outline(box.Min, box.Max));
+            }
+
+            var ports = new List<Tuple<View, Viewport, double, double>>();
+            foreach (ElementId id in sheet.GetAllViewports())
+            {
+                var vp = doc.GetElement(id) as Viewport;
+                if (vp == null) continue;
+                var v = doc.GetElement(vp.ViewId) as View;
+                FootingDrawingViewportTitles.Center(vp, warnings);
+                Outline ext = Extent(vp);
+                ports.Add(Tuple.Create(v, vp, ext.MaximumPoint.X - ext.MinimumPoint.X, ext.MaximumPoint.Y - ext.MinimumPoint.Y));
+            }
+            if (ports.Count == 0) return;
+
+            ArrangeViewportsTight(doc, sheet, ports, left, right, bottom, top, gap, occupied, occupied.Count > 0, warnings);
+            ValidateNoOverlap(doc, sheet, ports.Select(p => p.Item1).Where(v => v != null).ToList(), warnings, null);
+        }
+
+        private static void ArrangeViewportsTight(
+            Document doc,
+            ViewSheet sheet,
+            List<Tuple<View, Viewport, double, double>> ports,
+            double left,
+            double vpRight,
+            double bottom,
+            double top,
+            double defaultGap,
+            List<Outline> occupied,
+            bool hasExistingContent,
+            IList<string> warnings)
+        {
+            if (ports == null || ports.Count == 0) return;
+            double usableW = Math.Max(Feet(40), vpRight - left);
+            double usableH = Math.Max(Feet(40), top - bottom);
+
+            if (!hasExistingContent)
+            {
+                // Try tight shelf packing with preferred gap (5mm), then tighter gap (2mm) if needed to fit height.
+                List<Tuple<double, double>> bestLayout = null;
+                double chosenGap = defaultGap;
+                foreach (double tryGap in new[] { defaultGap, Feet(3.0), Feet(2.0) })
+                {
+                    var candidate = ComputeShelfPositions(ports, left, vpRight, top, tryGap, out double totalH, out double maxRowW);
+                    bestLayout = candidate;
+                    chosenGap = tryGap;
+                    if (totalH <= usableH + 1e-4 && maxRowW <= usableW + 1e-4)
+                        break;
+                }
+
+                // If 2+ rows slightly exceed usableH, expand toward sheet top/bottom margin (keeping 10mm from sheet edge) rather than overlapping.
+                BoundingBoxUV sheetOl = sheet.Outline;
+                double hardTop = sheetOl.Max.V - Feet(8);
+                double hardBottom = sheetOl.Min.V + Feet(10);
+                double layoutMinY = double.MaxValue, layoutMaxY = double.MinValue;
+                for (int i = 0; i < ports.Count; i++)
+                {
+                    double cy = bestLayout[i].Item2;
+                    double hh = ports[i].Item4 * 0.5;
+                    if (cy - hh < layoutMinY) layoutMinY = cy - hh;
+                    if (cy + hh > layoutMaxY) layoutMaxY = cy + hh;
+                }
+                double shiftY = 0;
+                if (layoutMinY < bottom && layoutMaxY + (bottom - layoutMinY) <= hardTop)
+                    shiftY = Math.Min(hardTop - layoutMaxY, bottom - layoutMinY);
+                else if (layoutMinY < hardBottom && layoutMaxY < hardTop)
+                    shiftY = Math.Min(hardTop - layoutMaxY, hardBottom - layoutMinY);
+
+                for (int i = 0; i < ports.Count; i++)
+                {
+                    Viewport vp = ports[i].Item2;
+                    XYZ targetCenter = new XYZ(bestLayout[i].Item1, bestLayout[i].Item2 + shiftY, 0);
+                    MoveViewportExtentCenterTo(doc, vp, targetCenter, warnings);
+                    Outline ext = Extent(vp);
+                    occupied.Add(ext);
+                }
+                return;
+            }
+
+            // Sheet already has other content: pack tightly into free slots without overlapping.
+            for (int i = 0; i < ports.Count; i++)
+            {
+                View view = ports[i].Item1;
+                Viewport vp = ports[i].Item2;
+                double vpW = ports[i].Item3, vpH = ports[i].Item4;
+                XYZ freeSlot = FindFreeSlot(left, vpRight, bottom, top, vpW, vpH, defaultGap, occupied)
+                    ?? FindFreeSlot(left, vpRight, sheet.Outline.Min.V + Feet(10), sheet.Outline.Max.V - Feet(8), vpW, vpH, Feet(2), occupied);
+                if (freeSlot != null)
+                    MoveViewportExtentCenterTo(doc, vp, freeSlot, warnings);
+                Outline ext = Extent(vp);
+                if (occupied.Any(o => Intersects(ext, o, Feet(0.5))))
+                    warnings?.Add("View " + (view?.Name ?? vp.Id.Value.ToString()) + " gần hoặc chạm nội dung khác trên sheet " + sheet.SheetNumber + "; hãy kiểm tra bố cục.");
+                occupied.Add(ext);
+            }
+        }
+
+        private static List<Tuple<double, double>> ComputeShelfPositions(
+            List<Tuple<View, Viewport, double, double>> ports,
+            double left,
+            double right,
+            double top,
+            double gap,
+            out double totalHeight,
+            out double maxRowWidth)
+        {
+            var result = new List<Tuple<double, double>>(ports.Count);
+            double cursorX = left;
+            double rowTopY = top;
+            double rowH = 0;
+            maxRowWidth = 0;
+
+            for (int i = 0; i < ports.Count; i++)
+            {
+                double w = ports[i].Item3;
+                double h = ports[i].Item4;
+                if (cursorX > left + 1e-6 && cursorX + w > right + 1e-4)
+                {
+                    maxRowWidth = Math.Max(maxRowWidth, cursorX - gap - left);
+                    rowTopY -= (rowH + gap);
+                    cursorX = left;
+                    rowH = 0;
+                }
+                double cx = cursorX + w * 0.5;
+                double cy = rowTopY - h * 0.5;
+                result.Add(Tuple.Create(cx, cy));
+                cursorX += w + gap;
+                if (h > rowH) rowH = h;
+            }
+            maxRowWidth = Math.Max(maxRowWidth, Math.Max(0, cursorX - gap - left));
+            totalHeight = top - (rowTopY - rowH);
+            return result;
+        }
+
+        private static void MoveViewportExtentCenterTo(Document doc, Viewport viewport, XYZ targetCenter, IList<string> warnings)
+        {
+            Outline ext = Extent(viewport);
+            XYZ curCenter = (ext.MinimumPoint + ext.MaximumPoint) * 0.5;
+            XYZ delta = targetCenter - new XYZ(curCenter.X, curCenter.Y, 0);
+            if (delta.GetLength() > 1e-6)
+            {
+                viewport.SetBoxCenter(viewport.GetBoxCenter() + delta);
+                doc.Regenerate();
+                FootingDrawingViewportTitles.Center(viewport, warnings);
+            }
         }
 
         internal static void PlaceScheduleFallback(Document doc, ViewSheet sheet, ViewSchedule schedule,
@@ -214,7 +334,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double minCx = left + halfW, maxCx = right - halfW;
             double minCy = bottom + halfH, maxCy = top - halfH;
             if (minCx > maxCx || minCy > maxCy) return null;
-            int stepsX = 12, stepsY = 10;
+            int stepsX = 24, stepsY = 20;
             for (int ry = 0; ry <= stepsY; ry++)
             {
                 double cy = maxCy - (maxCy - minCy) * ry / stepsY;
@@ -250,7 +370,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         " vượt ra ngoài khổ Sheet " + sheet.SheetNumber +
                         "; có thể chỉnh lại vị trí hoặc tỷ lệ trong Revit.");
                 foreach (Viewport other in ports.Where(v => v.Id.Value > viewport.Id.Value))
-                    if (Intersects(graphic, Extent(other), Feet(1)))
+                    if (Intersects(graphic, Extent(other), Feet(0.2)))
                         warnings?.Add("Viewport " + viewport.Id.Value +
                             " chồng lên Viewport " + other.Id.Value + " trên Sheet " +
                             sheet.SheetNumber + "; có thể kéo tách vị trí trong Revit.");
