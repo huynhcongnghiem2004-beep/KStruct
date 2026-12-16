@@ -148,7 +148,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             string layer = topLayer ? "Top" : "Bot";
             view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing, "Plan-" + layer), names);
             names.Add(view.Name);
-            FootingDrawingVisibility.ApplyTemplate(view, config.PlanTemplate, p.ApplyViewTemplatesOnce);
+            View planTemplate = ResolveLayerPlanTemplate(doc, view, config.PlanTemplate, topLayer);
+            FootingDrawingVisibility.ApplyTemplate(view, planTemplate, p.ApplyViewTemplatesOnce);
             SetViewScale(view, p.PlanScale, warnings);
             if (p.UseDetailedLayout) FootingDrawingGeometry.SetPlanCrop(view, footing, p.CropMarginMm, warnings);
             if (p.UseDetailedLayout) ConfigureAnnotationCrop(view, p, warnings);
@@ -239,7 +240,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, footing,
                     i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
-                FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
+                View sectionTemplate = ResolveSectionTemplate(doc, view, config.SectionTemplate);
+                FootingDrawingVisibility.ApplyTemplate(view, sectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
                 SetDetailFarClip(view, p.SectionDepthMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
@@ -310,7 +312,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ViewSection view = ViewSection.CreateDetail(doc, config.DetailType.Id, crop);
                 view.Name = UniqueName(FormatViewName(p.ViewNamePattern, host, i == 0 ? "Detail-X" : "Detail-Y"), names);
                 names.Add(view.Name);
-                FootingDrawingVisibility.ApplyTemplate(view, config.SectionTemplate, p.ApplyViewTemplatesOnce);
+                View sectionTemplate = ResolveSectionTemplate(doc, view, config.SectionTemplate);
+                FootingDrawingVisibility.ApplyTemplate(view, sectionTemplate, p.ApplyViewTemplatesOnce);
                 SetViewScale(view, p.SectionScale, warnings);
                 SetDetailFarClip(view, SectionFarClipMm, warnings);
                 TrySetCropBoxFlags(view, warnings);
@@ -321,6 +324,45 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 result.Add(view);
             }
             return result;
+        }
+
+        private static View ResolveLayerPlanTemplate(Document doc, View view, View configured, bool topLayer)
+        {
+            if (doc == null || view == null) return configured;
+            string preferred = topLayer ? "BS-12-CT-MB-Móng Đài Cọc-Top" : "BS-13-CT-MB-Móng Đài Cọc-Bot";
+            var templates = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                .Where(t => t.IsTemplate && view.IsValidViewTemplate(t.Id)).ToList();
+
+            if (configured != null)
+            {
+                string name = configured.Name ?? string.Empty;
+                // If user selected one layer's paired template (-Top / -Bot), swap to the matching sibling for the opposite layer.
+                if (topLayer && name.EndsWith("-Bot", StringComparison.OrdinalIgnoreCase))
+                {
+                    string siblingName = name.Substring(0, name.Length - 4) + "-Top";
+                    View sibling = templates.FirstOrDefault(t => string.Equals(t.Name, siblingName, StringComparison.OrdinalIgnoreCase))
+                        ?? templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+                    if (sibling != null) return sibling;
+                }
+                else if (!topLayer && name.EndsWith("-Top", StringComparison.OrdinalIgnoreCase))
+                {
+                    string siblingName = name.Substring(0, name.Length - 4) + "-Bot";
+                    View sibling = templates.FirstOrDefault(t => string.Equals(t.Name, siblingName, StringComparison.OrdinalIgnoreCase))
+                        ?? templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+                    if (sibling != null) return sibling;
+                }
+                return configured;
+            }
+
+            return templates.FirstOrDefault(t => string.Equals(t.Name, preferred, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static View ResolveSectionTemplate(Document doc, View view, View configured)
+        {
+            if (configured != null || doc == null || view == null) return configured;
+            return new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
+                .FirstOrDefault(t => t.IsTemplate && view.IsValidViewTemplate(t.Id) &&
+                    string.Equals(t.Name, "BS-14-MC-CT-Móng Đài Cọc", StringComparison.OrdinalIgnoreCase));
         }
 
         internal static void TrySetTitleOnSheet(View view, FamilyInstance footing, string role)

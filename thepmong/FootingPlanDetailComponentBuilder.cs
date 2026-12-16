@@ -15,9 +15,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             if (!profile.UsePlanDetailComponents) return null;
             string uid = top ? profile.PlanTopDetailTypeUniqueId : profile.PlanBotDetailTypeUniqueId;
-            if (string.IsNullOrWhiteSpace(uid))
-                throw new InvalidOperationException("Chưa chọn Detail Item Type cho mặt bằng " + (top ? "TOP" : "BOT") + ".");
-            var symbol = doc.GetElement(uid) as FamilySymbol;
+            FamilySymbol symbol = null;
+            if (!string.IsNullOrWhiteSpace(uid))
+            {
+                symbol = doc.GetElement(uid) as FamilySymbol;
+            }
+            else
+            {
+                var detailSymbols = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilySymbol))
+                    .Cast<FamilySymbol>()
+                    .Where(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased)
+                    .ToList();
+                symbol = detailSymbols.FirstOrDefault(s =>
+                    string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.Name, "2D-Top", StringComparison.OrdinalIgnoreCase))
+                    ?? detailSymbols.FirstOrDefault(s =>
+                        string.Equals(s.FamilyName, "BS_FM_Detail Rebar 2D Top & Bot", StringComparison.OrdinalIgnoreCase));
+                if (symbol == null)
+                    throw new InvalidOperationException("Chưa chọn Detail Item Type cho mặt bằng " + (top ? "TOP" : "BOT") + ".");
+            }
             if (symbol == null || symbol.Category == null ||
                 symbol.Category.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Detail Item đã chọn không còn trong project: " + uid);

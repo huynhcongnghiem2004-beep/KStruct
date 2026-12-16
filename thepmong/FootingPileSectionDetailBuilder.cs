@@ -31,7 +31,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 throw new InvalidOperationException("Chưa xác nhận gốc Family BS_FM_Detail Cọc 2D nằm trên tim hình học cọc. Hãy kiểm tra Reference Planes trong Family Editor và đánh dấu xác nhận.");
             if (view.ViewType != ViewType.Detail)
                 throw new InvalidOperationException("Ký hiệu Cọc 2D chỉ áp dụng cho View Detail-X/Detail-Y.");
-            var symbol = doc.GetElement(profile.PileSectionDetailTypeUniqueId) as FamilySymbol;
+            FamilySymbol symbol = !string.IsNullOrWhiteSpace(profile.PileSectionDetailTypeUniqueId)
+                ? doc.GetElement(profile.PileSectionDetailTypeUniqueId) as FamilySymbol
+                : new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilySymbol))
+                    .Cast<FamilySymbol>()
+                    .FirstOrDefault(s => s.Family != null && s.Family.FamilyPlacementType == FamilyPlacementType.ViewBased &&
+                        string.Equals(s.FamilyName, "BS_FM_Detail Cọc 2D", StringComparison.OrdinalIgnoreCase));
             if (symbol == null || symbol.Category?.Id.Value != (long)BuiltInCategory.OST_DetailComponents)
                 throw new InvalidOperationException("Chưa chọn Type Detail Item Cọc 2D hợp lệ trong project.");
             if (symbol.Family.FamilyPlacementType != FamilyPlacementType.ViewBased)
