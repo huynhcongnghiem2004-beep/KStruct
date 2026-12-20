@@ -134,6 +134,32 @@ namespace SDK_HD.KStruct.NativeRebar
             }
         }
 
+        // The location arc can follow either side of a justified beam.
+        // Only shift when concentric concrete edges corroborate the full section width.
+        private static Arc CenterOnConcrete(FamilyInstance beam, Arc path, double width)
+        {
+            const double tolerance = 1e-5; // feet
+            var radii = new List<double>();
+            using (var geometry = beam.get_Geometry(new Options()))
+            {
+                if (geometry == null) return path;
+                foreach (Solid solid in geometry.OfType<Solid>().Where(s => s.Volume > 0))
+                foreach (Edge edge in solid.Edges)
+                {
+                    if (!(edge.AsCurve() is Arc arc) || Math.Abs(arc.Normal.Z) < 0.999999) continue;
+                    XYZ delta = arc.Center - path.Center;
+                    if (Math.Abs(delta.X) <= tolerance && Math.Abs(delta.Y) <= tolerance)
+                        radii.Add(arc.Radius);
+                }
+            }
+            if (radii.Count < 2 || Math.Abs(radii.Max() - radii.Min() - width) > tolerance)
+                return path;
+            double radius = (radii.Min() + radii.Max()) / 2;
+            if (Math.Abs(radius - path.Radius) <= tolerance) return path;
+            return Arc.Create(path.Center, radius, path.GetEndParameter(0), path.GetEndParameter(1),
+                path.XDirection, path.YDirection);
+        }
+
         private static int ReinforceCurvedBeam(Document doc, FamilyInstance beam,
             CurvedOptions options, SpacingOptions spacingOptions)
         {
@@ -151,6 +177,7 @@ namespace SDK_HD.KStruct.NativeRebar
             if (width <= 0 || height <= 0)
                 throw new InvalidOperationException("Không đọc được bề rộng/chiều cao tiết diện chữ nhật từ tham số kết cấu.");
 
+            path = CenterOnConcrete(beam, path, width);
             double cover = UnitUtils.ConvertToInternalUnits(options.CoverMm, UnitTypeId.Millimeters);
             double mainDia = Math.Max(options.TopType.BarNominalDiameter, options.BottomType.BarNominalDiameter);
             if (options.TopLayer2Count > 0) mainDia = Math.Max(mainDia, options.TopLayer2Type.BarNominalDiameter);
