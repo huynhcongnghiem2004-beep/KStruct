@@ -1324,8 +1324,8 @@ namespace SDK_HD.KStruct.NativeRebar
             if (projection <= 0 || projection + type.BarModelDiameter >= clearCenters)
                 throw new InvalidOperationException("Móc 90° không vừa chiều cao dầm. Kiểm tra tiết diện và chiều dài móc.");
             // Offset opposing legs on shallow beams instead of shortening the hook.
-            return 2 * projection + type.BarModelDiameter >= clearCenters
-                ? Math.Max(35 / 304.8, 3 * type.BarModelDiameter) : 0;
+            return BeamRebarMath.HookStaggerMm(projection * 304.8, type.BarModelDiameter * 304.8,
+                clearCenters * 304.8) / 304.8;
         }
 
         private static int CreateBeamRebar(Document doc, FamilyInstance beam, Frame f, Options options,

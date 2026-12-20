@@ -34,6 +34,13 @@ namespace SDK_HD.KStruct.NativeRebar
 
         internal static bool IsRightAngle(double angle) => Math.Abs(angle - Math.PI / 2) < 1e-6;
 
+        // Keep opposing vertical legs apart (TCVN 5574:2018, 10.3.2).
+        internal static double HookStaggerMm(double projection, double diameter, double centers)
+        {
+            double pitch = diameter + Math.Max(50, diameter);
+            return centers - 2 * projection < pitch - 1e-6 ? pitch : 0;
+        }
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');

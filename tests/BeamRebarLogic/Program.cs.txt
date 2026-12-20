@@ -55,6 +55,8 @@ internal static class Program
 
     private static void Main()
     {
+        Check(BeamRebarMath.HookStaggerMm(75, 10, 170) == 60, "Keep 50 mm between vertical legs");
+        Check(BeamRebarMath.HookStaggerMm(75, 10, 210) == 0, "No stagger at clear limit");
         Check(BeamRebarMath.MinimumHookBendMm(10) == 50, "D10 bend");
         Check(BeamRebarMath.MinimumHookBendMm(20) == 160, "D20 changes multiplier");
         Check(BeamRebarMath.MinimumHookBendMm(25) == 200, "D25 bend");
