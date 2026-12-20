@@ -493,7 +493,7 @@ namespace SDK_HD.KStruct.RevitPreview
         private static bool IsPrimarySupport(BeamRebarSimSupport support)
         {
             return support != null &&
-                (support.Kind == "Cột giao" || support.Kind == "Vách giao" || support.Kind == "Dầm chính gối");
+                (support.Kind == "Móng giao" || support.Kind == "Cột giao" || support.Kind == "Vách giao" || support.Kind == "Dầm chính gối");
         }
     }
 }

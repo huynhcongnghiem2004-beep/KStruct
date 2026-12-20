@@ -15,6 +15,15 @@ namespace SDK_HD.KStruct.NativeRebar
         internal static bool FitsLayer(double position, double center, double diameter, double innerHalfHeight) =>
             Math.Abs(position - center) + diameter / 2.0 <= innerHalfHeight + 1e-9;
 
+        // Signed distance beyond the beam end, in internal feet. Do not bridge a void.
+        internal static double JointReach(double min, double max, double halfLength, int sign,
+            double clearance, double inset)
+        {
+            double near = (sign < 0 ? -max : min) - halfLength;
+            double far = (sign < 0 ? -min : max) - halfLength;
+            return near <= 1e-6 && far > clearance ? far - clearance : -inset;
+        }
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');

@@ -55,6 +55,10 @@ internal static class Program
 
     private static void Main()
     {
+        Check(BeamRebarMath.JointReach(-12, -10, 10, -1, .25, .1) == 1.75, "Left footing");
+        Check(BeamRebarMath.JointReach(9, 11, 10, 1, .25, .1) == .75, "Right column");
+        Check(BeamRebarMath.JointReach(10.01, 11, 10, 1, .25, .1) == -.1, "Do not bridge a gap");
+        Check(BeamRebarMath.JointReach(9, 10.1, 10, 1, .25, .1) == -.1, "Insufficient cover");
         Check(BeamRebarMath.FitsLayer(10.45 + 1e-14, 10, .1, .5), "Top boundary roundoff");
         Check(BeamRebarMath.FitsLayer(9.55 - 1e-14, 10, .1, .5), "Bottom boundary roundoff");
         Check(!BeamRebarMath.FitsLayer(9.54999, 10, .1, .5), "Reject cover violation");

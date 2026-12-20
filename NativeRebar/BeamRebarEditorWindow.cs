@@ -415,7 +415,8 @@ namespace SDK_HD.KStruct.NativeRebar
                     }
                 }
                 int columns = previewSupports.Count(s => s.Kind == "Cột giao"), framing = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
-                string junctionSummary = columns + framing == 0 ? "Chưa nhận diện giao cột/dầm phụ" : "Giao: " + columns + " cột, " + framing + " dầm phụ";
+                int footings = previewSupports.Count(s => s.Kind == "Móng giao");
+                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {framing} dầm phụ";
                 status.Text = beamWidthMm.ToString("0") + "×" + beamHeightMm.ToString("0") + " mm   ·   L=" + beamLengthMm.ToString("0") + " mm   ·   " + junctionSummary;
                 }
                 catch (Exception previewError)
@@ -793,6 +794,7 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 Text = "Dầm · " + previewSpans.Count + " nhịp · " + beamWidthMm.ToString("0") + " × " +
                     beamHeightMm.ToString("0") + " mm · L = " + beamLengthMm.ToString("0") + " mm · " +
+                    $"Cột: {previewSupports.Count(s => s.Kind == "Cột giao")} · Móng: {previewSupports.Count(s => s.Kind == "Móng giao")} · " +
                     (secondaryBeamCount > 0 ? "Dầm phụ giao: " + secondaryBeamCount : "Không có dầm phụ giao") +
                     " · Chọn thanh trên sơ đồ để sửa trực tiếp",
                 Foreground = new SolidColorBrush(Color.FromRgb(236, 215, 196)), Margin = new Thickness(0, 3, 0, 0),
@@ -3478,7 +3480,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     AddCanvasText(canvas, "Dầm phụ", x - 24, top - 25, Earth, 9);
                     continue;
                 }
-                if (support.Kind != "Cột giao") continue;
+                if (support.Kind != "Cột giao" && support.Kind != "Móng giao") continue;
                 double widthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, widthMm * scale));
                 double colLeft = x - supportWidth / 2;
