@@ -1289,6 +1289,45 @@ namespace SDK_HD.KStruct.NativeRebar
                 .Select(group => group.First())
                 .ToList();
         }
+        internal static RebarBarType TerminalBarType(Document doc, RebarBarType source)
+        {
+            double minimum = BeamRebarMath.MinimumHookBendMm(source.BarNominalDiameter * 304.8) / 304.8;
+            if (source.StandardHookBendDiameter >= minimum - 1e-9) return source;
+            // Do not change ties or other hosts sharing the source type.
+            string name = source.Name + " - KStruct 90 D" + (minimum * 304.8).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+            var result = new FilteredElementCollector(doc).OfClass(typeof(RebarBarType))
+                .Cast<RebarBarType>().FirstOrDefault(x => x.Name == name);
+            if (result == null)
+            {
+                result = (RebarBarType)source.Duplicate(name);
+                result.StandardHookBendDiameter = minimum;
+            }
+            if (Math.Abs(result.BarNominalDiameter - source.BarNominalDiameter) > 1e-9 ||
+                result.StandardHookBendDiameter < minimum - 1e-9)
+                throw new InvalidOperationException("Loại thép neo không đúng đường kính thanh/gối uốn: " + name);
+            return result;
+        }
+
+        internal static RebarHookType TerminalHook(Document doc, RebarBarType type, RebarHookType preferred)
+        {
+            bool Valid(RebarHookType hook) => hook != null && hook.Style == RebarStyle.Standard &&
+                BeamRebarMath.IsRightAngle(hook.HookAngle) && type.GetHookPermission(hook.Id);
+            if (Valid(preferred)) return preferred;
+            return new FilteredElementCollector(doc).OfClass(typeof(RebarHookType)).Cast<RebarHookType>()
+                .Where(Valid).OrderByDescending(h => type.GetHookLength(h.Id)).ThenBy(h => h.Id.Value)
+                .FirstOrDefault() ?? throw new InvalidOperationException("Thiếu móc Standard 90° tương thích với " + type.Name);
+        }
+
+        internal static double TerminalStagger(RebarBarType type, RebarHookType hook, double clearCenters)
+        {
+            double projection = type.GetHookLength(hook.Id) - type.BarModelDiameter / 2;
+            if (projection <= 0 || projection + type.BarModelDiameter >= clearCenters)
+                throw new InvalidOperationException("Móc 90° không vừa chiều cao dầm. Kiểm tra tiết diện và chiều dài móc.");
+            // Offset opposing legs on shallow beams instead of shortening the hook.
+            return 2 * projection + type.BarModelDiameter >= clearCenters
+                ? Math.Max(35 / 304.8, 3 * type.BarModelDiameter) : 0;
+        }
+
         private static int CreateBeamRebar(Document doc, FamilyInstance beam, Frame f, Options options,
             bool createLongitudinal = true, bool createTies = true)
         {
@@ -1501,7 +1540,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     barHeight += isTopBar ? -positionOffset : positionOffset;
                     if (barType.BarNominalDiameter != row.Item3.BarNominalDiameter)
                         barHeight += (isTopBar ? 1 : -1) * (row.Item3.BarNominalDiameter - barType.BarNominalDiameter) / 2.0;
-                    // Only extend unhooked main bars reaching the physical end. Preserve cuts and hooks.
+                    // Locate the end inside the joint before bending. Do not hook internal cuts.
                     if (row.Item1 == "top" || row.Item1 == "bottom")
                     {
                         double Reach(int sign)
@@ -1518,10 +1557,37 @@ namespace SDK_HD.KStruct.NativeRebar
                                 return JointReach(f, ends, doc, w, barHeight, inset, barType.BarNominalDiameter / 2, sign, jointSolids);
                             });
                         }
-                        if (requestedStartMm <= 1e-6 && startHook == null && hookDownMm <= 0)
-                            start = Math.Min(start, -f.HalfLength - Reach(-1));
-                        if (requestedEndMm >= totalLengthMm - 1e-6 && endHook == null && hookDownMm <= 0)
-                            end = Math.Max(end, f.HalfLength + Reach(1));
+                        bool atStart = requestedStartMm <= 1e-6;
+                        bool atEnd = requestedEndMm >= totalLengthMm - 1e-6;
+                        if ((atStart || atEnd) && hookDownMm <= 0)
+                        {
+                            barType = TerminalBarType(doc, barType);
+                            double centers = hTop - hBottom;
+                            if (atStart)
+                            {
+                                startHook = TerminalHook(doc, barType, startHook);
+                                double stagger = TerminalStagger(barType, startHook, centers);
+                                start = Math.Min(start, -f.HalfLength - Reach(-1)) + (isTopBar ? 0 : stagger);
+                            }
+                            if (atEnd)
+                            {
+                                endHook = TerminalHook(doc, barType, endHook);
+                                double stagger = TerminalStagger(barType, endHook, centers);
+                                end = Math.Max(end, f.HalfLength + Reach(1)) - (isTopBar ? 0 : stagger);
+                            }
+                            // Revit trims each leg by the centerline radius plus the bar radius.
+                            double trim = barType.StandardHookBendDiameter / 2 + barType.BarModelDiameter;
+                            double minimum = (atStart && atEnd ? 2 : 1) * trim + doc.Application.ShortCurveTolerance;
+                            if (atStart && atEnd && end - start <= minimum && (isTopBar || TerminalStagger(barType, startHook, centers) == 0))
+                            {
+                                // On short returns, the end face needs clear cover, not a second tie inset.
+                                double endCover = cover + barType.BarModelDiameter / 2;
+                                start = Math.Min(start, -f.HalfLength + endCover);
+                                end = Math.Max(end, f.HalfLength - endCover);
+                            }
+                            if (end - start <= minimum)
+                                throw new InvalidOperationException("Không đủ chiều dài đặt móc neo 90°.");
+                        }
                     }
                     CreateLongitudinalRow(doc, beam, f, barType, ShapeForGroup(options, row.Item1),
                         "Thép dọc nhóm " + row.Item1, completeSet ? groupCount : spec.Count, cover, tieDia, barHeight, start, end, startHook, endHook, isTopBar, barIndex, groupCount,
@@ -1887,13 +1953,27 @@ namespace SDK_HD.KStruct.NativeRebar
                     curves.Zip(curves.Skip(1), (first, next) =>
                         first.GetEndPoint(1).IsAlmostEqualTo(next.GetEndPoint(0))).All(value => value);
                 RebarHookOrientation startOrient = isTopBar ? RebarHookOrientation.Left : RebarHookOrientation.Right;
-                RebarHookOrientation endOrient = isTopBar ? RebarHookOrientation.Right : RebarHookOrientation.Left;
+                // Revit interprets both ends relative to the same bar plane.
+                RebarHookOrientation endOrient = startOrient;
                 Rebar bar = CreateFromSelectedBeamShape(doc, shape, RebarStyle.Standard, type,
                     startDown > 0 || endDown > 0 ? null : startHook,
                     startDown > 0 || endDown > 0 ? null : endHook, beam, f.Width,
                     curves, startOrient, endOrient, groupName + " dầm " + beam.Id.Value,
                     allowFreeForm);
                 if (bar == null) throw new InvalidOperationException("Revit không tạo được thép dọc.");
+                if (curves.Count == 1 && (startHook != null || endHook != null))
+                {
+                    doc.Regenerate();
+                    var actual = bar.GetCenterlineCurves(false, false, false,
+                        MultiplanarOption.IncludeOnlyPlanarCurves, 0);
+                    double inward = isTopBar ? -1 : 1;
+                    if (actual.Count == 0 ||
+                        (startHook != null && BeamRebarMath.IsRightAngle(startHook.HookAngle) &&
+                            inward * (actual.First().GetEndPoint(0) - a).DotProduct(f.Up) <= 0) ||
+                        (endHook != null && BeamRebarMath.IsRightAngle(endHook.HookAngle) &&
+                            inward * (actual.Last().GetEndPoint(1) - b).DotProduct(f.Up) <= 0))
+                        throw new InvalidOperationException("Không xác minh được hướng móc neo vào lõi dầm.");
+                }
                 if (makeDistributedSet)
                 {
                     if (!bar.IsRebarShapeDriven())

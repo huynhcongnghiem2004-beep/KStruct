@@ -24,6 +24,16 @@ namespace SDK_HD.KStruct.NativeRebar
             return near <= 1e-6 && far > clearance ? far - clearance : -inset;
         }
 
+        // TCVN 5574:2018, 10.3.7. Use the ribbed-bar limit conservatively.
+        internal static double MinimumHookBendMm(double diameterMm)
+        {
+            if (!(diameterMm > 0) || double.IsInfinity(diameterMm))
+                throw new ArgumentOutOfRangeException(nameof(diameterMm));
+            return diameterMm * (diameterMm < 20 - 1e-8 ? 5 : 8);
+        }
+
+        internal static bool IsRightAngle(double angle) => Math.Abs(angle - Math.PI / 2) < 1e-6;
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');

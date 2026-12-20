@@ -55,6 +55,10 @@ internal static class Program
 
     private static void Main()
     {
+        Check(BeamRebarMath.MinimumHookBendMm(10) == 50, "D10 bend");
+        Check(BeamRebarMath.MinimumHookBendMm(20) == 160, "D20 changes multiplier");
+        Check(BeamRebarMath.MinimumHookBendMm(25) == 200, "D25 bend");
+        Check(BeamRebarMath.IsRightAngle(Math.PI / 2) && !BeamRebarMath.IsRightAngle(Math.PI * .75), "90 not 135");
         Check(BeamRebarMath.JointReach(-12, -10, 10, -1, .25, .1) == 1.75, "Left footing");
         Check(BeamRebarMath.JointReach(9, 11, 10, 1, .25, .1) == .75, "Right column");
         Check(BeamRebarMath.JointReach(10.01, 11, 10, 1, .25, .1) == -.1, "Do not bridge a gap");
