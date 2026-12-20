@@ -1617,7 +1617,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     // Locate the end inside the joint before bending. Do not hook internal cuts.
                     if (row.Item1 == "top" || row.Item1 == "bottom")
                     {
-                        double Reach(int sign)
+                        double Reach(int sign, double stagger)
                         {
                             var ends = joints.Where(s => sign < 0 ? s.StartMm <= 1 : s.EndMm >= totalLengthMm - 1).ToList();
                             // A joined column may be cut by the main girder at this elevation.
@@ -1628,7 +1628,14 @@ namespace SDK_HD.KStruct.NativeRebar
                             {
                                 double w = f.WidthCenter + (groupCount == 1 ? 0 :
                                     half * (2.0 * (barIndex >= 0 ? barIndex : i) / (groupCount - 1) - 1));
-                                return JointReach(f, ends, doc, w, barHeight, inset, barType.BarNominalDiameter / 2, sign, jointSolids);
+                                double radius = barType.BarModelDiameter / 2;
+                                double reach = JointReach(f, ends, doc, w, barHeight, inset, radius, sign, jointSolids);
+                                // The beam tie does not continue across the far face of the column.
+                                // For a shallow joint, use the actual face cover rather than losing
+                                // the entire engagement of the staggered leg to a fictitious tie.
+                                if (stagger > 0 && reach > 0 && reach <= stagger + radius + 1e-6)
+                                    reach = JointReach(f, ends, doc, w, barHeight, cover + radius, radius, sign, jointSolids);
+                                return reach;
                             });
                         }
                         bool atStart = requestedStartMm <= 1e-6;
@@ -1641,13 +1648,13 @@ namespace SDK_HD.KStruct.NativeRebar
                             {
                                 startHook = TerminalHook(doc, barType, startHook);
                                 double stagger = TerminalStagger(barType, startHook, centers);
-                                start = Math.Min(start, -f.HalfLength - Reach(-1)) + (isTopBar ? 0 : stagger);
+                                start = Math.Min(start, -f.HalfLength - Reach(-1, stagger)) + (isTopBar ? 0 : stagger);
                             }
                             if (atEnd)
                             {
                                 endHook = TerminalHook(doc, barType, endHook);
                                 double stagger = TerminalStagger(barType, endHook, centers);
-                                end = Math.Max(end, f.HalfLength + Reach(1)) - (isTopBar ? 0 : stagger);
+                                end = Math.Max(end, f.HalfLength + Reach(1, stagger)) - (isTopBar ? 0 : stagger);
                             }
                             // Revit trims each leg by the centerline radius plus the bar radius.
                             double trim = barType.StandardHookBendDiameter / 2 + barType.BarModelDiameter;
