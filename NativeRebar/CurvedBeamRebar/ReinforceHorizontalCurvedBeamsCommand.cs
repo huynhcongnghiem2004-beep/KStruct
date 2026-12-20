@@ -28,6 +28,7 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private sealed class SpacingOptions
         {
+            public ReinforceStraightBeamsCommand.Options SavedTie;
             public double EndSpacingMm, MidSpacingMm, EndZoneMm;
             public RebarHookType StartHook, EndHook;
         }
@@ -75,6 +76,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 List<RebarHookType> hookTypes = new FilteredElementCollector(doc).OfClass(typeof(RebarHookType)).Cast<RebarHookType>().OrderBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
                 SpacingOptions spacingOptions = ChooseSpacingOptions(data.Application.MainWindowHandle, options.TieSpacingMm, hookTypes);
                 if (spacingOptions == null) return Result.Cancelled;
+                var saved = ReinforceStraightBeamsCommand.LoadSettings(doc, types, hookTypes);
+                if (saved?.TieShape != null && saved.TieType?.Id == options.TieType.Id)
+                    spacingOptions.SavedTie = saved;
 
                 int completed = 0, mainBars = 0, ties = 0, replacedBars = 0;
                 var skipped = new List<string>();
@@ -209,6 +213,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 XYZ tangent = path.ComputeDerivatives(t, true).BasisX.Normalize();
                 XYZ lateral = XYZ.BasisZ.CrossProduct(tangent).Normalize();
                 XYZ center = new XYZ(point.X, point.Y, centerZ);
+                if (spacingOptions.SavedTie != null)
+                {
+                    XYZ w = lateral * (width - 2 * cover);
+                    XYZ h = XYZ.BasisZ * (height - 2 * cover);
+                    var shaped = ReinforceStraightBeamsCommand.CreateBeamStirrupFromShape(doc,
+                        spacingOptions.SavedTie, beam, center - (w + h) * 0.5, w, h, "Curved beam " + beam.Id);
+                    ApplyRebarDisplay(shaped, doc.ActiveView, options.Unobscured, options.SolidIn3D);
+                    SetPartition(shaped, beam.Id);
+                    continue;
+                }
                 XYZ p0 = center + lateral * -innerHalfW + XYZ.BasisZ * -innerHalfH;
                 XYZ p1 = center + lateral * innerHalfW + XYZ.BasisZ * -innerHalfH;
                 XYZ p2 = center + lateral * innerHalfW + XYZ.BasisZ * innerHalfH;

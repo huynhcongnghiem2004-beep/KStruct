@@ -11,6 +11,10 @@ namespace SDK_HD.KStruct.NativeRebar
     /// </summary>
     internal static class BeamRebarMath
     {
+        // Revit internal feet. Allow roundoff, not a physical cover reduction.
+        internal static bool FitsLayer(double position, double center, double diameter, double innerHalfHeight) =>
+            Math.Abs(position - center) + diameter / 2.0 <= innerHalfHeight + 1e-9;
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');

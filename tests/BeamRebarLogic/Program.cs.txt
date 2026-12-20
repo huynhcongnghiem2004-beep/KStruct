@@ -55,6 +55,10 @@ internal static class Program
 
     private static void Main()
     {
+        Check(BeamRebarMath.FitsLayer(10.45 + 1e-14, 10, .1, .5), "Top boundary roundoff");
+        Check(BeamRebarMath.FitsLayer(9.55 - 1e-14, 10, .1, .5), "Bottom boundary roundoff");
+        Check(!BeamRebarMath.FitsLayer(9.54999, 10, .1, .5), "Reject cover violation");
+        Check(!BeamRebarMath.FitsLayer(double.NaN, 10, .1, .5), "Reject invalid coordinate");
         TestTryParseMm();
         TestTcvnAnchorage();
         TestDeduplicateStations();
