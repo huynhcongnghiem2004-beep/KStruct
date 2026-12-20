@@ -1328,6 +1328,80 @@ namespace SDK_HD.KStruct.NativeRebar
                 clearCenters * 304.8) / 304.8;
         }
 
+        // Test the actual distributed positions, not only the first curve of a Rebar Set.
+        private static double AvoidAdjacentHooks(Document doc, FamilyInstance beam, Frame f,
+            double station, int sign, double h, bool top, RebarBarType type, RebarHookType hook,
+            double inset, int count, int index)
+        {
+            double diameter = type.BarModelDiameter;
+            double radius = (type.StandardHookBendDiameter + diameter) / 2;
+            double projection = type.GetHookLength(hook.Id) - diameter / 2;
+            if (projection <= radius) throw new InvalidOperationException("Chân móc 90° quá ngắn.");
+            XYZ center = Point(f, f.WidthCenter, h, station);
+            double extent = f.HalfWidth + projection + 1;
+            XYZ delta = new XYZ(extent, extent, extent);
+            var nearby = new List<Tuple<XYZ, XYZ, double>>();
+            using (var bounds = new Outline(center - delta, center + delta))
+            using (var collector = new FilteredElementCollector(doc))
+            foreach (Rebar other in collector.OfClass(typeof(Rebar))
+                .WherePasses(new BoundingBoxIntersectsFilter(bounds)).Cast<Rebar>())
+            {
+                if (other.GetHostId() == beam.Id || !other.IsRebarShapeDriven() ||
+                    !(doc.GetElement(other.GetHostId()) is FamilyInstance host) ||
+                    host.StructuralType != StructuralType.Beam) continue;
+                var otherType = doc.GetElement(other.GetTypeId()) as RebarBarType;
+                if (otherType == null) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    var otherHook = doc.GetElement(other.GetHookTypeId(end)) as RebarHookType;
+                    if (otherHook?.Style != RebarStyle.Standard || !BeamRebarMath.IsRightAngle(otherHook.HookAngle)) continue;
+                    for (int pos = 0; pos < other.NumberOfBarPositions; pos++)
+                    {
+                        if (!other.DoesBarExistAtPosition(pos)) continue;
+                        var curves = other.GetCenterlineCurves(false, false, false,
+                            MultiplanarOption.IncludeOnlyPlanarCurves, pos);
+                        if (curves.Count == 0 || !((end == 0 ? curves.First() : curves.Last()) is Line leg) ||
+                            Math.Abs(leg.Direction.DotProduct(f.Up)) < .99999) continue;
+                        using (var accessor = other.GetShapeDrivenAccessor())
+                        {
+                            Transform move = accessor.GetBarPositionTransform(pos);
+                            nearby.Add(Tuple.Create(move.OfPoint(leg.GetEndPoint(0)),
+                                move.OfPoint(leg.GetEndPoint(1)), otherType.BarModelDiameter));
+                        }
+                    }
+                }
+            }
+            if (nearby.Count == 0) return station;
+            double half = f.HalfWidth - inset;
+            double direction = top ? -1 : 1;
+            for (int step = 0; step <= 50; step++)
+            {
+                double trial = station - sign * step * 5 / 304.8;
+                if (sign * station > f.HalfLength && sign * trial <= f.HalfLength) break;
+                bool clear = true;
+                for (int lane = 0; lane < (index >= 0 ? 1 : count) && clear; lane++)
+                {
+                    double w = f.WidthCenter + (count == 1 ? 0 :
+                        half * (2.0 * (index >= 0 ? index : lane) / (count - 1) - 1));
+                    XYZ root = Point(f, w, h, trial - sign * diameter / 2);
+                    foreach (var leg in nearby)
+                    {
+                        XYZ a = leg.Item1 - root, b = leg.Item2 - root;
+                        double za = direction * a.DotProduct(f.Up), zb = direction * b.DotProduct(f.Up);
+                        double lateral = a.CrossProduct(f.Up).GetLength();
+                        double pitch = (diameter + leg.Item3) / 2 + Math.Max(50 / 304.8, Math.Max(diameter, leg.Item3));
+                        if (!BeamRebarMath.HookLegsClear(lateral, radius, projection, za, zb, pitch))
+                        {
+                            clear = false;
+                            break;
+                        }
+                    }
+                }
+                if (clear) return trial;
+            }
+            throw new InvalidOperationException("Không đủ chỗ so le móc giữa hai dầm. Kiểm tra nút " + beam.Id);
+        }
+
         private static int CreateBeamRebar(Document doc, FamilyInstance beam, Frame f, Options options,
             bool createLongitudinal = true, bool createTies = true)
         {
@@ -1585,6 +1659,10 @@ namespace SDK_HD.KStruct.NativeRebar
                                 start = Math.Min(start, -f.HalfLength + endCover);
                                 end = Math.Max(end, f.HalfLength - endCover);
                             }
+                            if (atStart) start = AvoidAdjacentHooks(doc, beam, f, start, -1, barHeight,
+                                isTopBar, barType, startHook, inset, groupCount, barIndex);
+                            if (atEnd) end = AvoidAdjacentHooks(doc, beam, f, end, 1, barHeight,
+                                isTopBar, barType, endHook, inset, groupCount, barIndex);
                             if (end - start <= minimum)
                                 throw new InvalidOperationException("Không đủ chiều dài đặt móc neo 90°.");
                         }

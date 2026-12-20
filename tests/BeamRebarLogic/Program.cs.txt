@@ -55,6 +55,9 @@ internal static class Program
 
     private static void Main()
     {
+        Check(!BeamRebarMath.HookLegsClear(.1, 0, 1, 1.1, .5, .2), "Reversed overlapping hook");
+        Check(BeamRebarMath.HookLegsClear(.2, 0, 1, .2, .8, .2), "Lateral clearance");
+        Check(BeamRebarMath.HookLegsClear(0, 0, 1, 1.2, 2, .2), "Vertical clearance");
         Check(BeamRebarMath.HookStaggerMm(75, 10, 170) == 60, "Keep 50 mm between vertical legs");
         Check(BeamRebarMath.HookStaggerMm(75, 10, 210) == 0, "No stagger at clear limit");
         Check(BeamRebarMath.MinimumHookBendMm(10) == 50, "D10 bend");

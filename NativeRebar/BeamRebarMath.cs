@@ -41,6 +41,15 @@ namespace SDK_HD.KStruct.NativeRebar
             return centers - 2 * projection < pitch - 1e-6 ? pitch : 0;
         }
 
+        // Parallel leg segments in the same local frame, dimensions in feet.
+        internal static bool HookLegsClear(double lateral, double start, double end,
+            double otherStart, double otherEnd, double pitch)
+        {
+            double gap = Math.Max(0, Math.Max(Math.Min(otherStart, otherEnd) - end,
+                start - Math.Max(otherStart, otherEnd)));
+            return lateral * lateral + gap * gap >= pitch * pitch - 1e-9;
+        }
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');
