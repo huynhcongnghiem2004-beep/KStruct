@@ -756,7 +756,11 @@ namespace SDK_HD.KStruct.NativeRebar
             IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> previewSupports =
                 defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>();
             var spanNodes = new List<double> { 0, beamLengthMm };
-            foreach (var support in previewSupports.Where(s => s != null).OrderBy(s => s.StartMm))
+            // Only columns and walls act as structural supports ("gối") that define spans for cutting rebar.
+            // Intersecting secondary beams ("Dầm phụ giao") only receive a50 strengthening stirrups.
+            foreach (var support in previewSupports
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao"))
+                .OrderBy(s => s.StartMm))
             {
                 double center = (support.StartMm + support.EndMm) * 0.5;
                 if (center <= 150 || center >= beamLengthMm - 150) continue;
