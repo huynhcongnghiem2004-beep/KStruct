@@ -1742,8 +1742,11 @@ namespace SDK_HD.KStruct.NativeRebar
                 stations.AddRange(BuildTieStations(doc, options, span.Item1, span.Item2, requestedSpacing));
             stations.AddRange(BuildSecondaryBeamSupplementaryStations(doc, options, f, tieStart, tieEnd)
                 .Where(station => supportSpans.Any(span => station >= span.Item1 && station <= span.Item2)));
+            double minTieSpacing = options.UseZonedTies && options.TieEndSpacingMm > 0
+                ? Math.Min(requestedSpacing, UnitUtils.ConvertToInternalUnits(options.TieEndSpacingMm, UnitTypeId.Millimeters))
+                : requestedSpacing;
             double stationMergeTol = Math.Max(doc.Application.ShortCurveTolerance * 4,
-                UnitUtils.ConvertToInternalUnits(10, UnitTypeId.Millimeters));
+                Math.Min(UnitUtils.ConvertToInternalUnits(50, UnitTypeId.Millimeters), minTieSpacing * 0.45));
             stations = BeamRebarMath.DeduplicateStations(stations, stationMergeTol);
             if (stations.Count > 1000) throw new InvalidOperationException("Bước đai tạo ra hơn 1000 đai cho một dầm.");
             int tieIndex = 0;
