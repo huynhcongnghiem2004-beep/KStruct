@@ -1101,6 +1101,11 @@ namespace SDK_HD.KStruct.NativeRebar
             foreach (Wall wall in wallCollector.Cast<Wall>())
             {
                 if (wall.Id == beam.Id || selected.Contains(wall.Id)) continue;
+                // Ignore non-structural architectural/brick walls (e.g. WA_B100/WA_B150/WA_B200).
+                // Only real structural/bearing walls can act as beam supports.
+                Parameter structuralParam = wall.get_Parameter(BuiltInParameter.WALL_STRUCTURAL_SIGNIFICANT);
+                if (structuralParam == null || structuralParam.AsInteger() != 1 ||
+                    wall.StructuralUsage == StructuralWallUsage.NonBearing) continue;
                 if (!TryProjectBounds(wall, frame, out BeamLocalBounds bounds)) continue;
                 if (bounds.MaxWidth < mainMinWidth - tol || bounds.MinWidth > mainMaxWidth + tol ||
                     bounds.MaxHeight < mainMinHeight - tol || bounds.MinHeight > mainMaxHeight + tol ||
