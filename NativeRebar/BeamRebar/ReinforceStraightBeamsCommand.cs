@@ -1665,7 +1665,7 @@ namespace SDK_HD.KStruct.NativeRebar
                         {
                             var ends = joints.Where(s => sign < 0 ? s.StartMm <= 1 : s.EndMm >= totalLengthMm - 1).ToList();
                             // A joined column may be cut by the main girder at this elevation.
-                            if (!ends.Any(s => s.Kind == "Cột giao" || s.Kind == "Móng giao")) return -inset;
+                            if (!ends.Any(s => s.Kind == "Cột giao" || s.Kind == "Móng giao" || s.Kind == "Dầm chính gối")) return -inset;
                             double half = f.HalfWidth - inset;
                             // A Rebar Set must fit every lane, not just its first bar.
                             return Enumerable.Range(0, barIndex >= 0 ? 1 : groupCount).Min(i =>
