@@ -2093,9 +2093,9 @@ namespace SDK_HD.KStruct.NativeRebar
                         Line.CreateBound(p2, p3),
                         Line.CreateBound(p3, p0)
                     };
-                    rebar = Rebar.CreateFromCurves(doc, RebarStyle.StirrupTie, options.TieType,
+                    rebar = ExistingProjectRebar.Create(doc, RebarStyle.StirrupTie, options.TieType,
                         options.TieStartHook, options.TieEndHook, beam, normal, curves,
-                        RebarHookOrientation.Left, RebarHookOrientation.Left, true, true);
+                        RebarHookOrientation.Left, RebarHookOrientation.Left, description);
                     if (rebar == null || !rebar.IsRebarShapeDriven())
                         throw new InvalidOperationException("Revit không tạo được đai từ đường biên kín.");
                     doc.Regenerate();
