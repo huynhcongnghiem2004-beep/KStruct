@@ -11,6 +11,45 @@ namespace SDK_HD.KStruct.NativeRebar
     /// </summary>
     internal static class BeamRebarMath
     {
+        // Revit internal feet. Allow roundoff, not a physical cover reduction.
+        internal static bool FitsLayer(double position, double center, double diameter, double innerHalfHeight) =>
+            Math.Abs(position - center) + diameter / 2.0 <= innerHalfHeight + 1e-9;
+
+        // Signed distance beyond the beam end, in internal feet. Do not bridge a void.
+        internal static double JointReach(double min, double max, double halfLength, int sign,
+            double clearance, double inset)
+        {
+            double near = (sign < 0 ? -max : min) - halfLength;
+            double far = (sign < 0 ? -min : max) - halfLength;
+            return near <= 1e-6 && far > clearance ? far - clearance : -inset;
+        }
+
+        // TCVN 5574:2018, 10.3.7. Use the ribbed-bar limit conservatively.
+        internal static double MinimumHookBendMm(double diameterMm)
+        {
+            if (!(diameterMm > 0) || double.IsInfinity(diameterMm))
+                throw new ArgumentOutOfRangeException(nameof(diameterMm));
+            return diameterMm * (diameterMm < 20 - 1e-8 ? 5 : 8);
+        }
+
+        internal static bool IsRightAngle(double angle) => Math.Abs(angle - Math.PI / 2) < 1e-6;
+
+        // Keep opposing vertical legs apart (TCVN 5574:2018, 10.3.2).
+        internal static double HookStaggerMm(double projection, double diameter, double centers)
+        {
+            double pitch = diameter + Math.Max(50, diameter);
+            return centers - 2 * projection < pitch - 1e-6 ? pitch : 0;
+        }
+
+        // Parallel leg segments in the same local frame, dimensions in feet.
+        internal static bool HookLegsClear(double lateral, double start, double end,
+            double otherStart, double otherEnd, double pitch)
+        {
+            double gap = Math.Max(0, Math.Max(Math.Min(otherStart, otherEnd) - end,
+                start - Math.Max(otherStart, otherEnd)));
+            return lateral * lateral + gap * gap >= pitch * pitch - 1e-9;
+        }
+
         internal static bool TryParseMm(string text, out double value)
         {
             string normalized = (text ?? string.Empty).Trim().Replace(',', '.');

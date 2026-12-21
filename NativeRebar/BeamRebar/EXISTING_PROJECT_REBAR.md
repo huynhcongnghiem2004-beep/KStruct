@@ -49,3 +49,14 @@ trên neo gập), `ReinforceStraightBeamsCommand` thử lần lượt: Shape có
 gốc của Revit trên Shape đã nạp; cuối cùng `Rebar.CreateFreeForm`. Thanh FreeForm không phải Shape
 Driven, không có HookType; nhóm nhiều thanh được tạo bằng cách sao chép theo bề rộng (không phải Rebar
 Set Fixed Number). Thanh có Hook không dùng FreeForm. Lệnh vẫn không tạo Shape hay Hook Type mới.
+
+## Móc neo đầu dầm thẳng
+
+Thép chủ trên/dưới tại đầu ngoài của tuyến dùng Hook Type Standard 90° có sẵn, hướng vào lõi.
+Không tự thêm móc ở điểm cắt giữa nhịp. Ly thủ công của thép trên vẫn dùng đường uốn tùy chỉnh.
+Nếu loại thép gốc thiếu đường kính gối uốn, lệnh dùng bản sao riêng, không đổi thép đai hoặc cấu kiện khác.
+Giới hạn bảo thủ cho thanh có gân theo TCVN 5574:2018, 10.3.7: 5d khi d < 20 mm; 8d khi d ≥ 20 mm.
+
+Kiểm tra bằng `dotnet run --project tests/BeamRebarLogic -c Release`. Trong Revit kiểm tra hướng
+hai đầu, khoảng trống giữa các chân móc, vị trí kết thúc trong nút và kích thước uốn thực tế.
+Chiều dài móc lấy từ thiết lập loại thép Revit, không thay thế kiểm toán chiều dài neo theo 10.3.5.
