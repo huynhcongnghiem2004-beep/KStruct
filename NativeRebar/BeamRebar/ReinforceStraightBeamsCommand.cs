@@ -1732,6 +1732,21 @@ namespace SDK_HD.KStruct.NativeRebar
             int distributionCount = fixedCount > 0 ? fixedCount : count;
             if (maxW < minW || (distributionCount > 1 && maxW - minW < type.BarNominalDiameter))
                 throw new InvalidOperationException("Không đủ bề rộng tiết diện cho lớp thép dọc " + type.Name + ".");
+            if (distributionCount > 1)
+            {
+                // TCVN 5574:2018 §10.3.5: clear horizontal spacing between bars in one layer >= max(25 mm, d).
+                double clearWidth = (f.HalfWidth - cover - tieDia) * 2.0;
+                double clearGap = (clearWidth - distributionCount * type.BarNominalDiameter) / (distributionCount - 1);
+                double minClearGap = Math.Max(UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters), type.BarNominalDiameter);
+                if (clearGap + 1e-6 < minClearGap)
+                {
+                    double gapMm = UnitUtils.ConvertFromInternalUnits(clearGap, UnitTypeId.Millimeters);
+                    double minMm = UnitUtils.ConvertFromInternalUnits(minClearGap, UnitTypeId.Millimeters);
+                    throw new InvalidOperationException("Khoảng hở ngang giữa các thanh " + type.Name +
+                        " (" + distributionCount + " thanh) là " + gapMm.ToString("0.#") +
+                        " mm < tối thiểu " + minMm.ToString("0.#") + " mm (TCVN 5574:2018). Giảm số thanh hoặc tách thành 2 lớp.");
+                }
+            }
             bool hasVariableSectionPath = bottomSections != null && bottomSections.Count > 1 &&
                 bottomSections.Max(section => section.BottomElevationMm) -
                 bottomSections.Min(section => section.BottomElevationMm) > 0.5;
