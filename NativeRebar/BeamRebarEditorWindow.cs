@@ -415,7 +415,8 @@ namespace SDK_HD.KStruct.NativeRebar
                     }
                 }
                 int columns = previewSupports.Count(s => s.Kind == "Cột giao"), framing = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
-                string junctionSummary = columns + framing == 0 ? "Chưa nhận diện giao cột/dầm phụ" : "Giao: " + columns + " cột, " + framing + " dầm phụ";
+                int footings = previewSupports.Count(s => s.Kind == "Móng giao");
+                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {framing} dầm phụ";
                 status.Text = beamWidthMm.ToString("0") + "×" + beamHeightMm.ToString("0") + " mm   ·   L=" + beamLengthMm.ToString("0") + " mm   ·   " + junctionSummary;
                 }
                 catch (Exception previewError)
@@ -797,6 +798,7 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 Text = "Dầm · " + previewSpans.Count + " nhịp · " + beamWidthMm.ToString("0") + " × " +
                     beamHeightMm.ToString("0") + " mm · L = " + beamLengthMm.ToString("0") + " mm · " +
+                    $"Cột: {previewSupports.Count(s => s.Kind == "Cột giao")} · Móng: {previewSupports.Count(s => s.Kind == "Móng giao")} · " +
                     (secondaryBeamCount > 0 ? "Dầm phụ giao: " + secondaryBeamCount : "Không có dầm phụ giao") +
                     " · Chọn thanh trên sơ đồ để sửa trực tiếp",
                 Foreground = new SolidColorBrush(Color.FromRgb(236, 215, 196)), Margin = new Thickness(0, 3, 0, 0),
@@ -2448,17 +2450,12 @@ namespace SDK_HD.KStruct.NativeRebar
         {
             RebarBarType first = types.FirstOrDefault();
             double previewLength = defaults?.PreviewBeamLengthMm > 0 ? defaults.PreviewBeamLengthMm : 4000.0;
-            double minimumSectionHeightMm = defaults?.PreviewBeamSections != null
-                ? defaults.PreviewBeamSections.Where(section => section != null && section.HeightMm > 0)
-                    .Select(section => section.HeightMm).DefaultIfEmpty(defaults.PreviewBeamHeightMm).Min()
-                : defaults?.PreviewBeamHeightMm ?? 0;
-            double defaultHookDownMm = minimumSectionHeightMm > 0
-                ? Math.Min(150, minimumSectionHeightMm * 0.25) : 150;
+            // Zero delegates terminal bends to the native Standard 90° hook.
             ReinforceStraightBeamsCommand.DetailedBarSpec Spec(string key) => defaults?.DetailedBars?.FirstOrDefault(x => x.Key == key);
             var rows = new List<BarRow>
             {
                 new BarRow { Key="top1", Caption="Thép tăng cường trên · lớp 1", Count=defaults?.TopLayer2Count ?? 3, Type=defaults?.TopLayer2Type ?? first, StartMm=Spec("top1")?.StartMm ?? 0, EndMm=Spec("top1")?.EndMm ?? previewLength, Position=Spec("top1")?.SectionPosition ?? 1, Optional=true },
-                new BarRow { Key="top", Caption="Thép chủ trên", Count=defaults?.TopCount ?? 3, Type=defaults?.TopType ?? first, StartMm=Spec("top")?.StartMm ?? 0, EndMm=Spec("top")?.EndMm ?? previewLength, Position=Spec("top")?.SectionPosition ?? 1, HookDownMm=Spec("top")?.HookDownMm > 0 ? Spec("top").HookDownMm : defaultHookDownMm },
+                new BarRow { Key="top", Caption="Thép chủ trên", Count=defaults?.TopCount ?? 3, Type=defaults?.TopType ?? first, StartMm=Spec("top")?.StartMm ?? 0, EndMm=Spec("top")?.EndMm ?? previewLength, Position=Spec("top")?.SectionPosition ?? 1, HookDownMm=Spec("top")?.HookDownMm ?? 0 },
                 new BarRow { Key="top2", Caption="Thép tăng cường trên · lớp 2", Count=defaults?.TopLayer3Count ?? 0, Type=defaults?.TopLayer3Type ?? first, StartMm=Spec("top2")?.StartMm ?? 0, EndMm=Spec("top2")?.EndMm ?? previewLength, Position=Spec("top2")?.SectionPosition ?? 1, Optional=true },
                 new BarRow { Key="bottom2", Caption="Thép tăng cường dưới · lớp 2", Count=defaults?.BottomLayer3Count ?? 0, Type=defaults?.BottomLayer3Type ?? first, StartMm=Spec("bottom2")?.StartMm ?? 0, EndMm=Spec("bottom2")?.EndMm ?? previewLength, Position=Spec("bottom2")?.SectionPosition ?? 1, Optional=true },
                 new BarRow { Key="bottom", Caption="Thép chủ dưới", Count=defaults?.BottomCount ?? 3, Type=defaults?.BottomType ?? first, StartMm=Spec("bottom")?.StartMm ?? 0, EndMm=Spec("bottom")?.EndMm ?? previewLength, Position=Spec("bottom")?.SectionPosition ?? 1 },
@@ -3123,7 +3120,7 @@ namespace SDK_HD.KStruct.NativeRebar
             if (selected?.EndHook != null && hxRight < 5) hxRight = hook;
             bool top = row.Key == "top";
             double downMm = Math.Max(0, selected?.HookDownMm ?? row.HookDownMm);
-            double downPx = top ? Math.Min(downMm * scale, Math.Max(0, beamBottom - y - 4)) : hook;
+            double downPx = top && downMm > 0 ? Math.Min(downMm * scale, Math.Max(0, beamBottom - y - 4)) : hook;
             double leftLeg = downPx, rightLeg = downPx;
             var path = new Polyline { Stroke=color, StrokeThickness=3, StrokeLineJoin=PenLineJoin.Round, Points = top
                 ? new PointCollection { new Point(x1+hxLeft,y+leftLeg),new Point(x1,y+leftLeg),new Point(x1,y),new Point(x2,y),new Point(x2,y+rightLeg),new Point(x2-hxRight,y+rightLeg) }
@@ -3131,7 +3128,7 @@ namespace SDK_HD.KStruct.NativeRebar
             canvas.Children.Add(path);
             DrawDimension(canvas,x1,x1+hxLeft,beamTop-12,"Lx1",-6);
             DrawDimension(canvas,x2-hxRight,x2,beamTop-12,"Lx2",-6);
-            string lyLabel = top ? "Ly " + downMm.ToString("0") : "Ly";
+            string lyLabel = top && downMm > 0 ? "Ly " + downMm.ToString("0") : "90°";
             DrawVerticalDimension(canvas,x1-22,top?y:y-hook,top?y+downPx:y,lyLabel);
             DrawVerticalDimension(canvas,x2+22,top?y:y-hook,top?y+downPx:y,lyLabel);
             DrawDimension(canvas,x1,x1+hxLeft,beamTop-12,"Lx1",-6);
@@ -3497,7 +3494,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     AddCanvasText(canvas, "Dầm phụ", x - 24, top - 25, Earth, 9);
                     continue;
                 }
-                if (support.Kind != "Cột giao") continue;
+                if (support.Kind != "Cột giao" && support.Kind != "Móng giao") continue;
                 double widthMm = support?.WidthMm > 0 ? support.WidthMm : 300;
                 double supportWidth = Math.Max(22, Math.Min(46, widthMm * scale));
                 double colLeft = x - supportWidth / 2;
@@ -3687,9 +3684,9 @@ namespace SDK_HD.KStruct.NativeRebar
                     foreach (Tuple<double, double> segment in segments)
                     {
                         double x1 = X(segment.Item1), x2 = X(segment.Item2);
-                        double topLeg = topLayer ? Math.Min(Math.Max(0, bar.HookDownMm * scale), Math.Max(0, bottom - y - 4)) : hook;
-                        double leftLeg = key == "top" || segment.Item1 <= 1 ? topLeg : 0;
-                        double rightLeg = key == "top" || segment.Item2 >= beamLengthMm - 1 ? topLeg : 0;
+                        double topLeg = topLayer && (key != "top" || bar.HookDownMm > 0) ? Math.Min(Math.Max(0, bar.HookDownMm * scale), Math.Max(0, bottom - y - 4)) : hook;
+                        double leftLeg = segment.Item1 <= 1e-6 ? topLeg : 0;
+                        double rightLeg = segment.Item2 >= beamLengthMm - 1e-6 ? topLeg : 0;
                         double leftFoot = key == "top" ? Math.Min(Math.Max(0, bar.LeftHookMm * scale), Math.Max(0, x2 - x1 - 5)) : 0;
                         double rightFoot = key == "top" ? Math.Min(Math.Max(0, bar.RightHookMm * scale), Math.Max(0, x2 - x1 - 5)) : 0;
                         var steel = new Polyline
@@ -3728,9 +3725,9 @@ namespace SDK_HD.KStruct.NativeRebar
                         if (row == activeRow && i == row.SelectedBarIndex)
                         {
                             if (topLayer && leftLeg > 0)
-                                DrawVerticalDimension(canvas, x1 - 22, y, y + leftLeg, bar.HookDownMm.ToString("0") + " mm", labelOnRight: false);
+                                DrawVerticalDimension(canvas, x1 - 22, y, y + leftLeg, bar.HookDownMm > 0 ? bar.HookDownMm.ToString("0") + " mm" : "90°", labelOnRight: false);
                             if (topLayer && rightLeg > 0)
-                                DrawVerticalDimension(canvas, x2 + 22, y, y + rightLeg, bar.HookDownMm.ToString("0") + " mm", labelOnRight: true);
+                                DrawVerticalDimension(canvas, x2 + 22, y, y + rightLeg, bar.HookDownMm > 0 ? bar.HookDownMm.ToString("0") + " mm" : "90°", labelOnRight: true);
                             var handleXs = new List<double>();
                             if (!splitBySpan || Math.Abs(segment.Item1 - bar.StartMm) < 1) handleXs.Add(x1);
                             if (!splitBySpan || Math.Abs(segment.Item2 - bar.EndMm) < 1) handleXs.Add(x2);

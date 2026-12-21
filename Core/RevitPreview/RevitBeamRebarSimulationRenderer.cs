@@ -221,12 +221,13 @@ namespace SDK_HD.KStruct.RevitPreview
 
                 RevitDraftingPrimitives.DrawLine(canvas, x1, y, x2, y, brush, thickness);
 
-                if (bar.IsTop && bar.HookDownMm > 0)
+                if (bar.Key == "top" || bar.Key == "bottom" || (bar.IsTop && bar.HookDownMm > 0))
                 {
                     double hookPx = Math.Min(beamDrawH - 14, Math.Max(8, (bar.HookDownMm / beamHeightMm) * beamDrawH));
-                    if (bar.StartMm <= 10)
+                    if (!bar.IsTop) hookPx = -hookPx;
+                    if (bar.StartMm <= 1e-6)
                         RevitDraftingPrimitives.DrawLine(canvas, x1, y, x1, y + hookPx, brush, thickness);
-                    if (bar.EndMm >= beamLengthMm - 10)
+                    if (bar.EndMm >= beamLengthMm - 1e-6)
                         RevitDraftingPrimitives.DrawLine(canvas, x2, y, x2, y + hookPx, brush, thickness);
                 }
             }
@@ -493,7 +494,7 @@ namespace SDK_HD.KStruct.RevitPreview
         private static bool IsPrimarySupport(BeamRebarSimSupport support)
         {
             return support != null &&
-                (support.Kind == "Cột giao" || support.Kind == "Vách giao" || support.Kind == "Dầm chính gối");
+                (support.Kind == "Móng giao" || support.Kind == "Cột giao" || support.Kind == "Vách giao" || support.Kind == "Dầm chính gối");
         }
     }
 }

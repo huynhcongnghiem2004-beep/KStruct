@@ -28,6 +28,7 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private sealed class SpacingOptions
         {
+            public ReinforceStraightBeamsCommand.Options SavedTie;
             public double EndSpacingMm, MidSpacingMm, EndZoneMm;
             public RebarHookType StartHook, EndHook;
         }
@@ -75,6 +76,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 List<RebarHookType> hookTypes = new FilteredElementCollector(doc).OfClass(typeof(RebarHookType)).Cast<RebarHookType>().OrderBy(h => h.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
                 SpacingOptions spacingOptions = ChooseSpacingOptions(data.Application.MainWindowHandle, options.TieSpacingMm, hookTypes);
                 if (spacingOptions == null) return Result.Cancelled;
+                var saved = ReinforceStraightBeamsCommand.LoadSettings(doc, types, hookTypes);
+                if (saved?.TieShape != null && saved.TieType?.Id == options.TieType.Id)
+                    spacingOptions.SavedTie = saved;
 
                 int completed = 0, mainBars = 0, ties = 0, replacedBars = 0;
                 var skipped = new List<string>();
@@ -130,6 +134,32 @@ namespace SDK_HD.KStruct.NativeRebar
             }
         }
 
+        // The location arc can follow either side of a justified beam.
+        // Only shift when concentric concrete edges corroborate the full section width.
+        private static Arc CenterOnConcrete(FamilyInstance beam, Arc path, double width)
+        {
+            const double tolerance = 1e-5; // feet
+            var radii = new List<double>();
+            using (var geometry = beam.get_Geometry(new Options()))
+            {
+                if (geometry == null) return path;
+                foreach (Solid solid in geometry.OfType<Solid>().Where(s => s.Volume > 0))
+                foreach (Edge edge in solid.Edges)
+                {
+                    if (!(edge.AsCurve() is Arc arc) || Math.Abs(arc.Normal.Z) < 0.999999) continue;
+                    XYZ delta = arc.Center - path.Center;
+                    if (Math.Abs(delta.X) <= tolerance && Math.Abs(delta.Y) <= tolerance)
+                        radii.Add(arc.Radius);
+                }
+            }
+            if (radii.Count < 2 || Math.Abs(radii.Max() - radii.Min() - width) > tolerance)
+                return path;
+            double radius = (radii.Min() + radii.Max()) / 2;
+            if (Math.Abs(radius - path.Radius) <= tolerance) return path;
+            return Arc.Create(path.Center, radius, path.GetEndParameter(0), path.GetEndParameter(1),
+                path.XDirection, path.YDirection);
+        }
+
         private static int ReinforceCurvedBeam(Document doc, FamilyInstance beam,
             CurvedOptions options, SpacingOptions spacingOptions)
         {
@@ -147,6 +177,7 @@ namespace SDK_HD.KStruct.NativeRebar
             if (width <= 0 || height <= 0)
                 throw new InvalidOperationException("Không đọc được bề rộng/chiều cao tiết diện chữ nhật từ tham số kết cấu.");
 
+            path = CenterOnConcrete(beam, path, width);
             double cover = UnitUtils.ConvertToInternalUnits(options.CoverMm, UnitTypeId.Millimeters);
             double mainDia = Math.Max(options.TopType.BarNominalDiameter, options.BottomType.BarNominalDiameter);
             if (options.TopLayer2Count > 0) mainDia = Math.Max(mainDia, options.TopLayer2Type.BarNominalDiameter);
@@ -209,6 +240,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 XYZ tangent = path.ComputeDerivatives(t, true).BasisX.Normalize();
                 XYZ lateral = XYZ.BasisZ.CrossProduct(tangent).Normalize();
                 XYZ center = new XYZ(point.X, point.Y, centerZ);
+                if (spacingOptions.SavedTie != null)
+                {
+                    XYZ w = lateral * (width - 2 * cover);
+                    XYZ h = XYZ.BasisZ * (height - 2 * cover);
+                    var shaped = ReinforceStraightBeamsCommand.CreateBeamStirrupFromShape(doc,
+                        spacingOptions.SavedTie, beam, center - (w + h) * 0.5, w, h, "Curved beam " + beam.Id);
+                    ApplyRebarDisplay(shaped, doc.ActiveView, options.Unobscured, options.SolidIn3D);
+                    SetPartition(shaped, beam.Id);
+                    continue;
+                }
                 XYZ p0 = center + lateral * -innerHalfW + XYZ.BasisZ * -innerHalfH;
                 XYZ p1 = center + lateral * innerHalfW + XYZ.BasisZ * -innerHalfH;
                 XYZ p2 = center + lateral * innerHalfW + XYZ.BasisZ * innerHalfH;
