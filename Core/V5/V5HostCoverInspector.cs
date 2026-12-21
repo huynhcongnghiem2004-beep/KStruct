@@ -46,6 +46,8 @@ namespace SDK_HD.KStruct.Core.V5
             {
                 Parameter parameter=host.get_Parameter(id);
                 if(parameter==null) return; // Face role not supported by this Host.
+                if(parameter.IsReadOnly && !parameter.HasValue)
+                    return; // Face role disabled by Revit (e.g. beam top cover when joined with a slab).
                 if(!parameter.HasValue || parameter.StorageType!=StorageType.ElementId)
                 {
                     result.Warnings.Add(role+": giá trị Cover Type không hợp lệ.");
