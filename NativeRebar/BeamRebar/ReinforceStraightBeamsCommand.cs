@@ -1404,7 +1404,7 @@ namespace SDK_HD.KStruct.NativeRebar
             for (int step = 0; step <= 50; step++)
             {
                 double trial = station - sign * step * 5 / 304.8;
-                if (sign * station > f.HalfLength && sign * trial <= f.HalfLength) break;
+                if (sign * trial <= -f.HalfLength + inset) break;
                 bool clear = true;
                 for (int lane = 0; lane < (index >= 0 ? 1 : count) && clear; lane++)
                 {
@@ -1434,6 +1434,17 @@ namespace SDK_HD.KStruct.NativeRebar
         {
             // Read the real Rebar Cover Type references from the selected Revit host.
             // A single uniform setting cannot safely be smaller than any assigned face cover.
+            // Ensure joined floor slabs do not cut the top of the beam solid;
+            // otherwise Revit flags top longitudinal bars as outside their host.
+            foreach (ElementId joinedId in JoinGeometryUtils.GetJoinedElements(doc, beam))
+            {
+                Element joined = doc.GetElement(joinedId);
+                if (joined?.Category != null && joined.Category.Id.Value == (long)BuiltInCategory.OST_Floors &&
+                    JoinGeometryUtils.IsCuttingElementInJoin(doc, joined, beam))
+                {
+                    JoinGeometryUtils.SwitchJoinOrder(doc, joined, beam);
+                }
+            }
             var hostCover = SDK_HD.KStruct.Core.V5.V5HostCoverInspector.Inspect(beam);
             // A joined beam may have no exposed top face and no top parameter value.
             // Check every exposed face instead; never infer a missing cover from another role.
