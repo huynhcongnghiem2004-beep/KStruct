@@ -940,6 +940,25 @@ namespace SDK_HD.KStruct.NativeRebar
             double maxH = points.Max(p => (p - origin).DotProduct(up));
             double minAxis = points.Min(p => (p - origin).DotProduct(axis));
             double maxAxis = points.Max(p => (p - origin).DotProduct(axis));
+            // When a joined floor slab takes join priority, Revit subtracts the slab thickness
+            // from the top of the beam solid while the structural bottom remains at -h.
+            // Restore the full structural beam depth so top bars and ties are not placed 100 mm low.
+            Parameter heightParam = beam.Symbol?.LookupParameter("h") ?? beam.Symbol?.LookupParameter("Height");
+            double symbolHeight = heightParam != null && heightParam.StorageType == StorageType.Double
+                ? heightParam.AsDouble() : 0;
+            double joinTol = UnitUtils.ConvertToInternalUnits(1, UnitTypeId.Millimeters);
+            if (symbolHeight > doc.Application.ShortCurveTolerance &&
+                maxH - minH < symbolHeight - joinTol &&
+                maxH < -joinTol &&
+                Math.Abs(minH + symbolHeight) <= joinTol &&
+                JoinGeometryUtils.GetJoinedElements(doc, beam).Any(id =>
+                {
+                    Element joined = doc.GetElement(id);
+                    return joined?.Category != null && joined.Category.Id.Value == (long)BuiltInCategory.OST_Floors;
+                }))
+            {
+                maxH = Math.Max(maxH, minH + symbolHeight);
+            }
             if (maxAxis - minAxis < doc.Application.ShortCurveTolerance)
                 throw new InvalidOperationException("Không xác định được chiều dài hình học thực của dầm.");
             origin += axis * ((minAxis + maxAxis) / 2.0);
@@ -1308,14 +1327,22 @@ namespace SDK_HD.KStruct.NativeRebar
             return result;
         }
 
-        internal static RebarHookType TerminalHook(Document doc, RebarBarType type, RebarHookType preferred)
+        internal static RebarHookType TerminalHook(Document doc, RebarBarType type, RebarHookType preferred,
+            double clearCenters = 0)
         {
             bool Valid(RebarHookType hook) => hook != null && hook.Style == RebarStyle.Standard &&
                 BeamRebarMath.IsRightAngle(hook.HookAngle) && type.GetHookPermission(hook.Id);
-            if (Valid(preferred)) return preferred;
-            return new FilteredElementCollector(doc).OfClass(typeof(RebarHookType)).Cast<RebarHookType>()
-                .Where(Valid).OrderByDescending(h => type.GetHookLength(h.Id)).ThenBy(h => h.Id.Value)
-                .FirstOrDefault() ?? throw new InvalidOperationException("Thiếu móc Standard 90° tương thích với " + type.Name);
+            bool Fits(RebarHookType hook)
+            {
+                if (clearCenters <= 0) return true;
+                double projection = type.GetHookLength(hook.Id) - type.BarModelDiameter / 2;
+                return projection > 0 && projection + type.BarModelDiameter < clearCenters;
+            }
+            if (Valid(preferred) && Fits(preferred)) return preferred;
+            var candidates = new FilteredElementCollector(doc).OfClass(typeof(RebarHookType)).Cast<RebarHookType>()
+                .Where(Valid).OrderByDescending(h => type.GetHookLength(h.Id)).ThenBy(h => h.Id.Value).ToList();
+            return candidates.FirstOrDefault(Fits) ?? candidates.FirstOrDefault()
+                ?? throw new InvalidOperationException("Thiếu móc Standard 90° tương thích với " + type.Name);
         }
 
         internal static double TerminalStagger(RebarBarType type, RebarHookType hook, double clearCenters)
@@ -1652,13 +1679,13 @@ namespace SDK_HD.KStruct.NativeRebar
                             double centers = hTop - hBottom;
                             if (atStart)
                             {
-                                startHook = TerminalHook(doc, barType, startHook);
+                                startHook = TerminalHook(doc, barType, startHook, centers);
                                 double stagger = TerminalStagger(barType, startHook, centers);
                                 start = Math.Min(start, -f.HalfLength - Reach(-1, stagger)) + (isTopBar ? 0 : stagger);
                             }
                             if (atEnd)
                             {
-                                endHook = TerminalHook(doc, barType, endHook);
+                                endHook = TerminalHook(doc, barType, endHook, centers);
                                 double stagger = TerminalStagger(barType, endHook, centers);
                                 end = Math.Max(end, f.HalfLength + Reach(1, stagger)) - (isTopBar ? 0 : stagger);
                             }
@@ -1753,10 +1780,13 @@ namespace SDK_HD.KStruct.NativeRebar
                         throw new InvalidOperationException("Không thể gom nhóm " + positions + " đai liên tiếp thành Rebar Set: " + ex.Message, ex);
                     }
                 }
-                bool layoutMatches;
-                using (RebarShapeDrivenAccessor accessor = tie.GetShapeDrivenAccessor())
-                    layoutMatches = Math.Abs(accessor.ArrayLength - expectedArrayLength) <=
-                        Math.Max(doc.Application.ShortCurveTolerance * 4, expectedArrayLength * 1e-6);
+                bool layoutMatches = positions == 1;
+                if (!layoutMatches)
+                {
+                    using (RebarShapeDrivenAccessor accessor = tie.GetShapeDrivenAccessor())
+                        layoutMatches = Math.Abs(accessor.ArrayLength - expectedArrayLength) <=
+                            Math.Max(doc.Application.ShortCurveTolerance * 4, expectedArrayLength * 1e-6);
+                }
                 bool validRule = positions == 1
                     ? tie.LayoutRule == RebarLayoutRule.Single
                     : (tie.LayoutRule == RebarLayoutRule.MaximumSpacing || tie.LayoutRule == RebarLayoutRule.FixedNumber);
