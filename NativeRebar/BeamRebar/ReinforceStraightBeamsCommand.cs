@@ -1589,13 +1589,19 @@ namespace SDK_HD.KStruct.NativeRebar
                         {
                             start -= anchorage;
                             if (start < -f.HalfLength + inset)
-                                throw new InvalidOperationException("Điểm cắt đầu " + row.Item1 + " quá gần đầu dầm để neo thêm " + anchorageMm.ToString("0") + " mm trong bê tông. Dời điểm cắt vào trong nhịp.");
+                            {
+                                requestedStartMm = 0;
+                                start = -f.HalfLength + inset;
+                            }
                         }
                         if (requestedEndMm < totalLengthMm - 1.0)
                         {
                             end += anchorage;
                             if (end > f.HalfLength - inset)
-                                throw new InvalidOperationException("Điểm cắt cuối " + row.Item1 + " quá gần đầu dầm để neo thêm " + anchorageMm.ToString("0") + " mm trong bê tông. Dời điểm cắt vào trong nhịp.");
+                            {
+                                requestedEndMm = totalLengthMm;
+                                end = f.HalfLength - inset;
+                            }
                         }
                     }
                     bool isTopBar = row.Item1.StartsWith("top", StringComparison.Ordinal);
