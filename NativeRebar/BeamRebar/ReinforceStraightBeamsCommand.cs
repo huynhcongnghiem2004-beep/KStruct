@@ -992,6 +992,12 @@ namespace SDK_HD.KStruct.NativeRebar
             }
             double minAxis = points.Min(p => (p - origin).DotProduct(axis));
             double maxAxis = points.Max(p => (p - origin).DotProduct(axis));
+            // When a beam is joined with footings, columns, or intersecting girders, Revit trims the
+            // beam's visible Solid at the support faces. Expand the axis envelope to the structural
+            // LocationCurve so longitudinal bars extend into the intersecting beam body / footing / column base.
+            double lineHalfLength = axisLine.Length / 2.0;
+            minAxis = Math.Min(minAxis, -lineHalfLength);
+            maxAxis = Math.Max(maxAxis, lineHalfLength);
             if (maxAxis - minAxis < doc.Application.ShortCurveTolerance)
                 throw new InvalidOperationException("Không xác định được chiều dài hình học thực của dầm.");
             origin += axis * ((minAxis + maxAxis) / 2.0);
