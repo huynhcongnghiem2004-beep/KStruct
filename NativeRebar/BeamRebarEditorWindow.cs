@@ -794,11 +794,13 @@ namespace SDK_HD.KStruct.NativeRebar
             var tieCombo = MakeTypeCombo(types, tieRow);
             var title = new TextBlock { Text = "KSTRUCT   |   Tạo thép dầm", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
             int secondaryBeamCount = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
+            int mainGirderCount = previewSupports.Count(s => s.Kind == "Dầm chính gối");
             var subtitle = new TextBlock
             {
                 Text = "Dầm · " + previewSpans.Count + " nhịp · " + beamWidthMm.ToString("0") + " × " +
                     beamHeightMm.ToString("0") + " mm · L = " + beamLengthMm.ToString("0") + " mm · " +
                     $"Cột: {previewSupports.Count(s => s.Kind == "Cột giao")} · Móng: {previewSupports.Count(s => s.Kind == "Móng giao")} · " +
+                    (mainGirderCount > 0 ? "Dầm chính gối: " + mainGirderCount + " · " : "") +
                     (secondaryBeamCount > 0 ? "Dầm phụ giao: " + secondaryBeamCount : "Không có dầm phụ giao") +
                     " · Chọn thanh trên sơ đồ để sửa trực tiếp",
                 Foreground = new SolidColorBrush(Color.FromRgb(236, 215, 196)), Margin = new Thickness(0, 3, 0, 0),
@@ -2329,7 +2331,7 @@ namespace SDK_HD.KStruct.NativeRebar
             var topNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
             var bottomNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
             var primarySupports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
-                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Móng giao")).ToList();
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Móng giao" || s.Kind == "Dầm chính gối")).ToList();
             var cuts = (stations ?? new List<SectionMarker>()).Where(x =>
                 x != null && !double.IsNaN(x.Station) && !double.IsInfinity(x.Station) &&
                 x.Station >= 0 && x.Station <= beamLengthMm).ToList();
@@ -3748,6 +3750,24 @@ namespace SDK_HD.KStruct.NativeRebar
                 double x = X(cleanNodes[i]);
                 var support = SupportAt(cleanNodes[i]);
                 if (support == null) continue;
+                if (support.Kind == "Dầm chính gối")
+                {
+                    double girderWidthMm = support.WidthMm > 0 ? support.WidthMm : 300;
+                    double girderWidth = Math.Max(26, Math.Min(70, girderWidthMm * scale));
+                    var girderFill = darkCanvas ? new SolidColorBrush(Color.FromRgb(30, 58, 138)) : new SolidColorBrush(Color.FromRgb(219, 234, 254));
+                    var girderStroke = darkCanvas ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
+                    var girder = new Rectangle
+                    {
+                        Width = girderWidth, Height = beamHeight + 10,
+                        Fill = girderFill, Stroke = girderStroke, StrokeThickness = 1.2,
+                        StrokeDashArray = new DoubleCollection { 4, 2 },
+                        Opacity = 0.6
+                    };
+                    Canvas.SetLeft(girder, x - girderWidth / 2); Canvas.SetTop(girder, top - 5);
+                    canvas.Children.Add(girder);
+                    AddCanvasText(canvas, "Dầm chính", x - 26, top - 24, girderStroke, 9);
+                    continue;
+                }
                 if (support.Kind == "Dầm phụ giao" || support.Kind == "Dầm giao")
                 {
                     double secondaryWidthMm = support.WidthMm > 0 ? support.WidthMm : 300;

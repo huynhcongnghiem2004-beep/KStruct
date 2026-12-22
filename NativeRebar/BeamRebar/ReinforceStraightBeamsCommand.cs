@@ -1135,17 +1135,38 @@ namespace SDK_HD.KStruct.NativeRebar
                 startMm = Math.Max(0, Math.Min(totalLengthMm, startMm));
                 endMm = Math.Max(startMm, Math.Min(totalLengthMm, endMm));
                 double candidateHeight = Math.Max(0, bounds.MaxHeight - bounds.MinHeight);
-                // Only footings, columns, and structural walls act as supports that split rebar/stirrups.
-                // Any crossing beam is treated as an intersecting secondary beam ("Dầm phụ giao").
-                string kind = isFooting ? "Móng giao" : isColumn ? "Cột giao" : "Dầm phụ giao";
-                string label = isFooting ? "Móng · " + candidate.Name + " · " + candidate.Id.Value
-                    : isColumn ? candidate.Name + " · " + candidate.Id.Value
-                    : "Dầm phụ · " + candidate.Name + " · " + candidate.Id.Value;
+                double candidateWidthMm = UnitUtils.ConvertFromInternalUnits(Math.Max(0, bounds.MaxAxis - bounds.MinAxis), UnitTypeId.Millimeters);
+                double candidateHeightMm = UnitUtils.ConvertFromInternalUnits(candidateHeight, UnitTypeId.Millimeters);
+                double candidateBottomMm = UnitUtils.ConvertFromInternalUnits(bounds.MinHeight, UnitTypeId.Millimeters);
+                double hostWidthMm = UnitUtils.ConvertFromInternalUnits(Math.Max(0, mainMaxWidth - mainMinWidth), UnitTypeId.Millimeters);
+                double hostHeightMm = UnitUtils.ConvertFromInternalUnits(Math.Max(0, mainMaxHeight - mainMinHeight), UnitTypeId.Millimeters);
+                double hostBottomMm = UnitUtils.ConvertFromInternalUnits(mainMinHeight, UnitTypeId.Millimeters);
+                string kind;
+                string label;
+                if (isFooting)
+                {
+                    kind = "Móng giao";
+                    label = "Móng · " + candidate.Name + " · " + candidate.Id.Value;
+                }
+                else if (isColumn)
+                {
+                    kind = "Cột giao";
+                    label = candidate.Name + " · " + candidate.Id.Value;
+                }
+                else
+                {
+                    kind = BeamRebarMath.ClassifyCrossingBeam(
+                        isExplicitSecondary,
+                        hostWidthMm, hostHeightMm, hostBottomMm,
+                        candidateWidthMm, candidateHeightMm, candidateBottomMm,
+                        beam.Name, candidate.Name);
+                    label = (kind == "Dầm chính gối" ? "Dầm chính · " : "Dầm phụ · ") + candidate.Name + " · " + candidate.Id.Value;
+                }
                 supports.Add(new BeamPreviewSupport
                 {
                     ElementId = candidate.Id.Value, StartMm = startMm, EndMm = endMm,
-                    WidthMm = UnitUtils.ConvertFromInternalUnits(Math.Max(0, bounds.MaxAxis - bounds.MinAxis), UnitTypeId.Millimeters),
-                    HeightMm = UnitUtils.ConvertFromInternalUnits(candidateHeight, UnitTypeId.Millimeters),
+                    WidthMm = candidateWidthMm,
+                    HeightMm = candidateHeightMm,
                     Kind = kind, Label = label
                 });
             }

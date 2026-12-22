@@ -142,5 +142,61 @@ namespace SDK_HD.KStruct.NativeRebar
                 joints.Add(stagger ? Math.Min(advance / 2.0, length - lap - 1e-6) : advance);
             return joints;
         }
+
+        /// <summary>
+        /// Classifies an intersecting beam relative to the host beam being reinforced:
+        /// returns "Dầm chính gối" (supporting main girder) or "Dầm phụ giao" (secondary beam).
+        /// </summary>
+        internal static string ClassifyCrossingBeam(
+            bool explicitSecondary,
+            double hostWidthMm, double hostHeightMm, double hostBottomMm,
+            double crossingWidthMm, double crossingHeightMm, double crossingBottomMm,
+            string hostName = null, string crossingName = null)
+        {
+            const string mainKind = "Dầm chính gối";
+            const string secondaryKind = "Dầm phụ giao";
+            const double tolMm = 20.0;
+
+            // Priority 1: Explicit manual pick via "Chọn dầm phụ giao..."
+            if (explicitSecondary) return secondaryKind;
+
+            // Priority 2: Physical geometry comparison (depth, bottom elevation, width)
+            if (crossingHeightMm > hostHeightMm + tolMm) return mainKind;
+            if (crossingBottomMm < hostBottomMm - tolMm) return mainKind;
+            if (Math.Abs(crossingHeightMm - hostHeightMm) <= tolMm && crossingWidthMm > hostWidthMm + tolMm)
+                return mainKind;
+
+            if (crossingHeightMm < hostHeightMm - tolMm) return secondaryKind;
+            if (crossingBottomMm > hostBottomMm + tolMm) return secondaryKind;
+            if (Math.Abs(crossingHeightMm - hostHeightMm) <= tolMm && crossingWidthMm < hostWidthMm - tolMm)
+                return secondaryKind;
+
+            // Priority 3: Equal section tie-breaker by common Vietnamese/English naming hints
+            bool crossingLooksMain = LooksLikeMainBeamName(crossingName);
+            bool crossingLooksSecondary = LooksLikeSecondaryBeamName(crossingName);
+            bool hostLooksMain = LooksLikeMainBeamName(hostName);
+            bool hostLooksSecondary = LooksLikeSecondaryBeamName(hostName);
+            if (crossingLooksMain && !crossingLooksSecondary && !hostLooksMain) return mainKind;
+            if (hostLooksSecondary && !hostLooksMain && !crossingLooksSecondary) return mainKind;
+            return secondaryKind;
+        }
+
+        private static bool LooksLikeMainBeamName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            string upper = name.ToUpperInvariant();
+            return upper.Contains("DẦM CHÍNH") || upper.Contains("DAM CHINH") ||
+                   upper.Contains("MAIN BEAM") || upper.Contains("GIRDER") ||
+                   System.Text.RegularExpressions.Regex.IsMatch(upper, @"(^|[^A-Z])DC([0-9_\-\s]|$)");
+        }
+
+        private static bool LooksLikeSecondaryBeamName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            string upper = name.ToUpperInvariant();
+            return upper.Contains("DẦM PHỤ") || upper.Contains("DAM PHU") ||
+                   upper.Contains("SECONDARY") ||
+                   System.Text.RegularExpressions.Regex.IsMatch(upper, @"(^|[^A-Z])DP([0-9_\-\s]|$)");
+        }
     }
 }
