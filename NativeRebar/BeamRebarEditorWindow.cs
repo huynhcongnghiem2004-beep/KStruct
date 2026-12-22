@@ -234,7 +234,7 @@ namespace SDK_HD.KStruct.NativeRebar
             var showImage = new CheckBox { Content = "Toggle hình ảnh", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
             var zoneRadio = new RadioButton { Content = "Chia vùng", GroupName = "TieMode", IsChecked = defaults == null || defaults.UseZonedTies, Margin = new Thickness(6, 0, 0, 0) };
             var uniformRadio = new RadioButton { Content = "Phân bố đều", GroupName = "TieMode", IsChecked = defaults != null && !defaults.UseZonedTies, Margin = new Thickness(6, 0, 0, 0) };
-            var coverBox = Input(defaults?.CoverMm ?? 30, 74);
+            var coverBox = Input(defaults?.CoverMm > 0 ? defaults.CoverMm : 30, 74);
             var layerGapBox = Input(defaults?.LongitudinalLayerSpacingMm > 0 ? defaults.LongitudinalLayerSpacingMm : 30, 74);
             var tieSpacingBox = Input(defaults?.TieSpacingMm ?? 150, 74);
             var stirrupOffsetBox = Input(defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50, 74);
@@ -777,7 +777,7 @@ namespace SDK_HD.KStruct.NativeRebar
             uniformCanvas.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
             var zonedCanvas = new Canvas { Height = 54, ClipToBounds = true };
             zonedCanvas.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
-            var coverBox = Input(defaults?.CoverMm ?? 30, 90);
+            var coverBox = Input(defaults?.CoverMm > 0 ? defaults.CoverMm : 30, 90);
             var layerGapBox = Input(defaults?.LongitudinalLayerSpacingMm > 0 ? defaults.LongitudinalLayerSpacingMm : 30, 90);
 
             var tieSpacingBox = Input(defaults?.TieSpacingMm > 0 ? defaults.TieSpacingMm : 150, 90);
@@ -2035,9 +2035,13 @@ namespace SDK_HD.KStruct.NativeRebar
                 var errors = new List<string>();
                 void Field(TextBox field, string name, double minimum, double maximum, bool inclusiveMinimum)
                 {
+                    double maxTolerance = maximum < double.MaxValue ? 0.01 : 0;
                     bool good = TryNumber(field.Text, out double value) && !double.IsNaN(value) && !double.IsInfinity(value) &&
-                        (inclusiveMinimum ? value >= minimum : value > minimum) && value <= maximum;
-                    field.BorderBrush = good ? BorderBrush : Brushes.Firebrick;
+                        (inclusiveMinimum ? value >= minimum : value > minimum) && value <= maximum + maxTolerance;
+                    if (good)
+                        field.SetResourceReference(WpfControl.BorderBrushProperty, "ThemeInputBorder");
+                    else
+                        field.BorderBrush = isDark ? BeamUiTheme.Brush("#F87171") : Brushes.Firebrick;
                     if (!good) errors.Add(name + ": nhập số " + (inclusiveMinimum ? "≥ " : "> ") + minimum.ToString("0.##") +
                         (maximum < double.MaxValue ? " và ≤ " + maximum.ToString("0.##") : "") + " mm.");
                 }
