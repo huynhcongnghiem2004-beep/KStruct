@@ -757,7 +757,11 @@ namespace SDK_HD.KStruct.NativeRebar
             IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> previewSupports =
                 defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>();
             var spanNodes = new List<double> { 0, beamLengthMm };
-            foreach (var support in previewSupports.Where(s => s != null).OrderBy(s => s.StartMm))
+            // Only columns and walls act as structural supports ("gối") that define spans for cutting rebar.
+            // Intersecting secondary beams ("Dầm phụ giao") only receive a50 strengthening stirrups.
+            foreach (var support in previewSupports
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao"))
+                .OrderBy(s => s.StartMm))
             {
                 double center = (support.StartMm + support.EndMm) * 0.5;
                 if (center <= 150 || center >= beamLengthMm - 150) continue;
@@ -924,15 +928,26 @@ namespace SDK_HD.KStruct.NativeRebar
                 (bar.StartMm / beamLengthMm).ToString("F6", System.Globalization.CultureInfo.InvariantCulture) + "/" +
                 (bar.EndMm / beamLengthMm).ToString("F6", System.Globalization.CultureInfo.InvariantCulture);
             bool useSupportSpanPreset = false;
-            var pickSecondaryButton = Button("Chọn dầm phụ giao…", 0);
+            var pickSecondaryButton = Button("Chọn dầm phụ giao (đai a50)…", 0);
             pickSecondaryButton.Width = double.NaN;
             pickSecondaryButton.HorizontalAlignment = HorizontalAlignment.Stretch;
             pickSecondaryButton.Height = 38;
             pickSecondaryButton.Margin = new Thickness(0, 4, 0, 6);
             pickSecondaryButton.SetResourceReference(WpfControl.BackgroundProperty, "ThemeBlueSurface");
             pickSecondaryButton.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
-            pickSecondaryButton.ToolTip = "Tạm đóng cửa sổ, pick nhiều dầm phụ giao với dầm đang chọn, rồi mở lại preview.";
+            pickSecondaryButton.ToolTip = "Tạm đóng cửa sổ, pick nhiều dầm phụ vuông góc để bố trí đai gia cường a50 (vùng b + 2h), rồi mở lại preview.";
             supportPanel.Children.Add(pickSecondaryButton);
+            var secondaryList = previewSupports.Where(s => s.Kind == "Dầm phụ giao" || s.Kind == "Dầm giao").ToList();
+            supportPanel.Children.Add(new TextBlock
+            {
+                Text = secondaryList.Count > 0
+                    ? "Đã nhận " + secondaryList.Count + " dầm phụ giao · bố trí đai gia cường a50 (vùng b + 2h)."
+                    : "Chưa chọn dầm phụ giao (tùy chọn để thêm đai a50).",
+                FontSize = 11.5,
+                Foreground = secondaryList.Count > 0 ? Blue : MutedBlue,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
             pickSecondaryButton.Click += (s, e) =>
             {
                 quickResult = QuickOptions(rows, defaults, coverBox, layerGapBox, tieSpacingBox, zoneLengthBox,
@@ -2035,9 +2050,12 @@ namespace SDK_HD.KStruct.NativeRebar
                 var errors = new List<string>();
                 void Field(TextBox field, string name, double minimum, double maximum, bool inclusiveMinimum)
                 {
-                    double maxTolerance = maximum < double.MaxValue ? 0.01 : 0;
+                    // Match the "0.##" display rounding so an auto-filled beam length (e.g. 4601.6789 -> "4601.68") stays valid.
+                    double effectiveMax = maximum < double.MaxValue
+                        ? Math.Max(maximum, Math.Round(maximum, 2, MidpointRounding.AwayFromZero)) + 1e-6
+                        : maximum;
                     bool good = TryNumber(field.Text, out double value) && !double.IsNaN(value) && !double.IsInfinity(value) &&
-                        (inclusiveMinimum ? value >= minimum : value > minimum) && value <= maximum + maxTolerance;
+                        (inclusiveMinimum ? value >= minimum : value > minimum) && value <= effectiveMax;
                     if (good)
                         field.SetResourceReference(WpfControl.BorderBrushProperty, "ThemeInputBorder");
                     else
@@ -3894,8 +3912,11 @@ namespace SDK_HD.KStruct.NativeRebar
                     {
                         double x = X(mm);
                         canvas.Children.Add(new Line { X1 = x, X2 = x, Y1 = SectionTop(mm) + 8,
-                            Y2 = SectionBottom(mm) - 8, Stroke = Earth, StrokeThickness = 1.4 });
+                            Y2 = SectionBottom(mm) - 8, Stroke = Earth, StrokeThickness = 1.6 });
                     }
+                    double zoneMidX = X(Math.Max(0, Math.Min(beamLengthMm, center)));
+                    double labelY = Math.Max(2, SectionTop(center) - 18);
+                    AddCanvasText(canvas, "a50", zoneMidX - 11, labelY, Earth, 9.5);
                 }
             }
 
