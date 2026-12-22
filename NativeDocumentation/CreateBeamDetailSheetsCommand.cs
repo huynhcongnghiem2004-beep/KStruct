@@ -60,8 +60,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var skipped = new List<string>();
                 var dimWarnings = new List<string>();
                 var tagWarnings = new List<string>();
+                var scheduleWarnings = new List<string>();
                 int createdTagsCount = 0;
                 int created3DCount = 0;
+                int createdScheduleCount = 0;
                 FamilySymbol rebarTagSymbol = options.AddRebarTags
                     ? new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
                         .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().FirstOrDefault()
@@ -123,6 +125,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     sheet.Name = SanitizeRevitName(options.SheetName + " - " + BeamMark(beam), "Chi tiết dầm");
                                 }
                                 PlaceViewsOnSheet(doc, sheet, views);
+                                if (options.AddRebarSchedule && TryCreateAndPlaceBeamRebarSchedule(doc, sheet, beam, names, scheduleWarnings))
+                                    createdScheduleCount++;
                                 if (sub.Commit() != TransactionStatus.Committed)
                                     throw new InvalidOperationException("Revit không chấp nhận sheet và viewport.");
                                 foreach (View view in views) names.Add(view.Name);
@@ -148,9 +152,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 ui.Selection.SetElementIds(sheets);
                 string report = "Đã tạo " + sheets.Count + "/" + beams.Count + " sheet chi tiết dầm" +
                     (createdTagsCount > 0 ? " · " + createdTagsCount + " tag thép" : "") +
+                    (createdScheduleCount > 0 ? " · " + createdScheduleCount + " bảng thống kê" : "") +
                     (created3DCount > 0 ? " · " + created3DCount + " view 3D" : "") + ".";
                 if (dimWarnings.Count > 0) report += "\nCảnh báo Dim (" + dimWarnings.Count + "):\n" + string.Join("\n", dimWarnings.Take(6));
                 if (tagWarnings.Count > 0) report += "\nCảnh báo Tag (" + tagWarnings.Count + "):\n" + string.Join("\n", tagWarnings.Take(6));
+                if (scheduleWarnings.Count > 0) report += "\nCảnh báo Thống kê (" + scheduleWarnings.Count + "):\n" + string.Join("\n", scheduleWarnings.Take(6));
                 if (skipped.Count > 0) report += "\nBỏ qua " + skipped.Count + " dầm:\n" + string.Join("\n", skipped.Take(8));
                 TaskDialog.Show("KStruct - Bản vẽ chi tiết dầm", report);
                 return Result.Succeeded;
@@ -203,6 +209,63 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (result.Count == 0) throw new InvalidOperationException("Chọn ít nhất một mặt cắt dầm hoặc view 3D.");
             return result;
+        }
+
+        private static bool TryCreateAndPlaceBeamRebarSchedule(Document doc, ViewSheet sheet, FamilyInstance beam, HashSet<string> names, List<string> warnings)
+        {
+            try
+            {
+                string mark = BeamMark(beam);
+                ViewSchedule schedule = ViewSchedule.CreateSchedule(doc, new ElementId(BuiltInCategory.OST_Rebar));
+                schedule.Name = UniqueName(SanitizeRevitName("KStruct - TK Thep Dam - " + mark, "KStruct-TK-ThepDam"), names);
+                ScheduleDefinition def = schedule.Definition;
+                var available = def.GetSchedulableFields().ToList();
+                SchedulableField FindField(BuiltInParameter bip)
+                {
+                    long targetId = (long)bip;
+                    return available.FirstOrDefault(f => f.ParameterId != null && f.ParameterId.Value == targetId);
+                }
+
+                ScheduleField hostMarkField = null;
+                var hostMarkSf = FindField(BuiltInParameter.REBAR_ELEM_HOST_MARK);
+                if (hostMarkSf != null) hostMarkField = def.AddField(hostMarkSf);
+
+                var wantedParams = new[]
+                {
+                    BuiltInParameter.ALL_MODEL_MARK,
+                    BuiltInParameter.ELEM_TYPE_PARAM,
+                    BuiltInParameter.REBAR_ELEM_QUANTITY_OF_BARS,
+                    BuiltInParameter.REBAR_ELEM_LENGTH,
+                    BuiltInParameter.REBAR_ELEM_TOTAL_LENGTH
+                };
+                foreach (var bip in wantedParams)
+                {
+                    var sf = FindField(bip);
+                    if (sf != null) def.AddField(sf);
+                }
+
+                Parameter beamMarkParam = beam.get_Parameter(BuiltInParameter.ALL_MODEL_MARK);
+                string explicitBeamMark = beamMarkParam != null && beamMarkParam.HasValue ? beamMarkParam.AsString()?.Trim() : null;
+                if (hostMarkField != null && !string.IsNullOrWhiteSpace(explicitBeamMark))
+                {
+                    def.AddFilter(new ScheduleFilter(hostMarkField.FieldId, ScheduleFilterType.Equal, explicitBeamMark));
+                }
+                def.IsItemized = false;
+
+                BoundingBoxUV outline = sheet.Outline;
+                XYZ point = outline != null
+                    ? new XYZ(outline.Min.U + (outline.Max.U - outline.Min.U) * 0.52,
+                              outline.Min.V + (outline.Max.V - outline.Min.V) * 0.28, 0)
+                    : XYZ.Zero;
+                ScheduleSheetInstance.Create(doc, sheet.Id, schedule.Id, point);
+                names.Add(schedule.Name);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                warnings.Add("Dầm " + beam.Id.Value + ": " + ex.Message);
+                return false;
+            }
         }
 
         private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol tagSymbol, List<string> warnings)

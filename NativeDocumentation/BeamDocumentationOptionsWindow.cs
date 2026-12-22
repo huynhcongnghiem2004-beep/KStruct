@@ -26,6 +26,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public bool CreateCross { get; set; }
         public bool AddDimensions { get; set; }
         public bool AddRebarTags { get; set; }
+        public bool AddRebarSchedule { get; set; }
         public bool CreateCrossForMany { get; set; }
         public bool Create3D { get; set; }
         public ElementId ExistingSheetId { get; set; }
@@ -54,6 +55,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public bool CreateCross { get; set; }
             public bool AddDimensions { get; set; }
             public bool AddRebarTags { get; set; } = true;
+            public bool AddRebarSchedule { get; set; } = true;
             public bool Create3D { get; set; }
             public double ElevationOffsetMm { get; set; }
         }
@@ -87,6 +89,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var longitudinal = new CheckBox { Content="Mặt cắt dọc dầm", IsChecked=true, Margin=new Thickness(3,5,3,5) };
             var dimensions = new CheckBox { Content="Ghi kích thước", IsChecked=true, Margin=new Thickness(3,5,3,5) };
             var rebarTags = new CheckBox { Content="Tự động Tag cốt thép", IsChecked=true, Margin=new Thickness(3,5,3,5), ToolTip="Gắn tag cốt thép trong các mặt cắt dầm bằng family Rebar Tag đang nạp trong dự án." };
+            var rebarSchedule = new CheckBox { Content="Tạo bảng thống kê thép dầm", IsChecked=true, Margin=new Thickness(3,5,3,5), ToolTip="Tự sinh ViewSchedule thống kê cốt thép (lọc theo Host Mark nếu dầm có Mark) và đặt lên bản vẽ." };
             var multipleCross = new CheckBox { Content="Mặt cắt ngang cho nhiều dầm", Margin=new Thickness(3,5,3,5) };
             var create3D = new CheckBox { Content="Tạo view 3D cốt thép dầm", IsChecked=false, Margin=new Thickness(3,5,3,5), ToolTip="Tạo view 3D cô lập theo hộp bao (Section Box) quanh dầm và đưa lên bản vẽ." };
             var titleBlock = new ComboBox { ItemsSource=blocks, DisplayMemberPath="Label", SelectedIndex=0, Height=30, Margin=new Thickness(3,4,3,8) };
@@ -116,10 +119,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             var preview = new Canvas { MinHeight=480, ClipToBounds=true };
             var tabControl = new TabControl { Margin=new Thickness(0,10,8,0) };
-            var drawingTab = new TabItem { Header="Drawing", Content=MakeDrawingTab(cross,longitudinal,titleBlock,sheetNumber,sheetName,sectionType,offset,dimensions,rebarTags,multipleCross,create3D,existingSheetButton) };
+            var drawingTab = new TabItem { Header="Drawing", Content=MakeDrawingTab(cross,longitudinal,titleBlock,sheetNumber,sheetName,sectionType,offset,dimensions,rebarTags,rebarSchedule,multipleCross,create3D,existingSheetButton) };
             var detailTab = new TabItem { Header="Detail", Content=MakeInfoPage("Thiết lập chi tiết dầm", "Chọn tạo mặt cắt dọc để thể hiện chiều dài, vị trí gối và thép dọc. KStruct tạo view dựa trên hình học dầm đang chọn.") };
             var sectionTab = new TabItem { Header="Section", Content=MakeInfoPage("Thiết lập mặt cắt", "Chọn tạo mặt cắt ngang để thể hiện hình học tiết diện và cốt thép trong model. Kích thước dầm lấy từ cấu kiện Revit.") };
-            var templatesTab = new TabItem { Header="Mẫu đã lưu", Content=MakeTemplateTab(window, titleBlocks, sectionTypes, titleBlock, sectionType, cross, longitudinal, dimensions, rebarTags, create3D, sheetNumber, sheetName, offset) };
+            var templatesTab = new TabItem { Header="Mẫu đã lưu", Content=MakeTemplateTab(window, titleBlocks, sectionTypes, titleBlock, sectionType, cross, longitudinal, dimensions, rebarTags, rebarSchedule, create3D, sheetNumber, sheetName, offset) };
             tabControl.Items.Add(drawingTab); tabControl.Items.Add(detailTab); tabControl.Items.Add(sectionTab); tabControl.Items.Add(templatesTab);
 
             var body = new Grid(); body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(340)}); body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
@@ -189,7 +192,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (cross.IsChecked!=true && longitudinal.IsChecked!=true && create3D.IsChecked!=true) { MessageBox.Show(window,"Chọn ít nhất một loại mặt cắt hoặc view 3D.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
                 if (!TryParseNumber(offset.Text, out mm)) { MessageBox.Show(window,"Cao độ cách dầm phải là số.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
                 result=new BeamDocumentationOptions { SectionType=(sectionType.SelectedItem as TypeChoice)?.Value as ViewFamilyType, TitleBlock=(titleBlock.SelectedItem as TypeChoice)?.Value as FamilySymbol,
-                    CreateCross=cross.IsChecked==true, CreateLongitudinal=longitudinal.IsChecked==true, AddDimensions=dimensions.IsChecked==true, AddRebarTags=rebarTags.IsChecked==true, CreateCrossForMany=multipleCross.IsChecked==true, Create3D=create3D.IsChecked==true,
+                    CreateCross=cross.IsChecked==true, CreateLongitudinal=longitudinal.IsChecked==true, AddDimensions=dimensions.IsChecked==true, AddRebarTags=rebarTags.IsChecked==true, AddRebarSchedule=rebarSchedule.IsChecked==true, CreateCrossForMany=multipleCross.IsChecked==true, Create3D=create3D.IsChecked==true,
                     ExistingSheetId=existingSheetId,
                     SheetNumber=sheetNumber.Text.Trim(), SheetName=sheetName.Text.Trim(), ElevationOffsetMm=mm };
                 if (result.SectionType==null || result.TitleBlock==null || string.IsNullOrWhiteSpace(result.SheetNumber) || string.IsNullOrWhiteSpace(result.SheetName)) { MessageBox.Show(window,"Chọn khung tên và kiểu mặt cắt, đồng thời nhập số/tên bản vẽ.","KStruct - Bản vẽ dầm",MessageBoxButton.OK,MessageBoxImage.Warning); return; }
@@ -198,9 +201,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return window.ShowDialog()==true ? result : null;
         }
 
-        private static UIElement MakeDrawingTab(CheckBox cross, CheckBox longitudinal, ComboBox titleBlock, TextBox number, TextBox name, ComboBox viewType, TextBox offset, CheckBox dimensions, CheckBox rebarTags, CheckBox many, CheckBox threeD, Button existingSheetButton)
+        private static UIElement MakeDrawingTab(CheckBox cross, CheckBox longitudinal, ComboBox titleBlock, TextBox number, TextBox name, ComboBox viewType, TextBox offset, CheckBox dimensions, CheckBox rebarTags, CheckBox rebarSchedule, CheckBox many, CheckBox threeD, Button existingSheetButton)
         {
-            var panel=new StackPanel{Margin=new Thickness(12)}; panel.Children.Add(cross); panel.Children.Add(longitudinal); panel.Children.Add(Label("Khung tên")); panel.Children.Add(titleBlock); panel.Children.Add(Label("Số bản vẽ")); panel.Children.Add(number); panel.Children.Add(Label("Tên bản vẽ")); panel.Children.Add(name); panel.Children.Add(Label("Kiểu cao độ")); panel.Children.Add(viewType); panel.Children.Add(Label("Cao độ cách dầm (mm)")); panel.Children.Add(offset); panel.Children.Add(dimensions); panel.Children.Add(rebarTags); panel.Children.Add(many); panel.Children.Add(new CheckBox{Content="Pick gối tựa uốn dim",Margin=new Thickness(3,5,3,5),IsEnabled=false}); panel.Children.Add(threeD); panel.Children.Add(existingSheetButton); return new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+            var panel=new StackPanel{Margin=new Thickness(12)}; panel.Children.Add(cross); panel.Children.Add(longitudinal); panel.Children.Add(Label("Khung tên")); panel.Children.Add(titleBlock); panel.Children.Add(Label("Số bản vẽ")); panel.Children.Add(number); panel.Children.Add(Label("Tên bản vẽ")); panel.Children.Add(name); panel.Children.Add(Label("Kiểu cao độ")); panel.Children.Add(viewType); panel.Children.Add(Label("Cao độ cách dầm (mm)")); panel.Children.Add(offset); panel.Children.Add(dimensions); panel.Children.Add(rebarTags); panel.Children.Add(rebarSchedule); panel.Children.Add(many); panel.Children.Add(new CheckBox{Content="Pick gối tựa uốn dim",Margin=new Thickness(3,5,3,5),IsEnabled=false}); panel.Children.Add(threeD); panel.Children.Add(existingSheetButton); return new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         }
         private static UIElement MakeInfoPage(string heading,string text)
         {
@@ -210,12 +213,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             body.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
             return new StackPanel{Margin=new Thickness(14),Children={title,body}};
         }
-        private static UIElement MakeTemplateTab(Window owner,IList<FamilySymbol> blocks,IList<ViewFamilyType> types,ComboBox block,ComboBox view,CheckBox cross,CheckBox longitudinal,CheckBox dimensions,CheckBox rebarTags,CheckBox create3D,TextBox number,TextBox name,TextBox offset)
+        private static UIElement MakeTemplateTab(Window owner,IList<FamilySymbol> blocks,IList<ViewFamilyType> types,ComboBox block,ComboBox view,CheckBox cross,CheckBox longitudinal,CheckBox dimensions,CheckBox rebarTags,CheckBox rebarSchedule,CheckBox create3D,TextBox number,TextBox name,TextBox offset)
         {
             var panel=new StackPanel{Margin=new Thickness(12)}; panel.Children.Add(Label("Tên mẫu")); var templateName=new TextBox{Height=28,Margin=new Thickness(3)}; panel.Children.Add(templateName); var list=new ListBox{Height=300,Margin=new Thickness(3)}; panel.Children.Add(list); var save=Button("Lưu mẫu hiện tại",170); panel.Children.Add(save);
             void Reload(){list.Items.Clear();foreach(var x in ReadTemplates())list.Items.Add(x.Name);}
-            save.Click+=(s,e)=>{if(string.IsNullOrWhiteSpace(templateName.Text)){MessageBox.Show(owner,"Nhập tên mẫu trước khi lưu.");return;}var c=new Template{Name=templateName.Text.Trim(),SheetNumber=number.Text,SheetName=name.Text,TitleBlockName=(block.SelectedItem as TypeChoice)?.Label,SectionTypeName=(view.SelectedItem as TypeChoice)?.Label,CreateCross=cross.IsChecked==true,CreateLongitudinal=longitudinal.IsChecked==true,AddDimensions=dimensions.IsChecked==true,AddRebarTags=rebarTags.IsChecked==true,Create3D=create3D.IsChecked==true,ElevationOffsetMm=TryParseNumber(offset.Text,out double d)?d:0};var all=ReadTemplates();all.RemoveAll(x=>x.Name==c.Name);all.Add(c);WriteTemplates(all);Reload();};
-            list.SelectionChanged+=(s,e)=>{Template c=ReadTemplates().FirstOrDefault(x=>x.Name==(list.SelectedItem as string));if(c==null)return;number.Text=c.SheetNumber;name.Text=c.SheetName;cross.IsChecked=c.CreateCross;longitudinal.IsChecked=c.CreateLongitudinal;dimensions.IsChecked=c.AddDimensions;rebarTags.IsChecked=c.AddRebarTags;create3D.IsChecked=c.Create3D;offset.Text=c.ElevationOffsetMm.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);block.SelectedIndex=Math.Max(0,blocks.ToList().FindIndex(x=>x.FamilyName+": "+x.Name==c.TitleBlockName));view.SelectedIndex=Math.Max(0,types.ToList().FindIndex(x=>x.Name==c.SectionTypeName));};
+            save.Click+=(s,e)=>{if(string.IsNullOrWhiteSpace(templateName.Text)){MessageBox.Show(owner,"Nhập tên mẫu trước khi lưu.");return;}var c=new Template{Name=templateName.Text.Trim(),SheetNumber=number.Text,SheetName=name.Text,TitleBlockName=(block.SelectedItem as TypeChoice)?.Label,SectionTypeName=(view.SelectedItem as TypeChoice)?.Label,CreateCross=cross.IsChecked==true,CreateLongitudinal=longitudinal.IsChecked==true,AddDimensions=dimensions.IsChecked==true,AddRebarTags=rebarTags.IsChecked==true,AddRebarSchedule=rebarSchedule.IsChecked==true,Create3D=create3D.IsChecked==true,ElevationOffsetMm=TryParseNumber(offset.Text,out double d)?d:0};var all=ReadTemplates();all.RemoveAll(x=>x.Name==c.Name);all.Add(c);WriteTemplates(all);Reload();};
+            list.SelectionChanged+=(s,e)=>{Template c=ReadTemplates().FirstOrDefault(x=>x.Name==(list.SelectedItem as string));if(c==null)return;number.Text=c.SheetNumber;name.Text=c.SheetName;cross.IsChecked=c.CreateCross;longitudinal.IsChecked=c.CreateLongitudinal;dimensions.IsChecked=c.AddDimensions;rebarTags.IsChecked=c.AddRebarTags;rebarSchedule.IsChecked=c.AddRebarSchedule;create3D.IsChecked=c.Create3D;offset.Text=c.ElevationOffsetMm.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture);block.SelectedIndex=Math.Max(0,blocks.ToList().FindIndex(x=>x.FamilyName+": "+x.Name==c.TitleBlockName));view.SelectedIndex=Math.Max(0,types.ToList().FindIndex(x=>x.Name==c.SectionTypeName));};
             Reload(); return new StackPanel{Children={panel}};
         }
         private static List<Template> ReadTemplates(){try{string p=TemplatePath();if(!File.Exists(p))return new List<Template>();using(var f=File.OpenRead(p))return ((TemplateList)new XmlSerializer(typeof(TemplateList)).Deserialize(f)).Items??new List<Template>();}catch{return new List<Template>();}}
