@@ -98,7 +98,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ normal = view.ViewDirection.Normalize();
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            double offset = UnitUtils.ConvertToInternalUnits(12.0 * scale, UnitTypeId.Millimeters);
+            // Match Column (V3DrawStyle.CrossDimOffset = 4 mm on paper) & Footing paper-space dim offset.
+            double offset = UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
 
             var projected = faces.Select(f => new FaceReference
             {

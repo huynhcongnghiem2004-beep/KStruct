@@ -46,7 +46,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .ThenBy(x => x.Name).ToList();
                 List<ViewSheet> existingSheets = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
                     .Where(x => !x.IsPlaceholder).OrderBy(x => x.SheetNumber).ToList();
-                BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, sectionTypes, titleBlocks, existingSheets);
+                List<FamilySymbol> rebarTagSymbols = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
+                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                    .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
+                BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, sectionTypes, titleBlocks, existingSheets, rebarTagSymbols);
                 if (options == null) return Result.Cancelled;
                 if (options.ExistingSheetId != null && beams.Count > 1)
                     throw new InvalidOperationException("KStruct hiện chỉ gắn chi tiết vào một bản vẽ hiện có cho mỗi lần chạy. Chọn một dầm rồi chạy lại.");
@@ -65,8 +68,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 int created3DCount = 0;
                 int createdScheduleCount = 0;
                 FamilySymbol rebarTagSymbol = options.AddRebarTags
-                    ? new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
-                        .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().FirstOrDefault()
+                    ? (options.RebarTagSymbol ?? rebarTagSymbols.FirstOrDefault())
                     : null;
                 ViewFamilyType view3DType = options.Create3D
                     ? new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
@@ -279,21 +281,69 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .Where(r => r.GetHostId() == beam.Id)
                     .Take(12)
                     .ToList();
-                double offset = UnitUtils.ConvertToInternalUnits(220, UnitTypeId.Millimeters);
-                for (int i = 0; i < rebars.Count; i++)
+                if (rebars.Count == 0) return 0;
+
+                // Reuse the exact same Free-End 90° L-leader layout policy as Columns & Footings.
+                XYZ right = view.RightDirection.Normalize();
+                XYZ up = view.UpDirection.Normalize();
+                BoundingBoxXYZ beamBox = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                double minU = double.MaxValue, maxU = double.MinValue;
+                if (beamBox != null)
                 {
+                    foreach (XYZ corner in WorldCorners(beamBox))
+                    {
+                        double cu = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, corner).DotProduct(right);
+                        minU = Math.Min(minU, cu);
+                        maxU = Math.Max(maxU, cu);
+                    }
+                }
+
+                var items = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ, global::KStruct.Core.RebarTagAnchor2D>>();
+                foreach (var rebar in rebars)
+                {
+                    BoundingBoxXYZ rb = rebar.get_BoundingBox(view) ?? rebar.get_BoundingBox(null);
+                    if (rb == null) continue;
+                    XYZ anchor = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (rb.Min + rb.Max) * 0.5);
+                    double au = anchor.DotProduct(right);
+                    double av = anchor.DotProduct(up);
+                    if (au < minU) minU = au;
+                    if (au > maxU) maxU = au;
+                    items.Add(Tuple.Create(rebar, anchor, new global::KStruct.Core.RebarTagAnchor2D
+                    {
+                        Key = rebar.Id.Value.ToString(),
+                        U = au,
+                        V = av
+                    }));
+                }
+                if (items.Count == 0) return 0;
+                if (maxU <= minU) maxU = minU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
+
+                // Match Column/Footing paper-space spacing: 6 mm outside edge, 5 mm vertical pitch.
+                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                var layouts = global::KStruct.Core.RebarTagLayoutPolicy.Create(
+                    items.Select(x => x.Item3), minU, maxU, paperOffset, paperSpacing, global::KStruct.Core.RebarTagSideMode.Auto);
+
+                for (int i = 0; i < items.Count; i++)
+                {
+                    var rebar = items[i].Item1;
+                    XYZ anchor = items[i].Item2;
+                    var layout = layouts[i];
+                    XYZ head = anchor + right * (layout.HeadU - layout.AnchorU) + up * (layout.HeadV - layout.AnchorV);
+                    var reference = new Reference(rebar);
                     try
                     {
-                        BoundingBoxXYZ rb = rebars[i].get_BoundingBox(view) ?? rebars[i].get_BoundingBox(null);
-                        if (rb == null) continue;
-                        XYZ mid = (rb.Min + rb.Max) * 0.5;
-                        XYZ tagPos = mid + view.UpDirection * (i % 2 == 0 ? offset : -offset) + view.RightDirection * (offset * 0.5 * ((i / 2) % 2 == 0 ? 1 : -1));
-                        IndependentTag.Create(doc, tagSymbol.Id, view.Id, new Reference(rebars[i]), true, TagOrientation.Horizontal, tagPos);
+                        IndependentTag tag = IndependentTag.Create(
+                            doc, tagSymbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
+                        if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                            global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
+                        else
+                            tag.TagHeadPosition = head;
                         count++;
                     }
                     catch (Exception ex)
                     {
-                        if (warnings.Count < 8) warnings.Add(view.Name + " (rebar " + rebars[i].Id.Value + "): " + ex.Message);
+                        if (warnings.Count < 8) warnings.Add(view.Name + " (rebar " + rebar.Id.Value + "): " + ex.Message);
                     }
                 }
             }
