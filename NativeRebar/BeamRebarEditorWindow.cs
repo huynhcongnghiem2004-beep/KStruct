@@ -1120,6 +1120,8 @@ namespace SDK_HD.KStruct.NativeRebar
                         "Số thanh", selectedCountCombo,
                         "Điểm bắt đầu (mm)", selectedStartBox,
                         "Điểm kết thúc (mm)", selectedEndBox,
+                        "Móc trái", selectedLeftHookCombo,
+                        "Móc phải", selectedRightHookCombo,
                         selectedHookDownLabel, selectedHookDownBox
                     }),
                     inlineDeleteAdditionalButton,
@@ -1189,7 +1191,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 titleStack.Children.Add(rule);
                 titleStack.Children.Add(subtitleBlock);
 
-                var row = new DockPanel { Margin = new Thickness(2, 2, 2, 10) };
+                var row = new DockPanel { Margin = new Thickness(2, 1, 2, 6) };
                 DockPanel.SetDock(badge, Dock.Left);
                 row.Children.Add(badge);
                 row.Children.Add(titleStack);
@@ -1226,7 +1228,7 @@ namespace SDK_HD.KStruct.NativeRebar
                 VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
 
-            var sheetBody = new StackPanel { Margin = new Thickness(12, 12, 12, 6) };
+            var sheetBody = new StackPanel { Margin = new Thickness(10, 8, 10, 4) };
             sheetBody.Children.Add(MakeViewportCrop(beamCanvas));
             sheetBody.Children.Add(MakeViewportTitle("1", "MẶT CẮT DỌC DẦM", elevationMetaText));
             sheetBody.Children.Add(MakeViewportCrop(sectionScroll));
@@ -1382,12 +1384,32 @@ namespace SDK_HD.KStruct.NativeRebar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(4)
             };
             var main = new Grid();
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280), MinWidth = 260 });
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 380 });
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300), MinWidth = 280 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(268), MinWidth = 220 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 360 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(286), MinWidth = 230 });
+            GridSplitter MakeSplitter(int column)
+            {
+                var splitter = new GridSplitter
+                {
+                    Width = 4,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    ResizeDirection = GridResizeDirection.Columns,
+                    ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                    Cursor = Cursors.SizeWE,
+                    ToolTip = "Kéo để điều chỉnh bề rộng khung vẽ"
+                };
+                splitter.SetResourceReference(WpfControl.BackgroundProperty, "ThemeBorder");
+                Grid.SetColumn(splitter, column);
+                return splitter;
+            }
             Grid.SetColumn(leftScroll, 0); main.Children.Add(leftScroll);
-            Grid.SetColumn(previewGrid, 1); main.Children.Add(previewGrid);
-            Grid.SetColumn(inspectorScroll, 2); main.Children.Add(inspectorScroll);
+            main.Children.Add(MakeSplitter(1));
+            Grid.SetColumn(previewGrid, 2); main.Children.Add(previewGrid);
+            main.Children.Add(MakeSplitter(3));
+            Grid.SetColumn(inspectorScroll, 4); main.Children.Add(inspectorScroll);
 
             var footerPanel = new DockPanel { Margin = new Thickness(10, 6, 12, 6), LastChildFill = false };
             var footer = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = footerPanel };
@@ -1594,7 +1616,9 @@ namespace SDK_HD.KStruct.NativeRebar
                     defaults?.PreviewBeamSections, showBreakLines, breakLineSegments);
                 // Both elevation and section gallery are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
-                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections, isDark);
+                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections, isDark,
+                    zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
+                    Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000), previewSupports);
                 string tieSummary = tieRow?.Type != null
                     ? ShortType(tieRow.Type) + "@" + (zoned
                         ? Number(endSpacingBox.Text, 100).ToString("0") + "/" + Number(middleSpacingBox.Text, 200).ToString("0")
@@ -2041,13 +2065,22 @@ namespace SDK_HD.KStruct.NativeRebar
                     : string.Join("\n", errors);
                 if (valid)
                 {
+                    var okBrush = isDark ? BeamUiTheme.Brush("#4ADE80") : BeamUiTheme.Brush("#15803D");
                     verificationSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
                     validationText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
+                    verificationCard.Header = "● Kiểm tra nhanh · Hợp lệ";
+                    verificationCard.Foreground = okBrush;
+                    validationStep.Header = "4. Kiểm tra · Hợp lệ";
+                    validationStep.Foreground = okBrush;
                 }
                 else
                 {
                     var errBrush = isDark ? BeamUiTheme.Brush("#F87171") : Brushes.Firebrick;
                     verificationSummary.Foreground = validationText.Foreground = errBrush;
+                    verificationCard.Header = "● Kiểm tra nhanh · " + errors.Count + " lỗi";
+                    verificationCard.Foreground = errBrush;
+                    validationStep.Header = "4. Kiểm tra · " + errors.Count + " lỗi";
+                    validationStep.Foreground = errBrush;
                 }
                 verificationCard.IsExpanded = true;
                 footerStatus.Text = valid ? "Dữ liệu cơ bản hợp lệ · chưa kiểm tra trong Revit." : "Cần sửa dữ liệu trước khi tạo.";
@@ -2060,6 +2093,10 @@ namespace SDK_HD.KStruct.NativeRebar
                     verificationSummary.Text = validationText.Text = "Dữ liệu đã thay đổi — bấm Kiểm tra.";
                     verificationSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
                     validationText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
+                    verificationCard.Header = "Kiểm tra nhanh";
+                    verificationCard.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
+                    validationStep.Header = "4. Kiểm tra";
+                    validationStep.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
                 };
             validationStep.Expanded += (sender, args) => {
                 if (ReferenceEquals(args.OriginalSource, validationStep)) CheckInputs();
@@ -2257,7 +2294,10 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static void DrawAlignedSectionGallery(Canvas canvas, IList<BarRow> rows,
             IList<SectionMarker> stations, double beamLengthMm, double widthMm, double heightMm,
-            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null, bool isDark = false)
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null, bool isDark = false,
+            bool useZonedTies = false, double tieSpacingMm = 150, double tieEndSpacingMm = 100,
+            double tieMiddleSpacingMm = 200, double tieEndZoneLengthMm = 1000,
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> supports = null)
         {
             canvas.Children.Clear();
             var cardBg = isDark ? new SolidColorBrush(Color.FromRgb(31, 41, 55)) : Ivory;
@@ -2266,14 +2306,16 @@ namespace SDK_HD.KStruct.NativeRebar
             var coordBrush = isDark ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) : Earth;
             var topNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
             var bottomNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
+            var primarySupports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Móng giao")).ToList();
             var cuts = (stations ?? new List<SectionMarker>()).Where(x =>
                 x != null && !double.IsNaN(x.Station) && !double.IsInfinity(x.Station) &&
                 x.Station >= 0 && x.Station <= beamLengthMm).ToList();
             double canvasWidth = Math.Max(300, (canvas.Parent as ScrollViewer)?.ViewportWidth ?? canvas.ActualWidth);
             if (cuts.Count == 0)
             {
-                canvas.Height = 66;
-                AddCanvasText(canvas, "Chưa có mặt cắt khác nhau trong phạm vi dầm.", 16, 20, headingBrush, 12);
+                canvas.Height = 60;
+                AddCanvasText(canvas, "Chưa có mặt cắt khác nhau trong phạm vi dầm.", 16, 18, headingBrush, 12);
                 return;
             }
             var sectionGroups = cuts.GroupBy(marker => marker.Label, StringComparer.Ordinal)
@@ -2283,10 +2325,10 @@ namespace SDK_HD.KStruct.NativeRebar
                 }).ToList();
             // Independent horizontal gallery: cards follow their section order,
             // not the X coordinates of cutting stations in the beam elevation.
-            const double cardWidth = 142;
-            const double cardHeight = 232;
-            const double gap = 12;
-            const double margin = 12;
+            const double cardWidth = 144;
+            const double cardHeight = 218;
+            const double gap = 10;
+            const double margin = 10;
             double requiredWidth = 2 * margin + sectionGroups.Count * cardWidth + Math.Max(0, sectionGroups.Count - 1) * gap;
             canvas.Width = Math.Max(canvasWidth, requiredWidth);
             for (int i = 0; i < sectionGroups.Count; i++)
@@ -2294,7 +2336,13 @@ namespace SDK_HD.KStruct.NativeRebar
                 var group = sectionGroups[i];
                 double station = group.Stations[0];
                 double x = margin + i * (cardWidth + gap);
-                double y = 12;
+                double y = 8;
+                bool nearSupport = primarySupports.Any(s =>
+                    station >= s.StartMm - Math.Max(250, tieEndZoneLengthMm) &&
+                    station <= s.EndMm + Math.Max(250, tieEndZoneLengthMm));
+                double activeSpacing = useZonedTies
+                    ? (nearSupport ? tieEndSpacingMm : tieMiddleSpacingMm)
+                    : tieSpacingMm;
                 var actual = (beamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>())
                     .FirstOrDefault(section => section != null && station >= section.StartMm && station <= section.EndMm);
                 double sectionWidth = actual?.WidthMm > 0 ? actual.WidthMm : widthMm;
@@ -2308,22 +2356,38 @@ namespace SDK_HD.KStruct.NativeRebar
                     profile.Add(new BarRow { Key = row.Key, Caption = row.Caption, Count = count,
                         Type = crossing.FirstOrDefault()?.Type ?? row.Type });
                 }
-                // No dashed station leader: sections form one continuous row.
                 // Keep labels at their native readable size; overflow scrolls in the gallery.
                 var cardContent = new Canvas { Width = cardWidth, Height = cardHeight, Background = Brushes.Transparent };
                 cardContent.Children.Add(new Rectangle { Width = cardWidth - 2, Height = cardHeight - 2,
                     RadiusX = 8, RadiusY = 8, Stroke = cardStroke, StrokeThickness = 1,
                     Fill = cardBg });
-                AddCanvasText(cardContent, group.Marker.Label, 11, 8, headingBrush, 11.5);
+                AddCanvasText(cardContent, group.Marker.Label, 11, 7, headingBrush, 11.5);
+                var zoneBadge = new Border
+                {
+                    Padding = new Thickness(5, 1, 5, 1),
+                    CornerRadius = new CornerRadius(3),
+                    Background = nearSupport
+                        ? (isDark ? new SolidColorBrush(Color.FromRgb(69, 26, 3)) : new SolidColorBrush(Color.FromRgb(254, 243, 199)))
+                        : (isDark ? new SolidColorBrush(Color.FromRgb(30, 58, 138)) : new SolidColorBrush(Color.FromRgb(239, 246, 255))),
+                    Child = new TextBlock
+                    {
+                        Text = nearSupport ? "GỐI" : "NHỊP",
+                        FontSize = 8,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = nearSupport ? coordBrush : headingBrush
+                    }
+                };
+                Canvas.SetRight(zoneBadge, 9); Canvas.SetTop(zoneBadge, 7);
+                cardContent.Children.Add(zoneBadge);
                 AddCanvasText(cardContent, "X = " + string.Join(" / ", group.Stations.Select(value => value.ToString("0"))) + " mm",
-                    11, 24, coordBrush, 8.5);
-                var sectionDiagram = new Canvas { Width = 86, Height = 110, Background = Brushes.Transparent };
+                    11, 22, coordBrush, 8.5);
+                var sectionDiagram = new Canvas { Width = 86, Height = 104, Background = Brushes.Transparent };
                 DrawQuickSection(sectionDiagram, profile, sectionWidth, sectionHeight, isDark);
-                Canvas.SetLeft(sectionDiagram, (cardWidth - 86) * 0.5); Canvas.SetTop(sectionDiagram, 38);
+                Canvas.SetLeft(sectionDiagram, (cardWidth - 86) * 0.5); Canvas.SetTop(sectionDiagram, 33);
                 cardContent.Children.Add(sectionDiagram);
                 AddCanvasText(cardContent, sectionWidth.ToString("0") + " × " +
-                    sectionHeight.ToString("0") + " mm", 11, 152, headingBrush, 10);
-                cardContent.Children.Add(new Line { X1 = 11, X2 = cardWidth - 11, Y1 = 169, Y2 = 169,
+                    sectionHeight.ToString("0") + " mm", 11, 141, headingBrush, 9.5);
+                cardContent.Children.Add(new Line { X1 = 11, X2 = cardWidth - 11, Y1 = 157, Y2 = 157,
                     Stroke = cardStroke, StrokeThickness = 0.7 });
                 int reviewTag = 1;
                 var noteRows = profile.Where(item => item.Key == "tie"
@@ -2334,9 +2398,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 foreach (BarRow row in noteRows)
                 {
                     string reviewText = row.Key == "tie"
-                        ? reviewTag + ": Đai " + ShortType(row.Type)
+                        ? reviewTag + ": Đai " + ShortType(row.Type) + "@" + activeSpacing.ToString("0")
                         : reviewTag + ": " + row.Count + ShortType(row.Type);
-                    AddCanvasText(cardContent, reviewText, 11, 174 + (reviewTag - 1) * 13,
+                    AddCanvasText(cardContent, reviewText, 11, 162 + (reviewTag - 1) * 13,
                         row.Key.StartsWith("bottom") ? bottomNoteBrush : topNoteBrush, 8.5);
                     reviewTag++;
                 }
@@ -2344,7 +2408,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     Stretch = Stretch.Uniform, Child = cardContent };
                 Canvas.SetLeft(card, x); Canvas.SetTop(card, y); canvas.Children.Add(card);
             }
-            canvas.Height = cardHeight + 24;
+            canvas.Height = cardHeight + 16;
         }
 
         private static void DrawSectionGallery(Canvas canvas, IList<BarRow> rows, IList<double> stations,
