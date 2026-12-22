@@ -612,8 +612,9 @@ namespace SDK_HD.KStruct.NativeRebar
                     }
                 }
                 int columns = previewSupports.Count(s => s.Kind == "Cột giao"), framing = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
+                int mainGirders = previewSupports.Count(s => s.Kind == "Dầm chính gối");
                 int footings = previewSupports.Count(s => s.Kind == "Móng giao");
-                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {framing} dầm phụ";
+                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {mainGirders} dầm chính, {framing} dầm phụ";
                 status.Text = beamWidthMm.ToString("0") + "×" + beamHeightMm.ToString("0") + " mm   ·   L=" + beamLengthMm.ToString("0") + " mm   ·   " + junctionSummary;
                 }
                 catch (Exception previewError)
@@ -991,10 +992,10 @@ namespace SDK_HD.KStruct.NativeRebar
             IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> previewSupports =
                 defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>();
             var spanNodes = new List<double> { 0, beamLengthMm };
-            // Only columns and walls act as structural supports ("gối") that define spans for cutting rebar.
-            // Intersecting secondary beams ("Dầm phụ giao") only receive a50 strengthening stirrups.
+            // Columns, walls, and supporting main girders act as structural supports ("gối") that define spans.
+            // Intersecting secondary beams ("Dầm phụ giao", explicitly picked) only receive a50 strengthening stirrups.
             foreach (var support in previewSupports
-                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao"))
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao" || s.Kind == "Dầm chính gối"))
                 .OrderBy(s => s.StartMm))
             {
                 double center = (support.StartMm + support.EndMm) * 0.5;
@@ -1876,6 +1877,7 @@ namespace SDK_HD.KStruct.NativeRebar
                         : Number(tieSpacingBox.Text, 150).ToString("0"))
                     : "Ø8";
                 elevationMetaText.Text = "Tỷ lệ 1:25 · Đai: " + tieSummary +
+                    (mainGirderCount > 0 ? " · Dầm chính gối: " + mainGirderCount : "") +
                     " · Dầm phụ giao: " + secondaryBeamCount +
                     " · Chọn trực tiếp thanh thép hoặc kéo đầu thanh để sửa";
                 string breakStatus = !showBreakLines

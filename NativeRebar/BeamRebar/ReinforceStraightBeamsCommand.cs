@@ -1079,7 +1079,6 @@ namespace SDK_HD.KStruct.NativeRebar
                     candidate.SuperComponent == null;
                 if (!isColumn && !isBeam && !isFooting) continue;
                 bool isExplicitSecondary = isBeam && explicitSecondary != null && explicitSecondary.Contains(candidate.Id);
-                if (isBeam && explicitSecondary != null && !isExplicitSecondary) continue;
                 double matchTol = isExplicitSecondary
                     ? UnitUtils.ConvertToInternalUnits(150, UnitTypeId.Millimeters)
                     : tol;
