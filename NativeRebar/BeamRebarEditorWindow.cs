@@ -234,7 +234,7 @@ namespace SDK_HD.KStruct.NativeRebar
             var showImage = new CheckBox { Content = "Toggle hình ảnh", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
             var zoneRadio = new RadioButton { Content = "Chia vùng", GroupName = "TieMode", IsChecked = defaults == null || defaults.UseZonedTies, Margin = new Thickness(6, 0, 0, 0) };
             var uniformRadio = new RadioButton { Content = "Phân bố đều", GroupName = "TieMode", IsChecked = defaults != null && !defaults.UseZonedTies, Margin = new Thickness(6, 0, 0, 0) };
-            var coverBox = Input(defaults?.CoverMm ?? 30, 74);
+            var coverBox = Input(defaults?.CoverMm > 0 ? defaults.CoverMm : 30, 74);
             var layerGapBox = Input(defaults?.LongitudinalLayerSpacingMm > 0 ? defaults.LongitudinalLayerSpacingMm : 30, 74);
             var tieSpacingBox = Input(defaults?.TieSpacingMm ?? 150, 74);
             var stirrupOffsetBox = Input(defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50, 74);
@@ -781,7 +781,7 @@ namespace SDK_HD.KStruct.NativeRebar
             uniformCanvas.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
             var zonedCanvas = new Canvas { Height = 54, ClipToBounds = true };
             zonedCanvas.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
-            var coverBox = Input(defaults?.CoverMm ?? 30, 90);
+            var coverBox = Input(defaults?.CoverMm > 0 ? defaults.CoverMm : 30, 90);
             var layerGapBox = Input(defaults?.LongitudinalLayerSpacingMm > 0 ? defaults.LongitudinalLayerSpacingMm : 30, 90);
 
             var tieSpacingBox = Input(defaults?.TieSpacingMm > 0 ? defaults.TieSpacingMm : 150, 90);
@@ -794,11 +794,13 @@ namespace SDK_HD.KStruct.NativeRebar
             var tieCombo = MakeTypeCombo(types, tieRow);
             var title = new TextBlock { Text = "KSTRUCT   |   Tạo thép dầm", FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White };
             int secondaryBeamCount = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
+            int mainGirderCount = previewSupports.Count(s => s.Kind == "Dầm chính gối");
             var subtitle = new TextBlock
             {
                 Text = "Dầm · " + previewSpans.Count + " nhịp · " + beamWidthMm.ToString("0") + " × " +
                     beamHeightMm.ToString("0") + " mm · L = " + beamLengthMm.ToString("0") + " mm · " +
                     $"Cột: {previewSupports.Count(s => s.Kind == "Cột giao")} · Móng: {previewSupports.Count(s => s.Kind == "Móng giao")} · " +
+                    (mainGirderCount > 0 ? "Dầm chính gối: " + mainGirderCount + " · " : "") +
                     (secondaryBeamCount > 0 ? "Dầm phụ giao: " + secondaryBeamCount : "Không có dầm phụ giao") +
                     " · Chọn thanh trên sơ đồ để sửa trực tiếp",
                 Foreground = new SolidColorBrush(Color.FromRgb(236, 215, 196)), Margin = new Thickness(0, 3, 0, 0),
@@ -822,9 +824,9 @@ namespace SDK_HD.KStruct.NativeRebar
             var spanStatus = new TextBlock
             {
                 Text = "Đang xem toàn dầm · thông số thanh theo chiều dài dầm",
-                Foreground = new SolidColorBrush(Color.FromRgb(72, 96, 134)),
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0)
             };
+            spanStatus.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
             var barLayerSelector = new ComboBox
             {
                 Width = 230, Height = 30,
@@ -844,10 +846,15 @@ namespace SDK_HD.KStruct.NativeRebar
             var selectedRightXBox = Input(activePreviewRow.RightHookMm, 100);
             var selectedPositionBox = Input(activePreviewRow.Position, 100);
             var selectedHookDownBox = Input(activePreviewRow.HookDownMm, 100);
-            var inlineDeleteAdditionalButton = Button("Xóa", 58);
-            inlineDeleteAdditionalButton.Foreground = Brushes.Firebrick;
+            var inlineDeleteAdditionalButton = Button("Xóa nhóm gia cường đang chọn", 0);
+            inlineDeleteAdditionalButton.Width = double.NaN;
+            inlineDeleteAdditionalButton.HorizontalAlignment = HorizontalAlignment.Stretch;
+            inlineDeleteAdditionalButton.Height = 32;
+            inlineDeleteAdditionalButton.Margin = new Thickness(2, 6, 2, 2);
+            inlineDeleteAdditionalButton.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
             inlineDeleteAdditionalButton.ToolTip = "Xóa nhóm thép gia cường đang chọn trên sơ đồ";
-            var selectedHookDownLabel = new TextBlock { Text = "Chiều dài móc (mm)", Foreground = new SolidColorBrush(Color.FromRgb(77, 107, 158)), Margin = new Thickness(4, 5, 5, 5) };
+            var selectedHookDownLabel = new TextBlock { Text = "Chiều dài móc (mm)", Margin = new Thickness(3, 8, 5, 5) };
+            selectedHookDownLabel.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
             Action syncSelectedBarEditor = () =>
             {
                 BarGeometry bar = CurrentGeometry(activePreviewRow);
@@ -926,10 +933,10 @@ namespace SDK_HD.KStruct.NativeRebar
             var pickSecondaryButton = Button("Chọn dầm phụ giao (đai a50)…", 0);
             pickSecondaryButton.Width = double.NaN;
             pickSecondaryButton.HorizontalAlignment = HorizontalAlignment.Stretch;
-            pickSecondaryButton.Height = 42;
-            pickSecondaryButton.Margin = new Thickness(0, 4, 0, 8);
-            pickSecondaryButton.Background = PaleNavy;
-            pickSecondaryButton.Foreground = Blue;
+            pickSecondaryButton.Height = 38;
+            pickSecondaryButton.Margin = new Thickness(0, 4, 0, 6);
+            pickSecondaryButton.SetResourceReference(WpfControl.BackgroundProperty, "ThemeBlueSurface");
+            pickSecondaryButton.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
             pickSecondaryButton.ToolTip = "Tạm đóng cửa sổ, pick nhiều dầm phụ vuông góc để bố trí đai gia cường a50 (vùng b + 2h), rồi mở lại preview.";
             supportPanel.Children.Add(pickSecondaryButton);
             var secondaryList = previewSupports.Where(s => s.Kind == "Dầm phụ giao" || s.Kind == "Dầm giao").ToList();
@@ -1010,10 +1017,15 @@ namespace SDK_HD.KStruct.NativeRebar
                 toggle.Unchecked += (s, e) => { if (syncingQuickControls) return; count.IsEnabled = false; row.Count = 0; refreshLayerChoices(); redraw?.Invoke(); };
             }
             additionalBarPanel.Children.Add(supportPanel);
-            additionalBarPanel.Children.Add(new TextBlock {
+            var presetHintText = new TextBlock
+            {
                 Text = "Bố trí gối và nhịp theo mẫu, sau đó chọn từng nhóm trên sơ đồ để chỉnh.",
-                TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(8)
-            });
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11,
+                Margin = new Thickness(6, 4, 6, 4)
+            };
+            presetHintText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+            additionalBarPanel.Children.Add(presetHintText);
 
             var tieGrid = new Grid();
             tieGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -1035,29 +1047,37 @@ namespace SDK_HD.KStruct.NativeRebar
             endSpacingBox.Width = middleSpacingBox.Width = zoneLengthBox.Width = 78;
             var zoneFields = new Grid { Margin = new Thickness(4, 5, 0, 0) };
             for (int i = 0; i < 3; i++) zoneFields.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var endSpacingPanel = new StackPanel { Children = { new TextBlock { Text = "Bước đầu\n(mm)", TextWrapping = TextWrapping.Wrap }, endSpacingBox } };
-            var middleSpacingPanel = new StackPanel { Children = { new TextBlock { Text = "Bước giữa\n(mm)", TextWrapping = TextWrapping.Wrap }, middleSpacingBox } };
-            var zoneLengthPanel = new StackPanel { Children = { new TextBlock { Text = "Vùng đầu\n(mm)", TextWrapping = TextWrapping.Wrap }, zoneLengthBox } };
+            var endSpacingPanel = new StackPanel { Margin = new Thickness(0, 0, 5, 0), Children = { new TextBlock { Text = "Bước đầu\n(mm)", TextWrapping = TextWrapping.Wrap, FontSize = 11 }, endSpacingBox } };
+            var middleSpacingPanel = new StackPanel { Margin = new Thickness(0, 0, 5, 0), Children = { new TextBlock { Text = "Bước giữa\n(mm)", TextWrapping = TextWrapping.Wrap, FontSize = 11 }, middleSpacingBox } };
+            var zoneLengthPanel = new StackPanel { Children = { new TextBlock { Text = "Vùng đầu\n(mm)", TextWrapping = TextWrapping.Wrap, FontSize = 11 }, zoneLengthBox } };
             endSpacingBox.Width = middleSpacingBox.Width = zoneLengthBox.Width = double.NaN;
+            endSpacingBox.Margin = middleSpacingBox.Margin = zoneLengthBox.Margin = new Thickness(0, 3, 0, 3);
             Grid.SetColumn(endSpacingPanel, 0); zoneFields.Children.Add(endSpacingPanel);
             Grid.SetColumn(middleSpacingPanel, 1); zoneFields.Children.Add(middleSpacingPanel);
             Grid.SetColumn(zoneLengthPanel, 2); zoneFields.Children.Add(zoneLengthPanel);
             AddQuickCell(tieGrid, zoneFields, 2, 0, 1, 2);
             var uniformFields = new StackPanel
             {
-                Orientation = Orientation.Horizontal, Margin = new Thickness(4, 5, 0, 0),
-                Children = { new TextBlock { Text = "Bước đai (mm)", VerticalAlignment = VerticalAlignment.Center }, tieSpacingBox }
+                Orientation = Orientation.Horizontal, Margin = new Thickness(4, 8, 0, 0),
+                Children = { new TextBlock { Text = "Bước đai đều (mm)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }, tieSpacingBox }
             };
             AddQuickCell(tieGrid, uniformFields, 3, 0, 1, 2);
+            var tieNoteText = new TextBlock
+            {
+                Text = "Giao dầm phụ: dầm chính dùng vùng b + 2h; dầm phụ dùng đoạn h/3. Bước theo vùng đầu đai, số lượng cần kiểm tra theo phản lực thiết kế.",
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 11,
+                Margin = new Thickness(2, 0, 2, 8)
+            };
+            tieNoteText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
             var tieCard = Card(new StackPanel
             {
                 Children = {
-                    new TextBlock { Text = "Thép đai", FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 2, 8) },
-                    new TextBlock { Text = "Giao dầm phụ: dầm chính dùng vùng b + 2h; dầm phụ dùng đoạn h/3. Bước theo vùng đầu đai, số lượng cần kiểm tra theo phản lực thiết kế.",
-                        TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(2, 0, 2, 8) },
+                    new TextBlock { Text = "Thép đai", FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(2, 0, 2, 6) },
+                    tieNoteText,
                     tieGrid
                 }
-            }, new Thickness(12));
+            }, new Thickness(10));
             var commonCard = Card(new StackPanel
             {
                 Children =
@@ -1103,9 +1123,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             leftScroll.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeWindow");
 
-            var selectedDiagramHint = new TextBlock { Text = "Chọn thanh trên sơ đồ để sửa",
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(5) };
-            selectedDiagramHint.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            var selectedDiagramHint = new TextBlock { Text = "Chọn thanh trên sơ đồ để sửa hoặc kéo đầu thanh.",
+                TextWrapping = TextWrapping.Wrap, FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(4, 4, 4, 2) };
+            selectedDiagramHint.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
             var selectedBarInfoCard = Card(new StackPanel
             {
                 Children =
@@ -1117,48 +1137,181 @@ namespace SDK_HD.KStruct.NativeRebar
                         "Số thanh", selectedCountCombo,
                         "Điểm bắt đầu (mm)", selectedStartBox,
                         "Điểm kết thúc (mm)", selectedEndBox,
-                        selectedHookDownLabel, selectedHookDownBox,
-                        "", new StackPanel { Children = { inlineDeleteAdditionalButton, selectedDiagramHint } }
-                    })
+                        "Móc trái", selectedLeftHookCombo,
+                        "Móc phải", selectedRightHookCombo,
+                        selectedHookDownLabel, selectedHookDownBox
+                    }),
+                    inlineDeleteAdditionalButton,
+                    selectedDiagramHint
                 }
             }, new Thickness(8));
-            // Keep the elevation responsive; only the section gallery scrolls horizontally.
+            // Unified Revit Sheet + Interactive Review view:
+            // Keeps beamCanvas directly interactive (individual bar click, handle drag,
+            // pan/zoom, span badges) inside a Revit 2024 sheet/viewport frame.
             beamCanvas.Height = 380;
-            var combinedPreview = new StackPanel();
-            combinedPreview.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
-            combinedPreview.Children.Add(beamCanvas);
-            var sectionHeadingText = new TextBlock { Text = "MẶT CẮT THEO VỊ TRÍ TRÊN DẦM",
-                FontWeight = FontWeights.Bold, FontSize = 13 };
-            sectionHeadingText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
-            var sectionHeading = new Border
+
+            Border MakeViewportCrop(UIElement inner)
             {
-                Padding = new Thickness(12, 8, 12, 8),
-                BorderThickness = new Thickness(0, 1, 0, 1),
-                Child = sectionHeadingText
+                var cropGrid = new Grid { ClipToBounds = true };
+                cropGrid.Children.Add(inner);
+                var dashedBorder = new Rectangle
+                {
+                    Stroke = new SolidColorBrush(Color.FromRgb(59, 130, 246)),
+                    StrokeThickness = 1,
+                    StrokeDashArray = new DoubleCollection { 4, 2 },
+                    Opacity = 0.72,
+                    IsHitTestVisible = false
+                };
+                cropGrid.Children.Add(dashedBorder);
+                return new Border
+                {
+                    Child = cropGrid,
+                    Margin = new Thickness(0, 0, 0, 4)
+                };
+            }
+
+            StackPanel MakeViewportTitle(string number, string titleText, TextBlock subtitleBlock)
+            {
+                var badgeText = new TextBlock
+                {
+                    Text = number,
+                    FontSize = 10,
+                    FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                badgeText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
+                var badge = new Border
+                {
+                    Width = 20,
+                    Height = 20,
+                    CornerRadius = new CornerRadius(10),
+                    BorderThickness = new Thickness(1.2),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = badgeText
+                };
+                badge.SetResourceReference(Border.BorderBrushProperty, "ThemeAccentBorder");
+                badge.SetResourceReference(Border.BackgroundProperty, "ThemeCanvasBg");
+
+                var heading = new TextBlock
+                {
+                    Text = titleText,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 11.5
+                };
+                heading.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
+                var rule = new Border { Height = 1, Margin = new Thickness(0, 2, 0, 2) };
+                rule.SetResourceReference(Border.BackgroundProperty, "ThemeStrong");
+                var titleStack = new StackPanel { MinWidth = 220 };
+                titleStack.Children.Add(heading);
+                titleStack.Children.Add(rule);
+                titleStack.Children.Add(subtitleBlock);
+
+                var row = new DockPanel { Margin = new Thickness(2, 1, 2, 6) };
+                DockPanel.SetDock(badge, Dock.Left);
+                row.Children.Add(badge);
+                row.Children.Add(titleStack);
+                return new StackPanel { Children = { row } };
+            }
+
+            var elevationMetaText = new TextBlock
+            {
+                Text = "Tỷ lệ 1:25",
+                FontSize = 10
             };
-            sectionHeading.SetResourceReference(Border.BackgroundProperty, "ThemeSurface");
-            sectionHeading.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
-            combinedPreview.Children.Add(sectionHeading);
-            var sectionScroll = new ScrollViewer { Content = sectionCanvas,
+            elevationMetaText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+
+            var sectionMetaText = new TextBlock
+            {
+                Text = "Tỷ lệ 1:15",
+                FontSize = 10
+            };
+            sectionMetaText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+
+            var sheetBreaklineText = new TextBlock
+            {
+                Text = "Breakline (project): —",
+                FontSize = 10,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            sheetBreaklineText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+
+            var sectionScroll = new ScrollViewer
+            {
+                Content = sectionCanvas,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            combinedPreview.Children.Add(sectionScroll);
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
+            };
+
+            var sheetBody = new StackPanel { Margin = new Thickness(10, 8, 10, 4) };
+            sheetBody.Children.Add(MakeViewportCrop(beamCanvas));
+            sheetBody.Children.Add(MakeViewportTitle("1", "MẶT CẮT DỌC DẦM", elevationMetaText));
+            sheetBody.Children.Add(MakeViewportCrop(sectionScroll));
+            sheetBody.Children.Add(MakeViewportTitle("2", "MẶT CẮT THEO VỊ TRÍ TRÊN DẦM", sectionMetaText));
+
+            var titleBlockGrid = new Grid();
+            titleBlockGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            titleBlockGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            titleBlockGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            titleBlockGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            Border MakeTitleCell(string caption, string value, bool accent = false)
+            {
+                var c = new TextBlock { Text = caption, FontSize = 8.5, FontWeight = FontWeights.SemiBold };
+                c.SetResourceReference(TextBlock.ForegroundProperty, "ThemeSubtle");
+                var v = new TextBlock { Text = value, FontSize = 10.5, FontWeight = FontWeights.Bold };
+                v.SetResourceReference(TextBlock.ForegroundProperty, accent ? "ThemeBlueHeading" : "ThemeStrong");
+                var b = new Border
+                {
+                    Padding = new Thickness(10, 5, 12, 5),
+                    BorderThickness = new Thickness(0, 0, 1, 0),
+                    Child = new StackPanel { Children = { c, v } }
+                };
+                b.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+                return b;
+            }
+
+            var cellBrand = MakeTitleCell("KSTRUCT", "REVIT 2024 SIM", true);
+            var cellName = MakeTitleCell("TÊN BẢN VẼ", "THEP DAM");
+            var cellMeta = MakeTitleCell("MÃ · TỶ LỆ", "KC-D01 · 1:25 / 1:15");
+            var cellBreak = new Border { Padding = new Thickness(10, 5, 10, 5), Child = sheetBreaklineText };
+            Grid.SetColumn(cellBrand, 0); titleBlockGrid.Children.Add(cellBrand);
+            Grid.SetColumn(cellName, 1); titleBlockGrid.Children.Add(cellName);
+            Grid.SetColumn(cellMeta, 2); titleBlockGrid.Children.Add(cellMeta);
+            Grid.SetColumn(cellBreak, 3); titleBlockGrid.Children.Add(cellBreak);
+
+            var sheetTitleBlock = new Border
+            {
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Child = titleBlockGrid
+            };
+            sheetTitleBlock.SetResourceReference(Border.BackgroundProperty, "ThemeSurface");
+            sheetTitleBlock.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+
+            var sheetDock = new DockPanel();
+            DockPanel.SetDock(sheetTitleBlock, Dock.Bottom);
+            sheetDock.Children.Add(sheetTitleBlock);
+            sheetDock.Children.Add(sheetBody);
+
+            var sheetFrame = new Border
+            {
+                BorderThickness = new Thickness(1.2),
+                CornerRadius = new CornerRadius(3),
+                Margin = new Thickness(8),
+                Child = sheetDock
+            };
+            sheetFrame.SetResourceReference(Border.BackgroundProperty, "ThemeCanvasBg");
+            sheetFrame.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+
             var combinedScroll = new ScrollViewer
             {
-                Content = combinedPreview, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = sheetFrame,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
-            var beamTab = new TabItem { Header = "Toàn nhịp + Mặt cắt", Content = combinedScroll };
-            var revitSimCanvas = new Canvas { Background = Brushes.White, MinWidth = 680, MinHeight = 520 };
-            var revitSimScroll = new ScrollViewer
-            {
-                Content = revitSimCanvas,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = Brushes.White
-            };
-            var revitSimTab = new TabItem { Header = "Giả lập Revit", Content = revitSimScroll };
-            var previewTabs = new TabControl { Items = { beamTab, revitSimTab }, Margin = new Thickness(4) };
+            combinedScroll.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "ThemeWindow");
             var spanTools = new WrapPanel { Margin = new Thickness(4) };
             spanTools.Children.Add(fitAllButton); spanTools.Children.Add(spanSelector);
             spanTools.Children.Add(zoomOutButton); spanTools.Children.Add(zoomInButton);
@@ -1205,11 +1358,11 @@ namespace SDK_HD.KStruct.NativeRebar
             previewGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             previewGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             Grid.SetRow(previewHeader, 0); previewGrid.Children.Add(previewHeader);
-            Grid.SetRow(previewTabs, 1); previewGrid.Children.Add(previewTabs);
+            Grid.SetRow(combinedScroll, 1); previewGrid.Children.Add(combinedScroll);
 
-            var inspectorHeader = new StackPanel { Margin = new Thickness(14, 14, 12, 10) };
-            inspectorHeader.Children.Add(new Border { Height = 4, Background = Earth,
-                CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 0, 12) });
+            var inspectorHeader = new StackPanel { Margin = new Thickness(10, 10, 10, 6) };
+            inspectorHeader.Children.Add(new Border { Height = 3, Background = Earth,
+                CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 0, 0, 8) });
             var inspectorTitle = new TextBlock
             {
                 Text = "THANH ĐANG CHỌN",
@@ -1248,36 +1401,58 @@ namespace SDK_HD.KStruct.NativeRebar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(4)
             };
             var main = new Grid();
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280), MinWidth = 260 });
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 380 });
-            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300), MinWidth = 280 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(268), MinWidth = 220 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 360 });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4) });
+            main.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(286), MinWidth = 230 });
+            GridSplitter MakeSplitter(int column)
+            {
+                var splitter = new GridSplitter
+                {
+                    Width = 4,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    VerticalAlignment = VerticalAlignment.Stretch,
+                    ResizeDirection = GridResizeDirection.Columns,
+                    ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                    Cursor = Cursors.SizeWE,
+                    ToolTip = "Kéo để điều chỉnh bề rộng khung vẽ"
+                };
+                splitter.SetResourceReference(WpfControl.BackgroundProperty, "ThemeBorder");
+                Grid.SetColumn(splitter, column);
+                return splitter;
+            }
             Grid.SetColumn(leftScroll, 0); main.Children.Add(leftScroll);
-            Grid.SetColumn(previewGrid, 1); main.Children.Add(previewGrid);
-            Grid.SetColumn(inspectorScroll, 2); main.Children.Add(inspectorScroll);
+            main.Children.Add(MakeSplitter(1));
+            Grid.SetColumn(previewGrid, 2); main.Children.Add(previewGrid);
+            main.Children.Add(MakeSplitter(3));
+            Grid.SetColumn(inspectorScroll, 4); main.Children.Add(inspectorScroll);
 
-            var footer = new DockPanel { Margin = new Thickness(0), LastChildFill = false };
-            footer.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeSurface");
-            var footerStatus = new TextBlock { Text = "Chọn nhóm thép hoặc kéo đầu thanh để chỉnh.", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+            var footerPanel = new DockPanel { Margin = new Thickness(10, 6, 12, 6), LastChildFill = false };
+            var footer = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = footerPanel };
+            footer.SetResourceReference(Border.BackgroundProperty, "ThemeSurface");
+            footer.SetResourceReference(Border.BorderBrushProperty, "ThemeBorder");
+            var footerStatus = new TextBlock { Text = "Chọn nhóm thép hoặc kéo đầu thanh để chỉnh.", TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 12, 0) };
             footerStatus.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
-            DockPanel.SetDock(footerStatus, Dock.Left); footer.Children.Add(footerStatus);
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-            var closeButton = Button("Hủy", 82);
-            var createButton = Button(settingsOnly ? "Lưu cài đặt" : "Tạo cốt thép", 150);
-            var detailsButton = Button("Chỉnh chi tiết", 140);
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            var closeButton = Button("Hủy", 78);
+            var createButton = Button(settingsOnly ? "Lưu cài đặt" : "Tạo cốt thép", 138);
+            var detailsButton = Button("Nâng cao…", 98);
             createButton.Background = Earth; createButton.Foreground = Brushes.White;
             createButton.BorderBrush = Earth; createButton.FontWeight = FontWeights.Bold;
-            createButton.Height = 38;
-            var undoButton = Button("Hoàn tác", 90);
+            createButton.Height = 34;
+            var undoButton = Button("Hoàn tác", 88);
             undoButton.IsEnabled = false;
             undoButton.ToolTip = "Hoàn tác thay đổi gần nhất trong cửa sổ cấu hình.";
-            var checkButton = Button("Kiểm tra", 90);
-            detailsButton.Content = "Nâng cao…"; detailsButton.Width = 100;
+            var checkButton = Button("Kiểm tra", 88);
+            undoButton.Height = detailsButton.Height = checkButton.Height = closeButton.Height = 34;
+            undoButton.Margin = detailsButton.Margin = checkButton.Margin = closeButton.Margin = new Thickness(3, 0, 3, 0);
+            createButton.Margin = new Thickness(6, 0, 0, 0);
             actions.Children.Add(undoButton); actions.Children.Add(detailsButton);
             actions.Children.Add(checkButton); actions.Children.Add(closeButton); actions.Children.Add(createButton);
-            DockPanel.SetDock(actions, Dock.Right); footer.Children.Add(actions);
+            DockPanel.SetDock(actions, Dock.Right); footerPanel.Children.Add(actions);
             // Reserve action space first; status yields on narrow windows.
-            footer.Children.Remove(footerStatus);
-            footer.LastChildFill = true; footer.Children.Add(footerStatus);
+            footerPanel.LastChildFill = true; footerPanel.Children.Add(footerStatus);
             var root = new DockPanel();
             root.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeWindow");
             // Keep the header compact: the beam section description can be very long.
@@ -1456,15 +1631,23 @@ namespace SDK_HD.KStruct.NativeRebar
                     defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
                     Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
                     defaults?.PreviewBeamSections, showBreakLines, breakLineSegments);
-                // Both previews are recomputed from the same edited bar geometry.
+                // Both elevation and section gallery are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
-                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections);
-                RenderRevitSimulation(revitSimCanvas, rows, previewSupports, activePreviewRow, beamLengthMm,
-                    beamWidthMm, beamHeightMm, Number(coverBox.Text, defaults?.CoverMm > 0 ? defaults.CoverMm : 30),
+                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections, isDark,
                     zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
-                    Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000),
-                    defaults?.StirrupSupportOffsetMm > 0 ? defaults.StirrupSupportOffsetMm : 50,
-                    showBreakLines, breakLineFamilyLabel, breakLineSegments, isDark);
+                    Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000), previewSupports);
+                string tieSummary = tieRow?.Type != null
+                    ? ShortType(tieRow.Type) + "@" + (zoned
+                        ? Number(endSpacingBox.Text, 100).ToString("0") + "/" + Number(middleSpacingBox.Text, 200).ToString("0")
+                        : Number(tieSpacingBox.Text, 150).ToString("0"))
+                    : "Ø8";
+                elevationMetaText.Text = "Tỷ lệ 1:25 · Đai: " + tieSummary +
+                    " · Dầm phụ giao: " + secondaryBeamCount +
+                    " · Chọn trực tiếp thanh thép hoặc kéo đầu thanh để sửa";
+                string breakStatus = !showBreakLines
+                    ? "Tắt"
+                    : !string.IsNullOrWhiteSpace(breakLineFamilyLabel) ? breakLineFamilyLabel : "Mặc định";
+                sheetBreaklineText.Text = "Breakline (project): " + breakStatus;
                 recordHistory();
             };
             breakLineSelector.SelectionChanged += (s, e) =>
@@ -1482,17 +1665,6 @@ namespace SDK_HD.KStruct.NativeRebar
             sectionCanvas.SizeChanged += (sender, args) =>
             {
                 if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1)
-                    redraw?.Invoke();
-            };
-            revitSimCanvas.SizeChanged += (sender, args) =>
-            {
-                if (Math.Abs(args.NewSize.Width - args.PreviousSize.Width) > 1 ||
-                    Math.Abs(args.NewSize.Height - args.PreviousSize.Height) > 1)
-                    redraw?.Invoke();
-            };
-            previewTabs.SelectionChanged += (sender, args) =>
-            {
-                if (ReferenceEquals(previewTabs.SelectedItem, revitSimTab))
                     redraw?.Invoke();
             };
             var deleteAdditionalButton = Button("Xóa nhóm gia cường đang chọn", 230);
@@ -1886,7 +2058,10 @@ namespace SDK_HD.KStruct.NativeRebar
                         : maximum;
                     bool good = TryNumber(field.Text, out double value) && !double.IsNaN(value) && !double.IsInfinity(value) &&
                         (inclusiveMinimum ? value >= minimum : value > minimum) && value <= effectiveMax;
-                    field.BorderBrush = good ? BorderBrush : Brushes.Firebrick;
+                    if (good)
+                        field.SetResourceReference(WpfControl.BorderBrushProperty, "ThemeInputBorder");
+                    else
+                        field.BorderBrush = isDark ? BeamUiTheme.Brush("#F87171") : Brushes.Firebrick;
                     if (!good) errors.Add(name + ": nhập số " + (inclusiveMinimum ? "≥ " : "> ") + minimum.ToString("0.##") +
                         (maximum < double.MaxValue ? " và ≤ " + maximum.ToString("0.##") : "") + " mm.");
                 }
@@ -1914,13 +2089,22 @@ namespace SDK_HD.KStruct.NativeRebar
                     : string.Join("\n", errors);
                 if (valid)
                 {
+                    var okBrush = isDark ? BeamUiTheme.Brush("#4ADE80") : BeamUiTheme.Brush("#15803D");
                     verificationSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
                     validationText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
+                    verificationCard.Header = "● Kiểm tra nhanh · Hợp lệ";
+                    verificationCard.Foreground = okBrush;
+                    validationStep.Header = "4. Kiểm tra · Hợp lệ";
+                    validationStep.Foreground = okBrush;
                 }
                 else
                 {
                     var errBrush = isDark ? BeamUiTheme.Brush("#F87171") : Brushes.Firebrick;
                     verificationSummary.Foreground = validationText.Foreground = errBrush;
+                    verificationCard.Header = "● Kiểm tra nhanh · " + errors.Count + " lỗi";
+                    verificationCard.Foreground = errBrush;
+                    validationStep.Header = "4. Kiểm tra · " + errors.Count + " lỗi";
+                    validationStep.Foreground = errBrush;
                 }
                 verificationCard.IsExpanded = true;
                 footerStatus.Text = valid ? "Dữ liệu cơ bản hợp lệ · chưa kiểm tra trong Revit." : "Cần sửa dữ liệu trước khi tạo.";
@@ -1933,6 +2117,10 @@ namespace SDK_HD.KStruct.NativeRebar
                     verificationSummary.Text = validationText.Text = "Dữ liệu đã thay đổi — bấm Kiểm tra.";
                     verificationSummary.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
                     validationText.SetResourceReference(TextBlock.ForegroundProperty, "ThemeText");
+                    verificationCard.Header = "Kiểm tra nhanh";
+                    verificationCard.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
+                    validationStep.Header = "4. Kiểm tra";
+                    validationStep.SetResourceReference(WpfControl.ForegroundProperty, "ThemeBlueHeading");
                 };
             validationStep.Expanded += (sender, args) => {
                 if (ReferenceEquals(args.OriginalSource, validationStep)) CheckInputs();
@@ -2130,17 +2318,28 @@ namespace SDK_HD.KStruct.NativeRebar
 
         private static void DrawAlignedSectionGallery(Canvas canvas, IList<BarRow> rows,
             IList<SectionMarker> stations, double beamLengthMm, double widthMm, double heightMm,
-            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null)
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSection> beamSections = null, bool isDark = false,
+            bool useZonedTies = false, double tieSpacingMm = 150, double tieEndSpacingMm = 100,
+            double tieMiddleSpacingMm = 200, double tieEndZoneLengthMm = 1000,
+            IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> supports = null)
         {
             canvas.Children.Clear();
+            var cardBg = isDark ? new SolidColorBrush(Color.FromRgb(31, 41, 55)) : Ivory;
+            var cardStroke = isDark ? new SolidColorBrush(Color.FromRgb(71, 85, 105)) : BorderBrush;
+            var headingBrush = isDark ? new SolidColorBrush(Color.FromRgb(147, 197, 253)) : Blue;
+            var coordBrush = isDark ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) : Earth;
+            var topNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
+            var bottomNoteBrush = isDark ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
+            var primarySupports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Móng giao" || s.Kind == "Dầm chính gối")).ToList();
             var cuts = (stations ?? new List<SectionMarker>()).Where(x =>
                 x != null && !double.IsNaN(x.Station) && !double.IsInfinity(x.Station) &&
                 x.Station >= 0 && x.Station <= beamLengthMm).ToList();
             double canvasWidth = Math.Max(300, (canvas.Parent as ScrollViewer)?.ViewportWidth ?? canvas.ActualWidth);
             if (cuts.Count == 0)
             {
-                canvas.Height = 66;
-                AddCanvasText(canvas, "Chưa có mặt cắt khác nhau trong phạm vi dầm.", 68, 20, Blue, 12);
+                canvas.Height = 60;
+                AddCanvasText(canvas, "Chưa có mặt cắt khác nhau trong phạm vi dầm.", 16, 18, headingBrush, 12);
                 return;
             }
             var sectionGroups = cuts.GroupBy(marker => marker.Label, StringComparer.Ordinal)
@@ -2150,10 +2349,10 @@ namespace SDK_HD.KStruct.NativeRebar
                 }).ToList();
             // Independent horizontal gallery: cards follow their section order,
             // not the X coordinates of cutting stations in the beam elevation.
-            const double cardWidth = 136;
-            const double cardHeight = 220;
-            const double gap = 12;
-            const double margin = 12;
+            const double cardWidth = 144;
+            const double cardHeight = 218;
+            const double gap = 10;
+            const double margin = 10;
             double requiredWidth = 2 * margin + sectionGroups.Count * cardWidth + Math.Max(0, sectionGroups.Count - 1) * gap;
             canvas.Width = Math.Max(canvasWidth, requiredWidth);
             for (int i = 0; i < sectionGroups.Count; i++)
@@ -2161,7 +2360,13 @@ namespace SDK_HD.KStruct.NativeRebar
                 var group = sectionGroups[i];
                 double station = group.Stations[0];
                 double x = margin + i * (cardWidth + gap);
-                double y = 12;
+                double y = 8;
+                bool nearSupport = primarySupports.Any(s =>
+                    station >= s.StartMm - Math.Max(250, tieEndZoneLengthMm) &&
+                    station <= s.EndMm + Math.Max(250, tieEndZoneLengthMm));
+                double activeSpacing = useZonedTies
+                    ? (nearSupport ? tieEndSpacingMm : tieMiddleSpacingMm)
+                    : tieSpacingMm;
                 var actual = (beamSections ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSection>())
                     .FirstOrDefault(section => section != null && station >= section.StartMm && station <= section.EndMm);
                 double sectionWidth = actual?.WidthMm > 0 ? actual.WidthMm : widthMm;
@@ -2175,21 +2380,39 @@ namespace SDK_HD.KStruct.NativeRebar
                     profile.Add(new BarRow { Key = row.Key, Caption = row.Caption, Count = count,
                         Type = crossing.FirstOrDefault()?.Type ?? row.Type });
                 }
-                // No dashed station leader: sections form one continuous row.
                 // Keep labels at their native readable size; overflow scrolls in the gallery.
-                var cardContent = new Canvas { Width = 136, Height = 220, Background = Ivory };
-                cardContent.Children.Add(new Rectangle { Width = 134, Height = 218,
-                    RadiusX = 7, RadiusY = 7, Stroke = BorderBrush, StrokeThickness = 1,
-                    Fill = Brushes.Transparent });
-                AddCanvasText(cardContent, group.Marker.Label, 10, 7, Blue, 11);
+                var cardContent = new Canvas { Width = cardWidth, Height = cardHeight, Background = Brushes.Transparent };
+                cardContent.Children.Add(new Rectangle { Width = cardWidth - 2, Height = cardHeight - 2,
+                    RadiusX = 8, RadiusY = 8, Stroke = cardStroke, StrokeThickness = 1,
+                    Fill = cardBg });
+                AddCanvasText(cardContent, group.Marker.Label, 11, 7, headingBrush, 11.5);
+                var zoneBadge = new Border
+                {
+                    Padding = new Thickness(5, 1, 5, 1),
+                    CornerRadius = new CornerRadius(3),
+                    Background = nearSupport
+                        ? (isDark ? new SolidColorBrush(Color.FromRgb(69, 26, 3)) : new SolidColorBrush(Color.FromRgb(254, 243, 199)))
+                        : (isDark ? new SolidColorBrush(Color.FromRgb(30, 58, 138)) : new SolidColorBrush(Color.FromRgb(239, 246, 255))),
+                    Child = new TextBlock
+                    {
+                        Text = nearSupport ? "GỐI" : "NHỊP",
+                        FontSize = 8,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = nearSupport ? coordBrush : headingBrush
+                    }
+                };
+                Canvas.SetRight(zoneBadge, 9); Canvas.SetTop(zoneBadge, 7);
+                cardContent.Children.Add(zoneBadge);
                 AddCanvasText(cardContent, "X = " + string.Join(" / ", group.Stations.Select(value => value.ToString("0"))) + " mm",
-                    10, 23, Earth, 8);
-                var sectionDiagram = new Canvas { Width = 86, Height = 110, Background = Ivory };
-                DrawQuickSection(sectionDiagram, profile, sectionWidth, sectionHeight);
-                Canvas.SetLeft(sectionDiagram, 25); Canvas.SetTop(sectionDiagram, 36);
+                    11, 22, coordBrush, 8.5);
+                var sectionDiagram = new Canvas { Width = 86, Height = 104, Background = Brushes.Transparent };
+                DrawQuickSection(sectionDiagram, profile, sectionWidth, sectionHeight, isDark);
+                Canvas.SetLeft(sectionDiagram, (cardWidth - 86) * 0.5); Canvas.SetTop(sectionDiagram, 33);
                 cardContent.Children.Add(sectionDiagram);
                 AddCanvasText(cardContent, sectionWidth.ToString("0") + " × " +
-                    sectionHeight.ToString("0") + " mm", 14, 153, Blue, 10);
+                    sectionHeight.ToString("0") + " mm", 11, 141, headingBrush, 9.5);
+                cardContent.Children.Add(new Line { X1 = 11, X2 = cardWidth - 11, Y1 = 157, Y2 = 157,
+                    Stroke = cardStroke, StrokeThickness = 0.7 });
                 int reviewTag = 1;
                 var noteRows = profile.Where(item => item.Key == "tie"
                         ? item.Type != null
@@ -2199,17 +2422,17 @@ namespace SDK_HD.KStruct.NativeRebar
                 foreach (BarRow row in noteRows)
                 {
                     string reviewText = row.Key == "tie"
-                        ? reviewTag + ": Đai " + ShortType(row.Type)
+                        ? reviewTag + ": Đai " + ShortType(row.Type) + "@" + activeSpacing.ToString("0")
                         : reviewTag + ": " + row.Count + ShortType(row.Type);
-                    AddCanvasText(cardContent, reviewText, 8, 164 + (reviewTag - 1) * 14,
-                        row.Key.StartsWith("bottom") ? Teal : Blue, 8);
+                    AddCanvasText(cardContent, reviewText, 11, 162 + (reviewTag - 1) * 13,
+                        row.Key.StartsWith("bottom") ? bottomNoteBrush : topNoteBrush, 8.5);
                     reviewTag++;
                 }
                 var card = new Viewbox { Width = cardWidth, Height = cardHeight,
                     Stretch = Stretch.Uniform, Child = cardContent };
                 Canvas.SetLeft(card, x); Canvas.SetTop(card, y); canvas.Children.Add(card);
             }
-            canvas.Height = cardHeight + 24;
+            canvas.Height = cardHeight + 16;
         }
 
         private static void DrawSectionGallery(Canvas canvas, IList<BarRow> rows, IList<double> stations,
@@ -2355,7 +2578,7 @@ namespace SDK_HD.KStruct.NativeRebar
             RevitBeamRebarSimulationRenderer.Render(canvas, simInput);
         }
 
-        private static void DrawQuickSection(Canvas canvas, IList<BarRow> rows, double widthMm = 200, double heightMm = 400)
+        private static void DrawQuickSection(Canvas canvas, IList<BarRow> rows, double widthMm = 200, double heightMm = 400, bool isDark = false)
         {
             canvas.Children.Clear();
             double h = Math.Max(110, double.IsNaN(canvas.Height) ? canvas.ActualHeight : canvas.Height);
@@ -2363,16 +2586,21 @@ namespace SDK_HD.KStruct.NativeRebar
             double ratio = Math.Max(0.2, Math.Min(3.0, widthMm / Math.Max(1, heightMm)));
             double bh = h - 18, bw = Math.Min(w - 36, bh * ratio);
             double x = (w - bw) / 2.0, y = 9;
-            var body = new Rectangle { Width = bw, Height = bh, Fill = new SolidColorBrush(Color.FromRgb(235, 241, 247)), Stroke = new SolidColorBrush(Color.FromRgb(211, 139, 36)), StrokeThickness = 2, RadiusX = 8, RadiusY = 8 };
+            var concreteFill = isDark ? new SolidColorBrush(Color.FromRgb(42, 55, 74)) : new SolidColorBrush(Color.FromRgb(235, 241, 247));
+            var outerStroke = isDark ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) : new SolidColorBrush(Color.FromRgb(211, 139, 36));
+            var tieStroke = isDark ? new SolidColorBrush(Color.FromRgb(217, 119, 6)) : new SolidColorBrush(Color.FromRgb(187, 128, 35));
+            var topDotBrush = isDark ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
+            var bottomDotBrush = isDark ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
+            var body = new Rectangle { Width = bw, Height = bh, Fill = concreteFill, Stroke = outerStroke, StrokeThickness = 2, RadiusX = 8, RadiusY = 8 };
             Canvas.SetLeft(body, x); Canvas.SetTop(body, y); canvas.Children.Add(body);
-            var tie = new Rectangle { Width = bw - 18, Height = bh - 18, Stroke = new SolidColorBrush(Color.FromRgb(187, 128, 35)), StrokeThickness = 1.5 };
+            var tie = new Rectangle { Width = bw - 18, Height = bh - 18, Stroke = tieStroke, StrokeThickness = 1.5 };
             Canvas.SetLeft(tie, x + 9); Canvas.SetTop(tie, y + 9); canvas.Children.Add(tie);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "top"), x + 13, y + 13, bw - 26, Blue);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "top"), x + 13, y + 13, bw - 26, topDotBrush);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "top1"), x + 13, y + bh * 0.24, bw - 26, MutedBlue);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "top2"), x + 13, y + bh * 0.35, bw - 26, MutedBlue);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom2"), x + 13, y + bh * 0.65, bw - 26, MutedBlue);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom1"), x + 13, y + bh * 0.76, bw - 26, Teal);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom"), x + 13, y + bh - 13, bw - 26, Teal);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom1"), x + 13, y + bh * 0.76, bw - 26, bottomDotBrush);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom"), x + 13, y + bh - 13, bw - 26, bottomDotBrush);
         }
 
         private static void DrawQuickLayer(Canvas canvas, BarRow row, double x, double y, double width, Brush color)
@@ -3044,13 +3272,20 @@ namespace SDK_HD.KStruct.NativeRebar
                 grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 object rawLabel = items[i * 2];
                 object rawField = i * 2 + 1 < items.Length ? items[i * 2 + 1] : null;
-                UIElement label = rawLabel as UIElement ?? new TextBlock
+                UIElement label;
+                if (rawLabel is UIElement rawEl)
+                    label = rawEl;
+                else
                 {
-                    Text = rawLabel?.ToString() ?? string.Empty,
-                    Foreground = new SolidColorBrush(Color.FromRgb(77, 107, 158)),
-                    Margin = new Thickness(3, 8, 5, 5),
-                    TextWrapping = TextWrapping.Wrap
-                };
+                    var textBlock = new TextBlock
+                    {
+                        Text = rawLabel?.ToString() ?? string.Empty,
+                        Margin = new Thickness(3, 8, 5, 5),
+                        TextWrapping = TextWrapping.Wrap
+                    };
+                    textBlock.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+                    label = textBlock;
+                }
                 UIElement field = rawField as UIElement ?? new TextBlock { Text = rawField?.ToString() ?? string.Empty };
                 if (field is WpfControl control)
                 {
@@ -3405,10 +3640,12 @@ namespace SDK_HD.KStruct.NativeRebar
             bool fullBeamOverview = !(highlightEndMm > highlightStartMm && highlightStartMm >= 0);
             double axisY = Math.Min(h - 24, bottom + 96);
             double scale = (right - left) / beamLengthMm;
-            var neutral = new SolidColorBrush(Color.FromRgb(100, 116, 139));
-            var thin = new SolidColorBrush(Color.FromRgb(148, 163, 184));
-            var concrete = new SolidColorBrush(Color.FromRgb(239, 242, 246));
-            var concreteEdge = new SolidColorBrush(Color.FromRgb(112, 128, 148));
+            var bgBrushInit = canvas.Background as SolidColorBrush;
+            bool darkCanvas = bgBrushInit != null && (bgBrushInit.Color.R + bgBrushInit.Color.G + bgBrushInit.Color.B) < 384;
+            var neutral = darkCanvas ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : new SolidColorBrush(Color.FromRgb(100, 116, 139));
+            var thin = darkCanvas ? new SolidColorBrush(Color.FromRgb(100, 116, 139)) : new SolidColorBrush(Color.FromRgb(148, 163, 184));
+            var concrete = darkCanvas ? new SolidColorBrush(Color.FromRgb(226, 232, 240)) : new SolidColorBrush(Color.FromRgb(239, 242, 246));
+            var concreteEdge = darkCanvas ? new SolidColorBrush(Color.FromRgb(148, 163, 184)) : new SolidColorBrush(Color.FromRgb(112, 128, 148));
             var stirrup = new SolidColorBrush(Color.FromRgb(96, 106, 119));
 
             var visibleSupports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
@@ -3449,25 +3686,55 @@ namespace SDK_HD.KStruct.NativeRebar
                     Points = new PointCollection { new Point(x2, y), new Point(x2 - 7, y - 3.5), new Point(x2 - 7, y + 3.5) },
                     Fill = neutral
                 });
-                AddCanvasText(canvas, label, (x1 + x2) * 0.5 - 31, y - 19, neutral, 10);
+                double spanPx = x2 - x1;
+                string displayLabel = spanPx < 68 && label.EndsWith(" mm", StringComparison.Ordinal)
+                    ? label.Substring(0, label.Length - 3)
+                    : label;
+                double boxW = Math.Max(40, Math.Min(96, spanPx - 2));
+                var dimText = new TextBlock
+                {
+                    Text = displayLabel,
+                    Width = boxW,
+                    FontSize = spanPx < 60 ? 9 : 10,
+                    Foreground = neutral,
+                    TextAlignment = TextAlignment.Center,
+                    Background = canvas.Background ?? Brushes.Transparent
+                };
+                Canvas.SetLeft(dimText, (x1 + x2) * 0.5 - boxW * 0.5);
+                Canvas.SetTop(dimText, y - 18);
+                canvas.Children.Add(dimText);
+            }
+            bool useShortSpanBadges = false;
+            for (int si = 0; si < cleanNodes.Count - 1; si++)
+            {
+                if (X(cleanNodes[si + 1]) - X(cleanNodes[si]) < 56) { useShortSpanBadges = true; break; }
             }
             void AddSpanBadge(double center, int index, bool selected, double spanWidthPx)
             {
-                double badgeW = Math.Max(34, Math.Min(72, spanWidthPx - 4));
-                string caption = badgeW < 52 ? ("N" + (index + 1)) : ("Nhịp " + (index + 1));
+                double badgeW = Math.Max(34, Math.Min(useShortSpanBadges ? 46 : 72, spanWidthPx - 4));
+                string caption = useShortSpanBadges ? ("N" + (index + 1)) : ("Nhịp " + (index + 1));
+                var badgeBg = darkCanvas
+                    ? (selected ? new SolidColorBrush(Color.FromRgb(38, 59, 89)) : new SolidColorBrush(Color.FromRgb(31, 41, 55)))
+                    : (selected ? new SolidColorBrush(Color.FromRgb(235, 242, 255)) : Brushes.White);
+                var badgeBorder = darkCanvas
+                    ? (selected ? new SolidColorBrush(Color.FromRgb(59, 130, 246)) : new SolidColorBrush(Color.FromRgb(71, 85, 105)))
+                    : (selected ? Blue : thin);
+                var badgeText = darkCanvas
+                    ? (selected ? new SolidColorBrush(Color.FromRgb(147, 197, 253)) : new SolidColorBrush(Color.FromRgb(226, 232, 240)))
+                    : (selected ? Blue : Brushes.Black);
                 var badge = new Border
                 {
                     Width = badgeW, Height = 22,
-                    Background = selected ? new SolidColorBrush(Color.FromRgb(235, 242, 255)) : Brushes.White,
-                    BorderBrush = selected ? Blue : thin,
+                    Background = badgeBg,
+                    BorderBrush = badgeBorder,
                     BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
+                    CornerRadius = new CornerRadius(4),
                     Cursor = Cursors.Hand,
                     ToolTip = "Nhấn để zoom vào Nhịp " + (index + 1),
                     Child = new TextBlock
                     {
                         Text = caption,
-                        Foreground = selected ? Blue : Brushes.Black,
+                        Foreground = badgeText,
                         FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal,
                         FontSize = 10,
                         HorizontalAlignment = HorizontalAlignment.Center,
@@ -3483,6 +3750,24 @@ namespace SDK_HD.KStruct.NativeRebar
                 double x = X(cleanNodes[i]);
                 var support = SupportAt(cleanNodes[i]);
                 if (support == null) continue;
+                if (support.Kind == "Dầm chính gối")
+                {
+                    double girderWidthMm = support.WidthMm > 0 ? support.WidthMm : 300;
+                    double girderWidth = Math.Max(26, Math.Min(70, girderWidthMm * scale));
+                    var girderFill = darkCanvas ? new SolidColorBrush(Color.FromRgb(30, 58, 138)) : new SolidColorBrush(Color.FromRgb(219, 234, 254));
+                    var girderStroke = darkCanvas ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
+                    var girder = new Rectangle
+                    {
+                        Width = girderWidth, Height = beamHeight + 10,
+                        Fill = girderFill, Stroke = girderStroke, StrokeThickness = 1.2,
+                        StrokeDashArray = new DoubleCollection { 4, 2 },
+                        Opacity = 0.6
+                    };
+                    Canvas.SetLeft(girder, x - girderWidth / 2); Canvas.SetTop(girder, top - 5);
+                    canvas.Children.Add(girder);
+                    AddCanvasText(canvas, "Dầm chính", x - 26, top - 24, girderStroke, 9);
+                    continue;
+                }
                 if (support.Kind == "Dầm phụ giao" || support.Kind == "Dầm giao")
                 {
                     double secondaryWidthMm = support.WidthMm > 0 ? support.WidthMm : 300;
@@ -3823,11 +4108,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 }
                 spanIndex++;
             }
-            var bgBrush = canvas.Background as SolidColorBrush;
-            bool darkCanvas = bgBrush != null && (bgBrush.Color.R + bgBrush.Color.G + bgBrush.Color.B) < 384;
             var sectionSummaryBrush = darkCanvas ? new SolidColorBrush(Color.FromRgb(147, 197, 253)) : Blue;
             AddCanvasText(canvas, "Mặt cắt: " + sectionMarkers.Count + " vị trí · " + labelsByQuantity.Count + " kiểu",
-                left, 29, sectionSummaryBrush, 10.5);
+                left, 31, sectionSummaryBrush, 10.5);
             canvas.Tag = sectionMarkers;
 
             canvas.Children.Add(new Line
@@ -3842,14 +4125,16 @@ namespace SDK_HD.KStruct.NativeRebar
                 double x = X(cleanNodes[i]);
                 var leader = new Line { X1 = x, X2 = x, Y1 = supportBottom, Y2 = axisY - 10, Stroke = thin, StrokeThickness = 0.8 };
                 canvas.Children.Add(leader);
-                var bubble = new Ellipse { Width = 22, Height = 22, Fill = Brushes.White, Stroke = neutral, StrokeThickness = 1 };
+                var bubbleFill = darkCanvas ? new SolidColorBrush(Color.FromRgb(31, 41, 55)) : Brushes.White;
+                var bubbleFg = darkCanvas ? new SolidColorBrush(Color.FromRgb(241, 245, 249)) : Brushes.Black;
+                var bubble = new Ellipse { Width = 22, Height = 22, Fill = bubbleFill, Stroke = neutral, StrokeThickness = 1 };
                 Canvas.SetLeft(bubble, x - 11); Canvas.SetTop(bubble, axisY - 11); canvas.Children.Add(bubble);
                 string axisName = SupportAt(cleanNodes[i])?.AxisLabel;
                 if (string.IsNullOrWhiteSpace(axisName))
                     axisName = SupportAt(cleanNodes[i])?.Label ?? "?";
                 double bubbleWidth = axisName.Length > 2 ? 42 : 28;
                 bubble.Width = bubbleWidth; Canvas.SetLeft(bubble, x - bubbleWidth / 2);
-                var axisText = new TextBlock { Text = axisName, Width = bubbleWidth, Height = 22, FontSize = 10, Foreground = Brushes.Black, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = SupportAt(cleanNodes[i])?.Label };
+                var axisText = new TextBlock { Text = axisName, Width = bubbleWidth, Height = 22, FontSize = 10, Foreground = bubbleFg, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = SupportAt(cleanNodes[i])?.Label };
                 Canvas.SetLeft(axisText, x - bubbleWidth / 2); Canvas.SetTop(axisText, axisY - 11); canvas.Children.Add(axisText);
             }
         }

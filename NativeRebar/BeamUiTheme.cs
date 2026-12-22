@@ -136,6 +136,17 @@ namespace SDK_HD.KStruct.NativeRebar
                 Value = true,
                 Setters = { new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemePressed")) }
             });
+            buttonStyle.Triggers.Add(new Trigger
+            {
+                Property = UIElement.IsEnabledProperty,
+                Value = false,
+                Setters =
+                {
+                    new Setter(WpfControl.BackgroundProperty, new DynamicResourceExtension("ThemeSurface")),
+                    new Setter(WpfControl.BorderBrushProperty, new DynamicResourceExtension("ThemeBorder")),
+                    new Setter(UIElement.OpacityProperty, 0.55)
+                }
+            });
             resources[typeof(Button)] = buttonStyle;
 
             var comboStyle = new Style(typeof(ComboBox));
