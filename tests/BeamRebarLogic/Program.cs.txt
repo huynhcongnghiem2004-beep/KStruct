@@ -179,26 +179,18 @@ internal static class Program
 
     private static void TestClassifyCrossingBeam()
     {
-        // Deeper crossing beam -> main girder ("Dầm chính gối")
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 200, 400, 3000, 300, 600, 2800, "DP1", "DC1") == "Dầm chính gối",
-            "Deeper crossing beam classified as main girder");
-        // Shallower crossing beam -> secondary ("Dầm phụ giao")
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 300, 600, 2800, 200, 400, 3000, "DC1", "DP1") == "Dầm phụ giao",
-            "Shallower crossing beam classified as secondary");
-        // Same height, wider crossing beam -> main girder
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 200, 500, 2900, 350, 500, 2900, "B1", "B2") == "Dầm chính gối",
-            "Wider same-height crossing beam classified as main girder");
-        // Lower bottom elevation -> main girder
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 250, 500, 3000, 250, 500, 2800, "B1", "B2") == "Dầm chính gối",
-            "Lower bottom elevation classified as main girder");
-        // Explicit secondary pick overrides geometry
+        // Only explicitly picked secondary beams are classified as "Dầm phụ giao".
         Check(BeamRebarMath.ClassifyCrossingBeam(true, 200, 400, 3000, 300, 600, 2800, "DP1", "DC1") == "Dầm phụ giao",
-            "Explicit secondary pick overrides geometry");
-        // Equal section tie-breaker by name
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 300, 500, 2900, 300, 500, 2900, "DP-01", "DC-01") == "Dầm chính gối",
-            "Equal section tie-breaker uses DC/DP naming");
-        Check(BeamRebarMath.ClassifyCrossingBeam(false, 300, 500, 2900, 300, 500, 2900, "B-01", "B-02") == "Dầm phụ giao",
-            "Ambiguous equal section defaults to secondary");
+            "Explicit secondary pick classified as secondary");
+        Check(BeamRebarMath.ClassifyCrossingBeam(true, 300, 600, 2800, 200, 400, 3000, "DC1", "DP1") == "Dầm phụ giao",
+            "Explicit secondary pick classified as secondary (shallower)");
+        // All non-picked crossing beams default to "Dầm chính gối" regardless of geometry or name.
+        Check(BeamRebarMath.ClassifyCrossingBeam(false, 200, 400, 3000, 300, 600, 2800, "DP1", "DC1") == "Dầm chính gối",
+            "Deeper non-picked crossing beam defaults to main girder");
+        Check(BeamRebarMath.ClassifyCrossingBeam(false, 300, 600, 2800, 200, 400, 3000, "DC1", "DP1") == "Dầm chính gối",
+            "Shallower non-picked crossing beam defaults to main girder");
+        Check(BeamRebarMath.ClassifyCrossingBeam(false, 300, 500, 2900, 300, 500, 2900, "B-01", "B-02") == "Dầm chính gối",
+            "Equal non-picked crossing beam defaults to main girder");
     }
 
     private static void TestSettingsImportCsvAndXlsx()

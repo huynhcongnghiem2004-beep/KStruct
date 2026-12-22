@@ -96,6 +96,20 @@ namespace SDK_HD.KStruct.NativeRebar
             public string Label;
         }
 
+        private sealed class RenderedBarInfo
+        {
+            public BarRow Row;
+            public int BarIndex;
+            public double StartX;
+            public double EndX;
+            public double Y;
+            public double Left;
+            public double Scale;
+            public double BeamLengthMm;
+            public bool HasStartHandle;
+            public bool HasEndHandle;
+        }
+
         private sealed class QuickEditorSnapshot
         {
             public List<BarRow> Rows;
@@ -180,6 +194,7 @@ namespace SDK_HD.KStruct.NativeRebar
             // throws "already the logical child of another element" during fast tab changes.
             var editorPages = new Dictionary<string, FrameworkElement>(StringComparer.Ordinal);
             var editorPageRows = new Dictionary<string, BarRow>(StringComparer.Ordinal);
+            var editorPageSyncers = new Dictionary<string, Action<BarRow>>(StringComparer.Ordinal);
             var sectionCanvas = new Canvas { Height = 244 };
             sectionCanvas.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeCanvasBg");
             var beamCanvas = new Canvas { MinHeight = 244, ClipToBounds = false, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
@@ -192,7 +207,10 @@ namespace SDK_HD.KStruct.NativeRebar
             double beamHeightMm = defaults?.PreviewBeamHeightMm > 0 ? defaults.PreviewBeamHeightMm : 400.0;
             NormalizeRanges(rows, beamLengthMm);
             double beamZoom = 1.0, beamOffsetX = 0.0, beamOffsetY = 0.0;
-            bool panning = false, tiesVisible = true;
+            bool panning = false, draggingStart = false, draggingEnd = false, tiesVisible = true;
+            BarRow dragBarRow = null;
+            int dragBarIndex = -1;
+            double dragLeft = 68, dragScale = 1.0;
             Point panStart = new Point();
             double panStartX = 0, panStartY = 0;
             void ApplyBeamTransform()
@@ -213,13 +231,89 @@ namespace SDK_HD.KStruct.NativeRebar
                 ZoomAt(e.GetPosition(beamViewport), e.Delta > 0 ? 1.15 : 1.0 / 1.15);
                 e.Handled = true;
             };
+            BarRow activeRowRef = null;
+            Action<BarRow, int> selectBarFromCanvas = null;
+            Action deleteSelectedBarAction = () => { };
+            Action updateDeleteBarStateAction = () => { };
             beamViewport.MouseLeftButtonDown += (s, e) =>
             {
+                Point canvasPoint = e.GetPosition(beamCanvas);
+                // 1) Check endpoint handles of the currently selected bar first so users can drag to extend/shorten.
+                RenderedBarInfo hitHandle = null;
+                bool hitStart = false;
+                double bestHandleDist = 11;
+                foreach (UIElement child in beamCanvas.Children)
+                {
+                    if (!(child is Polyline poly) || !(poly.Tag is RenderedBarInfo info)) continue;
+                    if (info.Row != activeRowRef || info.BarIndex != info.Row.SelectedBarIndex) continue;
+                    if (info.HasStartHandle)
+                    {
+                        double d = Math.Sqrt(Math.Pow(canvasPoint.X - info.StartX, 2) + Math.Pow(canvasPoint.Y - info.Y, 2));
+                        if (d <= bestHandleDist) { bestHandleDist = d; hitHandle = info; hitStart = true; }
+                    }
+                    if (info.HasEndHandle)
+                    {
+                        double d = Math.Sqrt(Math.Pow(canvasPoint.X - info.EndX, 2) + Math.Pow(canvasPoint.Y - info.Y, 2));
+                        if (d <= bestHandleDist) { bestHandleDist = d; hitHandle = info; hitStart = false; }
+                    }
+                }
+                if (hitHandle != null && hitHandle.Scale > 1e-9 && hitHandle.BarIndex >= 0 && hitHandle.BarIndex < hitHandle.Row.Bars.Count)
+                {
+                    draggingStart = hitStart;
+                    draggingEnd = !hitStart;
+                    dragBarRow = hitHandle.Row;
+                    dragBarIndex = hitHandle.BarIndex;
+                    dragLeft = hitHandle.Left;
+                    dragScale = hitHandle.Scale;
+                    beamViewport.Cursor = Cursors.SizeWE;
+                    beamViewport.CaptureMouse();
+                    e.Handled = true;
+                    return;
+                }
+                // 2) Otherwise try selecting an individual bar under the cursor.
+                RenderedBarInfo bestBar = null;
+                double bestDist = 9;
+                foreach (UIElement child in beamCanvas.Children)
+                {
+                    if (!(child is Polyline poly) || !(poly.Tag is RenderedBarInfo info)) continue;
+                    if (canvasPoint.X < info.StartX - 6 || canvasPoint.X > info.EndX + 6) continue;
+                    double dy = Math.Abs(canvasPoint.Y - info.Y);
+                    if (dy <= bestDist)
+                    {
+                        bestDist = dy;
+                        bestBar = info;
+                    }
+                }
+                if (bestBar != null)
+                {
+                    selectBarFromCanvas?.Invoke(bestBar.Row, bestBar.BarIndex);
+                    e.Handled = true;
+                    return;
+                }
+                // 3) Empty area: pan the review viewport.
                 panning = true; panStart = e.GetPosition(beamViewport); panStartX = beamOffsetX; panStartY = beamOffsetY;
                 beamViewport.Cursor = Cursors.SizeAll; beamViewport.CaptureMouse(); e.Handled = true;
             };
             beamViewport.MouseMove += (s, e) =>
             {
+                if ((draggingStart || draggingEnd) && dragBarRow != null && e.LeftButton == System.Windows.Input.MouseButtonState.Pressed)
+                {
+                    if (dragBarIndex >= 0 && dragBarIndex < dragBarRow.Bars.Count && dragScale > 1e-9)
+                    {
+                        Point canvasPoint = e.GetPosition(beamCanvas);
+                        double mm = Math.Max(0, Math.Min(beamLengthMm, (canvasPoint.X - dragLeft) / dragScale));
+                        BarGeometry bar = dragBarRow.Bars[dragBarIndex];
+                        if (draggingStart) bar.StartMm = Math.Min(mm, bar.EndMm - 25);
+                        else bar.EndMm = Math.Max(mm, bar.StartMm + 25);
+                        bar.StartMm = Math.Max(0, bar.StartMm);
+                        bar.EndMm = Math.Min(beamLengthMm, bar.EndMm);
+                        dragBarRow.SelectedBarIndex = dragBarIndex;
+                        SyncRowSummary(dragBarRow, bar);
+                        selectBarFromCanvas?.Invoke(dragBarRow, dragBarIndex);
+                    }
+                    e.Handled = true;
+                    return;
+                }
                 if (!panning || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
                 Point current = e.GetPosition(beamViewport);
                 beamOffsetX = panStartX + current.X - panStart.X; beamOffsetY = panStartY + current.Y - panStart.Y;
@@ -227,7 +321,16 @@ namespace SDK_HD.KStruct.NativeRebar
             };
             beamViewport.MouseLeftButtonUp += (s, e) =>
             {
-                panning = false; beamViewport.Cursor = Cursors.Hand; beamViewport.ReleaseMouseCapture();
+                draggingStart = draggingEnd = panning = false;
+                dragBarRow = null; dragBarIndex = -1;
+                beamViewport.Cursor = Cursors.Hand;
+                if (beamViewport.IsMouseCaptured) beamViewport.ReleaseMouseCapture();
+            };
+            beamViewport.LostMouseCapture += (s, e) =>
+            {
+                draggingStart = draggingEnd = panning = false;
+                dragBarRow = null; dragBarIndex = -1;
+                beamViewport.Cursor = Cursors.Hand;
             };
             var status = new TextBlock { Text = beamWidthMm.ToString("0") + "×" + beamHeightMm.ToString("0") + " mm   ·   L=" + beamLengthMm.ToString("0") + " mm", Margin = new Thickness(10, 10, 0, 0), Foreground = new SolidColorBrush(Color.FromRgb(67, 91, 130)) };
             var spanCombo = new ComboBox { Width = 90, ItemsSource = new[] { "0" }, SelectedIndex = 0, Margin = new Thickness(8, 0, 8, 0) };
@@ -303,13 +406,17 @@ namespace SDK_HD.KStruct.NativeRebar
             var drawingHeader = new DockPanel { Margin = new Thickness(10, 6, 10, 5) };
             DockPanel.SetDock(status, Dock.Left); drawingHeader.Children.Add(status);
             var diagramTools = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var deleteBarButton = Button("Xóa thanh", 76);
+            deleteBarButton.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            deleteBarButton.ToolTip = "Xóa thanh thép đang chọn trên sơ đồ review (phím Delete)";
+            deleteBarButton.IsEnabled = false;
             var fitBeamButton = Button("Toàn dầm", 68);
             var fitSpanButton = Button("Vùng thép", 72);
             var tiesButton = Button("Đai", 46);
             var zoomOutButton = Button("−", 36);
             var zoomInButton = Button("+", 36);
             var fitHeightButton = Button("↕", 36);
-            foreach (Button tool in new[] { fitBeamButton, fitSpanButton, tiesButton, zoomOutButton, zoomInButton, fitHeightButton }) diagramTools.Children.Add(tool);
+            foreach (Button tool in new[] { deleteBarButton, fitBeamButton, fitSpanButton, tiesButton, zoomOutButton, zoomInButton, fitHeightButton }) diagramTools.Children.Add(tool);
             DockPanel.SetDock(diagramTools, Dock.Right); drawingHeader.Children.Add(diagramTools);
             drawingGrid.Children.Add(drawingHeader);
             Grid.SetRow(beamViewport, 1); drawingGrid.Children.Add(beamViewport);
@@ -348,6 +455,96 @@ namespace SDK_HD.KStruct.NativeRebar
             new WindowInteropHelper(window).Owner = owner;
 
             BarRow activeRow = rows.First(r => r.Key == "top");
+            activeRowRef = activeRow;
+            string TabNameForRow(BarRow row)
+            {
+                if (row == null) return "Thép chủ (trên)";
+                if (row.Key == "top") return "Thép chủ (trên)";
+                if (row.Key == "bottom") return "Thép chủ (dưới)";
+                if (row.Key == "top1" || row.Key == "top2") return "Gia cường (trên)";
+                if (row.Key == "bottom1" || row.Key == "bottom2") return "Gia cường (dưới)";
+                return "Thép chủ (trên)";
+            }
+            bool CanDeleteSingleBar(BarRow row)
+            {
+                if (row == null || row.Key == "tie" || row.Key == "side") return false;
+                if (row.Count <= 0 || row.Bars.Count == 0) return false;
+                if (row.Optional) return true;
+                return row.Bars.Count > 1;
+            }
+            updateDeleteBarStateAction = () =>
+            {
+                deleteBarButton.IsEnabled = CanDeleteSingleBar(activeRow);
+                if (deleteBarButton.IsEnabled && activeRow.Bars.Count > 0)
+                {
+                    int idx = Math.Max(0, Math.Min(activeRow.Bars.Count - 1, activeRow.SelectedBarIndex));
+                    deleteBarButton.ToolTip = "Xóa " + activeRow.Caption + " · Thanh " + (idx + 1) + "/" + activeRow.Bars.Count + " (Delete)";
+                }
+                else
+                {
+                    deleteBarButton.ToolTip = activeRow != null && !activeRow.Optional && activeRow.Bars.Count <= 1
+                        ? "Không thể xóa thanh chủ cuối cùng"
+                        : "Chọn một thanh thép trên sơ đồ để xóa";
+                }
+            };
+            deleteSelectedBarAction = () =>
+            {
+                if (activeRow == null || activeRow.Key == "tie" || activeRow.Key == "side") return;
+                if (!CanDeleteSingleBar(activeRow))
+                {
+                    status.Text = "Không thể xóa thanh chủ cuối cùng của nhóm " + activeRow.Caption + ".";
+                    status.Foreground = Brushes.Firebrick;
+                    return;
+                }
+                int idx = Math.Max(0, Math.Min(activeRow.Bars.Count - 1, activeRow.SelectedBarIndex));
+                activeRow.Bars.RemoveAt(idx);
+                if (activeRow.HasMultipleIntervals)
+                {
+                    if (activeRow.Bars.Count == 0)
+                    {
+                        activeRow.Count = 0;
+                        activeRow.SelectedBarIndex = 0;
+                    }
+                    else
+                    {
+                        activeRow.SelectedBarIndex = Math.Max(0, Math.Min(activeRow.Bars.Count - 1, idx));
+                        SyncRowSummary(activeRow, activeRow.Bars[activeRow.SelectedBarIndex]);
+                    }
+                }
+                else
+                {
+                    activeRow.Count = activeRow.Bars.Count;
+                    if (activeRow.Bars.Count > 0)
+                    {
+                        activeRow.SelectedBarIndex = Math.Max(0, Math.Min(activeRow.Bars.Count - 1, idx));
+                        SyncRowSummary(activeRow, activeRow.Bars[activeRow.SelectedBarIndex]);
+                    }
+                    else
+                    {
+                        activeRow.SelectedBarIndex = 0;
+                    }
+                }
+                string tab = TabNameForRow(activeRow);
+                if (editorPageSyncers.TryGetValue(tab, out Action<BarRow> syncPage))
+                    syncPage(activeRow);
+                updateDeleteBarStateAction();
+                refreshDrawing();
+                status.Text = activeRow.Count > 0
+                    ? "Đã xóa thanh " + (idx + 1) + " · " + activeRow.Caption + " còn " + activeRow.Bars.Count + " thanh."
+                    : "Đã xóa thanh cuối cùng · nhóm " + activeRow.Caption + " đã trống.";
+                status.Foreground = Brushes.DarkSlateGray;
+            };
+            deleteBarButton.Click += (s, e) => deleteSelectedBarAction();
+            window.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.Delete) return;
+                if (System.Windows.Input.Keyboard.FocusedElement is TextBox) return;
+                if (CanDeleteSingleBar(activeRow))
+                {
+                    deleteSelectedBarAction();
+                    e.Handled = true;
+                }
+            };
             Action drawPreview = () =>
             {
                 try
@@ -415,8 +612,9 @@ namespace SDK_HD.KStruct.NativeRebar
                     }
                 }
                 int columns = previewSupports.Count(s => s.Kind == "Cột giao"), framing = previewSupports.Count(s => s.Kind == "Dầm giao" || s.Kind == "Dầm phụ giao");
+                int mainGirders = previewSupports.Count(s => s.Kind == "Dầm chính gối");
                 int footings = previewSupports.Count(s => s.Kind == "Móng giao");
-                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {framing} dầm phụ";
+                string junctionSummary = $"Giao: {columns} cột, {footings} móng, {mainGirders} dầm chính, {framing} dầm phụ";
                 status.Text = beamWidthMm.ToString("0") + "×" + beamHeightMm.ToString("0") + " mm   ·   L=" + beamLengthMm.ToString("0") + " mm   ·   " + junctionSummary;
                 }
                 catch (Exception previewError)
@@ -460,9 +658,14 @@ namespace SDK_HD.KStruct.NativeRebar
                 pageTitle.Text = selected;
                 if (editorPages.TryGetValue(selected, out FrameworkElement cachedPage))
                 {
-                    if (editorPageRows.TryGetValue(selected, out BarRow cachedRow)) activeRow = cachedRow;
+                    if (editorPageRows.TryGetValue(selected, out BarRow cachedRow))
+                    {
+                        activeRow = cachedRow;
+                        activeRowRef = activeRow;
+                    }
                     editorHost.Content = null;
                     editorHost.Content = cachedPage;
+                    updateDeleteBarStateAction();
                     refreshDrawing();
                     return;
                 }
@@ -473,12 +676,44 @@ namespace SDK_HD.KStruct.NativeRebar
                     sideMinimumHeightBox, sideSpacingBox, sideAnchorageBox, previewSupports,
                     tcvnCutoffCheck, tcvnRbtBox, tcvnRsBox, tcvnEta1Box, tcvnAreaRatioBox, tcvnAlphaBox,
                     topStartHook, topEndHook, bottomStartHook, bottomEndHook,
-                    () => { status.Text = "Đã áp dụng thông số cho nhịp đang chọn."; drawPreview(); drawBeam(); },
-                    row => { activeRow = row; editorPageRows[selected] = row; refreshDrawing(); });
+                    () => { status.Text = "Đã áp dụng thông số cho nhịp đang chọn."; updateDeleteBarStateAction(); drawPreview(); drawBeam(); },
+                    row => { activeRow = row; activeRowRef = row; editorPageRows[selected] = row; updateDeleteBarStateAction(); refreshDrawing(); },
+                    sync => { editorPageSyncers[selected] = sync; },
+                    () => deleteSelectedBarAction());
                 editorPages.Add(selected, page);
                 editorHost.Content = page;
+                updateDeleteBarStateAction();
                 refreshDrawing();
             }
+            selectBarFromCanvas = (targetRow, barIndex) =>
+            {
+                if (targetRow == null) return;
+                if (targetRow.Bars.Count > 0)
+                    targetRow.SelectedBarIndex = Math.Max(0, Math.Min(targetRow.Bars.Count - 1, barIndex));
+                else
+                    targetRow.SelectedBarIndex = 0;
+                activeRow = targetRow;
+                activeRowRef = targetRow;
+                string tab = TabNameForRow(targetRow);
+                editorPageRows[tab] = targetRow;
+                int navIdx = nav.Items.IndexOf(tab);
+                if (navIdx >= 0 && nav.SelectedIndex != navIdx)
+                {
+                    nav.SelectedIndex = navIdx;
+                }
+                if (editorPageSyncers.TryGetValue(tab, out Action<BarRow> syncPage))
+                    syncPage(targetRow);
+                updateDeleteBarStateAction();
+                if (targetRow.Bars.Count > 0)
+                {
+                    BarGeometry selectedBar = targetRow.Bars[targetRow.SelectedBarIndex];
+                    SyncRowSummary(targetRow, selectedBar);
+                    status.Text = targetRow.Caption + " · Thanh " + (targetRow.SelectedBarIndex + 1) + "/" + targetRow.Bars.Count +
+                        " · " + selectedBar.StartMm.ToString("0") + "–" + selectedBar.EndMm.ToString("0") +
+                        " mm (L=" + (selectedBar.EndMm - selectedBar.StartMm).ToString("0") + " mm) · Kéo hai đầu để chỉnh hoặc bấm Delete để xóa.";
+                }
+                refreshDrawing();
+            };
             nav.SelectionChanged += (s, e) => { if (nav.SelectedIndex >= 0) RefreshEditor(nav.SelectedIndex); };
             uniformRadio.Checked += (s, e) => { zoneLengthBox.IsEnabled = endSpacingBox.IsEnabled = middleSpacingBox.IsEnabled = false; drawBeam(); };
             zoneRadio.Checked += (s, e) => { zoneLengthBox.IsEnabled = endSpacingBox.IsEnabled = middleSpacingBox.IsEnabled = true; drawBeam(); };
@@ -757,10 +992,10 @@ namespace SDK_HD.KStruct.NativeRebar
             IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> previewSupports =
                 defaults?.PreviewSupports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>();
             var spanNodes = new List<double> { 0, beamLengthMm };
-            // Only columns and walls act as structural supports ("gối") that define spans for cutting rebar.
-            // Intersecting secondary beams ("Dầm phụ giao") only receive a50 strengthening stirrups.
+            // Columns, walls, and supporting main girders act as structural supports ("gối") that define spans.
+            // Intersecting secondary beams ("Dầm phụ giao", explicitly picked) only receive a50 strengthening stirrups.
             foreach (var support in previewSupports
-                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao"))
+                .Where(s => s != null && (s.Kind == "Cột giao" || s.Kind == "Vách giao" || s.Kind == "Dầm chính gối"))
                 .OrderBy(s => s.StartMm))
             {
                 double center = (support.StartMm + support.EndMm) * 0.5;
@@ -1642,6 +1877,7 @@ namespace SDK_HD.KStruct.NativeRebar
                         : Number(tieSpacingBox.Text, 150).ToString("0"))
                     : "Ø8";
                 elevationMetaText.Text = "Tỷ lệ 1:25 · Đai: " + tieSummary +
+                    (mainGirderCount > 0 ? " · Dầm chính gối: " + mainGirderCount : "") +
                     " · Dầm phụ giao: " + secondaryBeamCount +
                     " · Chọn trực tiếp thanh thép hoặc kéo đầu thanh để sửa";
                 string breakStatus = !showBreakLines
@@ -2751,6 +2987,14 @@ namespace SDK_HD.KStruct.NativeRebar
             }
         }
 
+        private static void SyncRowSummary(BarRow row, BarGeometry bar)
+        {
+            if (row == null || bar == null) return;
+            row.Type = bar.Type ?? row.Type; row.StartMm = bar.StartMm; row.EndMm = bar.EndMm;
+            row.Position = bar.Position; row.LeftHookMm = bar.LeftHookMm; row.RightHookMm = bar.RightHookMm; row.HookDownMm = bar.HookDownMm;
+            row.StartPointIndex = bar.StartPointIndex; row.EndPointIndex = bar.EndPointIndex; row.LeftRatio = bar.LeftRatio; row.RightRatio = bar.RightRatio;
+        }
+
         private static void CopyGeometry(BarRow row, BarGeometry bar)
         {
             if (!row.HasMultipleIntervals)
@@ -2919,7 +3163,9 @@ namespace SDK_HD.KStruct.NativeRebar
             IList<ReinforceStraightBeamsCommand.BeamPreviewSupport> previewSupports,
             CheckBox tcvnCutoff, TextBox tcvnRbt, TextBox tcvnRs, TextBox tcvnEta1, TextBox tcvnAreaRatio, TextBox tcvnAlpha,
             ComboBox topStartHook, ComboBox topEndHook, ComboBox bottomStartHook, ComboBox bottomEndHook, Action redraw,
-            Action<BarRow> selectPreviewRow)
+            Action<BarRow> selectPreviewRow,
+            Action<Action<BarRow>> registerSync = null,
+            Action onDeleteSelectedBar = null)
         {
             var stack = new StackPanel();
             List<double> pointStations = SupportNodeStations(previewSupports, beamLengthMm);
@@ -3065,7 +3311,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     bar.StartMm=Math.Max(0,pointStations[first]-leftLength);
                     bar.EndMm=Math.Min(beamLengthMm,pointStations[last]+rightLength);
                     if (bar.EndMm <= bar.StartMm) bar.EndMm=Math.Min(beamLengthMm,bar.StartMm+25);
-                    CopyGeometry(row,bar);
+                    SyncRowSummary(row, bar);
                     syncingDetails=true;
                     leftLengthBox.Text=leftLength.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture);
                     rightLengthBox.Text=rightLength.ToString("0.#",System.Globalization.CultureInfo.InvariantCulture);
@@ -3080,7 +3326,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     layerCombo.SelectionChanged += (s,e) =>
                     {
                         row = rows.First(r => r.Key == (upper ? (layerCombo.SelectedIndex == 0 ? "top1" : "top2") : (layerCombo.SelectedIndex == 0 ? "bottom1" : "bottom2")));
-                        ResizeBarGeometries(row,Math.Max(1,row.Count)); row.SelectedBarIndex=0; CopyGeometry(row,row.Bars[0]);
+                        ResizeBarGeometries(row,Math.Max(1,row.Count)); row.SelectedBarIndex=0; SyncRowSummary(row,row.Bars[0]);
                         barSelect.ItemsSource=Enumerable.Range(1,Math.Max(1,row.Count)).Select(i=>"Thanh "+i).ToList(); barSelect.SelectedIndex=0;
                         selectPreviewRow(row);
                         syncingControls = syncingDetails = true;
@@ -3126,7 +3372,28 @@ namespace SDK_HD.KStruct.NativeRebar
                 var next = Button("Kế tiếp", 62); var del = Button("Xóa", 54); var clear = Button("Xóa hết", 64);
                 add.Click += (s,e) => { row.Count = CountValue(countCombo); row.Type = (typeCombo.SelectedItem as BarChoice)?.Type ?? row.Type; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 next.Click += (s,e) => { int i = Math.Max(0, types.ToList().FindIndex(t => t.Id == row.Type?.Id)); typeCombo.SelectedIndex = (i + 1) % Math.Max(1, types.Count); };
-                del.Click += (s,e) => { syncingControls = true; row.Count = row.Optional ? 0 : 1; ResizeBarGeometries(row, row.Count); barSelect.ItemsSource = Enumerable.Range(1, Math.Max(1, row.Count)).Select(i => "Thanh " + i).ToList(); row.SelectedBarIndex = 0; barSelect.SelectedIndex = 0; countCombo.SelectedIndex = Math.Max(0, row.Count - 1); infoCount.SelectedIndex = Math.Max(0, Math.Min(11, row.Count - 1)); syncingControls = false; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
+                del.ToolTip = "Xóa thanh thép đang chọn trong nhóm";
+                del.Click += (s,e) =>
+                {
+                    if (onDeleteSelectedBar != null) { onDeleteSelectedBar(); return; }
+                    if (!row.Optional && row.Bars.Count <= 1) return;
+                    if (row.Bars.Count == 0) return;
+                    int idx = Math.Max(0, Math.Min(row.Bars.Count - 1, row.SelectedBarIndex));
+                    row.Bars.RemoveAt(idx);
+                    if (!row.HasMultipleIntervals) row.Count = row.Bars.Count;
+                    else if (row.Bars.Count == 0) row.Count = 0;
+                    row.SelectedBarIndex = Math.Max(0, Math.Min(row.Bars.Count - 1, idx));
+                    syncingControls = true;
+                    barSelect.ItemsSource = Enumerable.Range(1, Math.Max(1, row.Bars.Count)).Select(i => "Thanh " + i).ToList();
+                    barSelect.SelectedIndex = row.SelectedBarIndex;
+                    countCombo.SelectedIndex = row.Count > 0 ? Math.Min(11, row.Count - 1) : 0;
+                    infoCount.SelectedIndex = row.Count > 0 ? Math.Min(11, row.Count - 1) : 0;
+                    syncingControls = false;
+                    if (row.Bars.Count > 0) { SyncRowSummary(row, row.Bars[row.SelectedBarIndex]); SyncParameterControls(row.Bars[row.SelectedBarIndex]); }
+                    summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1";
+                    drawParameterSketch();
+                    redraw();
+                };
                 clear.Click += (s,e) => { if (row.Optional) { syncingControls = true; row.Count = 0; row.Bars.Clear(); barSelect.ItemsSource = new[] { "Thanh 1" }; row.SelectedBarIndex = 0; barSelect.SelectedIndex = 0; countCombo.SelectedIndex = 0; infoCount.SelectedIndex = 0; syncingControls = false; } summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; redraw(); };
                 buttons.Children.Add(add); buttons.Children.Add(next); buttons.Children.Add(del); buttons.Children.Add(clear);
                 DockPanel.SetDock(buttons, Dock.Right); summary.Children.Add(buttons);
@@ -3143,8 +3410,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 barSelect.SelectionChanged += (s,e) =>
                 {
                     if (syncingControls || row.Bars.Count == 0) return;
-                    row.SelectedBarIndex = Math.Max(0, barSelect.SelectedIndex);
-                    BarGeometry selectedBar = row.Bars[Math.Min(row.SelectedBarIndex,row.Bars.Count-1)]; CopyGeometry(row, selectedBar);
+                    row.SelectedBarIndex = Math.Max(0, Math.Min(row.Bars.Count - 1, barSelect.SelectedIndex));
+                    BarGeometry selectedBar = row.Bars[row.SelectedBarIndex]; SyncRowSummary(row, selectedBar);
                     syncingControls = true;
                     int selectedTypeIndex = types.ToList().FindIndex(t=>t.Id==selectedBar.Type?.Id);
                     typeCombo.SelectedIndex = selectedTypeIndex < 0 ? 0 : selectedTypeIndex;
@@ -3158,6 +3425,37 @@ namespace SDK_HD.KStruct.NativeRebar
                     syncingHooks = false;
                     SyncParameterControls(selectedBar); drawParameterSketch(); redraw();
                 };
+                registerSync?.Invoke(targetRow =>
+                {
+                    if (targetRow == null) return;
+                    row = targetRow;
+                    syncingControls = syncingDetails = true;
+                    if (layerCombo != null)
+                    {
+                        bool isLayer2 = row.Key == "top2" || row.Key == "bottom2";
+                        layerCombo.SelectedIndex = isLayer2 ? 1 : 0;
+                    }
+                    int barCount = Math.Max(1, row.Bars.Count);
+                    row.SelectedBarIndex = row.Bars.Count > 0
+                        ? Math.Max(0, Math.Min(row.Bars.Count - 1, row.SelectedBarIndex))
+                        : 0;
+                    barSelect.ItemsSource = Enumerable.Range(1, barCount).Select(i => "Thanh " + i).ToList();
+                    barSelect.SelectedIndex = row.SelectedBarIndex;
+                    countCombo.SelectedIndex = row.Count > 0 ? Math.Min(11, row.Count - 1) : 0;
+                    infoCount.SelectedIndex = row.Count > 0 ? Math.Min(11, row.Count - 1) : 0;
+                    int typeIdx = Math.Max(0, types.ToList().FindIndex(t => t.Id == row.Type?.Id));
+                    typeCombo.SelectedIndex = typeIdx;
+                    infoType.SelectedIndex = typeIdx;
+                    layerValue.Text = LayerName(row);
+                    rowCaption.Text = row.Caption + " theo nhịp";
+                    summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1";
+                    syncingControls = syncingDetails = false;
+                    if (row.Bars.Count > 0)
+                    {
+                        SyncParameterControls(row.Bars[row.SelectedBarIndex]);
+                        drawParameterSketch();
+                    }
+                });
                 infoType.SelectionChanged += (s,e) => { if(syncingControls)return; row.Type = (infoType.SelectedItem as BarChoice)?.Type ?? row.Type; BarGeometry selectedBar = CurrentGeometry(row); selectedBar.Type = row.Type; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; syncingControls=true; typeCombo.SelectedIndex=Math.Max(0,types.ToList().FindIndex(t=>t.Id==row.Type?.Id)); syncingControls=false; redraw(); };
                 infoCount.SelectionChanged += (s,e) => { if (syncingControls || (row.Optional && row.Count == 0)) return; row.Count = CountValue(infoCount); ResizeBarGeometries(row,row.Count); barSelect.ItemsSource=Enumerable.Range(1,Math.Max(1,row.Count)).Select(i=>"Thanh "+i).ToList(); barSelect.SelectedIndex=row.SelectedBarIndex; summaryLabel.Text = "Count:" + row.Count + "-" + ShortType(row.Type) + "-S:0-E:1"; syncingControls=true; countCombo.SelectedIndex=Math.Max(0,Math.Min(11,row.Count-1)); syncingControls=false; redraw(); };
                 startPointBox.SelectionChanged += (s,e) => UpdateAnchorageAndStations();
@@ -3969,20 +4267,39 @@ namespace SDK_HD.KStruct.NativeRebar
                     foreach (Tuple<double, double> segment in segments)
                     {
                         double x1 = X(segment.Item1), x2 = X(segment.Item2);
-                        double topLeg = topLayer && (key != "top" || bar.HookDownMm > 0) ? Math.Min(Math.Max(0, bar.HookDownMm * scale), Math.Max(0, bottom - y - 4)) : hook;
+                        double lineY = y + offset;
+                        double topLeg = topLayer && (key != "top" || bar.HookDownMm > 0) ? Math.Min(Math.Max(0, bar.HookDownMm * scale), Math.Max(0, bottom - lineY - 4)) : hook;
                         double leftLeg = segment.Item1 <= 1e-6 ? topLeg : 0;
                         double rightLeg = segment.Item2 >= beamLengthMm - 1e-6 ? topLeg : 0;
                         double leftFoot = key == "top" ? Math.Min(Math.Max(0, bar.LeftHookMm * scale), Math.Max(0, x2 - x1 - 5)) : 0;
                         double rightFoot = key == "top" ? Math.Min(Math.Max(0, bar.RightHookMm * scale), Math.Max(0, x2 - x1 - 5)) : 0;
+                        bool isSelectedBar = row == activeRow && i == row.SelectedBarIndex;
                         var steel = new Polyline
                         {
                             Stroke = color,
-                            StrokeThickness = row == activeRow && i == row.SelectedBarIndex ? 3 : (key == "top" || key == "bottom" ? 2.2 : 1.5),
+                            StrokeThickness = isSelectedBar ? 3 : (key == "top" || key == "bottom" ? 2.2 : 1.5),
                             StrokeLineJoin = PenLineJoin.Round,
+                            Cursor = Cursors.Hand,
+                            ToolTip = row.Caption + " · Thanh " + (i + 1) + "/" + bars.Count + " (" +
+                                bar.StartMm.ToString("0") + "–" + bar.EndMm.ToString("0") + " mm) — Nhấn để chọn, kéo hai đầu để chỉnh, Delete để xóa",
+                            Tag = new RenderedBarInfo
+                            {
+                                Row = row,
+                                BarIndex = i,
+                                StartX = x1,
+                                EndX = x2,
+                                Y = lineY,
+                                Left = left,
+                                Scale = scale,
+                                BeamLengthMm = beamLengthMm,
+                                HasStartHandle = !splitBySpan || Math.Abs(segment.Item1 - bar.StartMm) < 1,
+                                HasEndHandle = !splitBySpan || Math.Abs(segment.Item2 - bar.EndMm) < 1
+                            },
                             Points = topLayer
-                                ? new PointCollection { new Point(x1 + leftFoot, y + leftLeg), new Point(x1, y + leftLeg), new Point(x1, y), new Point(x2, y), new Point(x2, y + rightLeg), new Point(x2 - rightFoot, y + rightLeg) }
-                                : new PointCollection { new Point(x1, y - hook), new Point(x1, y), new Point(x2, y), new Point(x2, y - hook) }
+                                ? new PointCollection { new Point(x1 + leftFoot, lineY + leftLeg), new Point(x1, lineY + leftLeg), new Point(x1, lineY), new Point(x2, lineY), new Point(x2, lineY + rightLeg), new Point(x2 - rightFoot, lineY + rightLeg) }
+                                : new PointCollection { new Point(x1, lineY - hook), new Point(x1, lineY), new Point(x2, lineY), new Point(x2, lineY - hook) }
                         };
+                        if (isSelectedBar) System.Windows.Controls.Panel.SetZIndex(steel, 10);
                         canvas.Children.Add(steel);
                             if (!fullBeamOverview && (key == "top1" || key == "top2" || key == "bottom1" || key == "bottom2") &&
                                 dimensionedSegments.Add(segment))
@@ -4018,8 +4335,9 @@ namespace SDK_HD.KStruct.NativeRebar
                             if (!splitBySpan || Math.Abs(segment.Item2 - bar.EndMm) < 1) handleXs.Add(x2);
                             foreach (double handleX in handleXs)
                             {
-                                var handle = new Ellipse { Width = 12, Height = 12, Fill = Brushes.White, Stroke = color, StrokeThickness = 2, ToolTip = "Kéo để chỉnh chiều dài" };
-                                Canvas.SetLeft(handle, handleX - 6); Canvas.SetTop(handle, y + offset - 6);
+                                var handle = new Ellipse { Width = 12, Height = 12, Fill = Brushes.White, Stroke = color, StrokeThickness = 2, Cursor = Cursors.SizeWE, ToolTip = "Kéo để chỉnh chiều dài" };
+                                System.Windows.Controls.Panel.SetZIndex(handle, 12);
+                                Canvas.SetLeft(handle, handleX - 6); Canvas.SetTop(handle, lineY - 6);
                                 canvas.Children.Add(handle);
                             }
                         }
