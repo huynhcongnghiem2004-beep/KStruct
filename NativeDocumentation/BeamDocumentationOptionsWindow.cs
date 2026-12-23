@@ -751,7 +751,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 draw();
             };
             var lastUsed = ReadLastUsed();
-            if (lastUsed != null) applyTemplate(lastUsed);
+            if (lastUsed != null)
+            {
+                applyTemplate(lastUsed);
+                subTxt.Text = "Cấu hình bản vẽ • Đã tự động nạp cấu hình lần gần nhất";
+            }
             window.Loaded += (s, e) => draw();
             window.SizeChanged += (s, e) => draw();
             tabControl.SelectionChanged += (s, e) => draw();
@@ -1361,8 +1365,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 string path = LastUsedPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (var f = File.Create(path))
+                string tempPath = path + ".tmp";
+                using (var f = File.Create(tempPath))
                     new XmlSerializer(typeof(Template)).Serialize(f, template);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tempPath, path);
             }
             catch { }
         }
