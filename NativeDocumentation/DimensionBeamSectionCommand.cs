@@ -90,7 +90,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        internal static int CreateDimensions(Document doc, View view, FamilyInstance beam)
+        internal static int CreateDimensions(Document doc, View view, FamilyInstance beam,
+            DimensionType dimType = null, double? sideOffsetModelMm = null, double? bottomOffsetModelMm = null)
         {
             List<FaceReference> faces = GetFaces(beam, view);
             XYZ right = view.RightDirection.Normalize();
@@ -98,8 +99,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ normal = view.ViewDirection.Normalize();
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            // Match Column (V3DrawStyle.CrossDimOffset = 4 mm on paper) & Footing paper-space dim offset.
-            double offset = UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
+            // Match Column (V3DrawStyle.CrossDimOffset = 4 mm on paper) when no explicit model offset is provided.
+            double sideOffset = sideOffsetModelMm.HasValue && sideOffsetModelMm.Value > 0
+                ? UnitUtils.ConvertToInternalUnits(sideOffsetModelMm.Value, UnitTypeId.Millimeters)
+                : UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
+            double bottomOffset = bottomOffsetModelMm.HasValue && bottomOffsetModelMm.Value > 0
+                ? UnitUtils.ConvertToInternalUnits(bottomOffsetModelMm.Value, UnitTypeId.Millimeters)
+                : UnitUtils.ConvertToInternalUnits(4.0 * scale, UnitTypeId.Millimeters);
 
             var projected = faces.Select(f => new FaceReference
             {
@@ -118,11 +124,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FaceReference rightFace = rightFaces.OrderByDescending(f => (f.Point - origin).DotProduct(right)).First();
                 double a = (left.Point - origin).DotProduct(right);
                 double b = (rightFace.Point - origin).DotProduct(right);
-                double low = projected.Min(f => (f.Point - origin).DotProduct(up)) - offset;
+                double low = projected.Min(f => (f.Point - origin).DotProduct(up)) - bottomOffset;
                 XYZ p0 = origin + right * a + up * low;
                 XYZ p1 = origin + right * b + up * low;
                 if (a < b - doc.Application.ShortCurveTolerance)
-                    created += AddDimension(doc, view, p0, p1, left.Reference, rightFace.Reference);
+                    created += AddDimension(doc, view, p0, p1, left.Reference, rightFace.Reference, dimType);
             }
 
             if (upFaces.Count >= 2)
@@ -131,21 +137,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 FaceReference top = upFaces.OrderByDescending(f => (f.Point - origin).DotProduct(up)).First();
                 double a = (bottom.Point - origin).DotProduct(up);
                 double b = (top.Point - origin).DotProduct(up);
-                double left = projected.Min(f => (f.Point - origin).DotProduct(right)) - offset;
+                double left = projected.Min(f => (f.Point - origin).DotProduct(right)) - sideOffset;
                 XYZ p0 = origin + right * left + up * a;
                 XYZ p1 = origin + right * left + up * b;
                 if (a < b - doc.Application.ShortCurveTolerance)
-                    created += AddDimension(doc, view, p0, p1, bottom.Reference, top.Reference);
+                    created += AddDimension(doc, view, p0, p1, bottom.Reference, top.Reference, dimType);
             }
             return created;
         }
 
-        private static int AddDimension(Document doc, View view, XYZ start, XYZ end, Reference first, Reference second)
+        private static int AddDimension(Document doc, View view, XYZ start, XYZ end, Reference first, Reference second, DimensionType dimType)
         {
             var references = new ReferenceArray();
             references.Append(first);
             references.Append(second);
-            doc.Create.NewDimension(view, Line.CreateBound(start, end), references);
+            if (dimType != null)
+                doc.Create.NewDimension(view, Line.CreateBound(start, end), references, dimType);
+            else
+                doc.Create.NewDimension(view, Line.CreateBound(start, end), references);
             return 1;
         }
 

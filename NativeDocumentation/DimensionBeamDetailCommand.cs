@@ -96,7 +96,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static int CreateLengthDimension(Document doc, View view, FamilyInstance beam)
+        internal static int CreateLengthDimension(Document doc, View view, FamilyInstance beam,
+            DimensionType dimType = null, double? bottomOffsetModelMm = null)
         {
             LocationCurve location = beam.Location as LocationCurve;
             Line axis = location?.Curve as Line;
@@ -121,13 +122,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
             FaceEnd last = ends.OrderByDescending(x => (x.Point - origin).DotProduct(right)).First();
             if (max - min < doc.Application.ShortCurveTolerance) return 0;
             double low = ends.Min(x => (x.Point - origin).DotProduct(up));
-            double offset = UnitUtils.ConvertToInternalUnits(12.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+            double offset = bottomOffsetModelMm.HasValue && bottomOffsetModelMm.Value > 0
+                ? UnitUtils.ConvertToInternalUnits(bottomOffsetModelMm.Value, UnitTypeId.Millimeters)
+                : UnitUtils.ConvertToInternalUnits(12.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
             XYZ start = origin + right * min + up * (low - offset);
             XYZ end = origin + right * max + up * (low - offset);
             var references = new ReferenceArray();
             references.Append(first.Reference);
             references.Append(last.Reference);
-            doc.Create.NewDimension(view, Line.CreateBound(start, end), references);
+            if (dimType != null)
+                doc.Create.NewDimension(view, Line.CreateBound(start, end), references, dimType);
+            else
+                doc.Create.NewDimension(view, Line.CreateBound(start, end), references);
             return 1;
         }
 

@@ -102,35 +102,54 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             sub.Start();
                             try
                             {
-                                List<View> views = CreateBeamViews(doc, beam, options, view3DType, names);
+                                CreatedBeamViews created = CreateBeamViews(doc, beam, options, view3DType, names, dimWarnings);
+                                List<View> views = created.AllViews;
                                 doc.Regenerate();
                                 if (options.AddDimensions)
                                 {
-                                    ViewSection crossView = views.OfType<ViewSection>().FirstOrDefault(v => v.Name.Contains("Ngang"));
-                                    if (crossView != null)
+                                    if (created.LongitudinalView != null)
                                     {
-                                        try { DimensionBeamSectionCommand.CreateDimensions(doc, crossView, beam); }
-                                        catch (Exception dimEx) { dimWarnings.Add(crossView.Name + ": " + dimEx.Message); }
+                                        try
+                                        {
+                                            DimensionBeamDetailCommand.CreateLengthDimension(
+                                                doc, created.LongitudinalView, beam,
+                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm);
+                                        }
+                                        catch (Exception dimEx)
+                                        {
+                                            dimWarnings.Add(created.LongitudinalView.Name + ": " + dimEx.Message);
+                                        }
+                                    }
+                                    if (created.CrossView != null)
+                                    {
+                                        try
+                                        {
+                                            DimensionBeamSectionCommand.CreateDimensions(
+                                                doc, created.CrossView, beam,
+                                                options.SectionDimensionStyle, options.SectionSideDimOffsetMm, options.SectionBottomDimOffsetMm);
+                                        }
+                                        catch (Exception dimEx)
+                                        {
+                                            dimWarnings.Add(created.CrossView.Name + ": " + dimEx.Message);
+                                        }
                                     }
                                 }
                                 if (options.AddRebarTags && rebarTagSymbol != null)
                                 {
-                                    foreach (ViewSection sectionView in views.OfType<ViewSection>())
+                                    if (created.LongitudinalView != null && options.DetailTagReinforcement)
                                     {
-                                        bool isLong = sectionView.Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                      sectionView.Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
-                                        if (isLong && !options.DetailTagReinforcement) continue;
-                                        if (!isLong && !options.SectionTagReinforcement) continue;
-                                        FamilySymbol tagSym = isLong
-                                            ? (options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol)
-                                            : (options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol);
-                                        double offsetPaperMm = isLong
-                                            ? Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)))
-                                            : Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
-                                        createdTagsCount += TryTagBeamRebar(doc, sectionView, beam, tagSym, offsetPaperMm, tagWarnings);
+                                        FamilySymbol longTag = options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol;
+                                        double longOffsetMm = Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)));
+                                        createdTagsCount += TryTagBeamRebar(doc, created.LongitudinalView, beam, longTag, longOffsetMm, tagWarnings);
+                                    }
+                                    if (created.CrossView != null && options.SectionTagReinforcement)
+                                    {
+                                        FamilySymbol crossTag = options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol;
+                                        double crossOffsetMm = Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
+                                        createdTagsCount += TryTagBeamRebar(doc, created.CrossView, beam, crossTag, crossOffsetMm, tagWarnings);
                                     }
                                 }
-                                created3DCount += views.OfType<View3D>().Count();
+                                created3DCount += created.View3D != null ? 1 : 0;
                                 ViewSheet sheet = options.ExistingSheetId == null ? ViewSheet.Create(doc, titleBlock.Id) : doc.GetElement(options.ExistingSheetId) as ViewSheet;
                                 if (sheet == null) throw new InvalidOperationException("Không tìm thấy bản vẽ được chọn.");
                                 if (options.ExistingSheetId == null)
@@ -140,7 +159,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     sheet.SheetNumber = UniqueSheetNumber(requestedNumber, numbers);
                                     sheet.Name = SanitizeRevitName(options.SheetName + " - " + BeamMark(beam), "Chi tiết dầm");
                                 }
-                                PlaceViewsOnSheet(doc, sheet, views, options);
+                                PlaceViewsOnSheet(doc, sheet, created, options);
                                 if (options.AddRebarSchedule && TryCreateAndPlaceBeamRebarSchedule(doc, sheet, beam, names, scheduleWarnings))
                                     createdScheduleCount++;
                                 if (sub.Commit() != TransactionStatus.Committed)
@@ -186,7 +205,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static List<View> CreateBeamViews(Document doc, FamilyInstance beam, BeamDocumentationOptions options, ViewFamilyType view3DType, HashSet<string> names)
+        private sealed class CreatedBeamViews
+        {
+            public ViewSection LongitudinalView { get; set; }
+            public ViewSection CrossView { get; set; }
+            public View3D View3D { get; set; }
+            public List<View> AllViews { get; set; } = new List<View>();
+        }
+
+        private static CreatedBeamViews CreateBeamViews(Document doc, FamilyInstance beam, BeamDocumentationOptions options, ViewFamilyType view3DType, HashSet<string> names, List<string> warnings)
         {
             LocationCurve location = beam.Location as LocationCurve;
             Line axis = location == null ? null : location.Curve as Line;
@@ -204,23 +231,25 @@ namespace SDK_HD.KStruct.NativeDocumentation
             List<XYZ> corners = BeamSolidVertices(beam);
             if (corners.Count == 0) corners = WorldCorners(box);
             double margin = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
-            var result = new List<View>();
+            var created = new CreatedBeamViews();
             string beamMark = BeamMark(beam);
             if (options.CreateLongitudinal)
             {
                 string longBase = FormatViewName(options.DetailViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Doc");
                 ViewSection longView = MakeSection(doc, options.DetailSectionType ?? options.SectionType, center, projected, XYZ.BasisZ,
                     corners, names, longBase, margin);
-                ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale);
-                result.Add(longView);
+                ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale, warnings);
+                created.LongitudinalView = longView;
+                created.AllViews.Add(longView);
             }
             if (options.CreateCross)
             {
                 string crossBase = FormatViewName(options.SectionViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Ngang");
                 ViewSection crossView = MakeSection(doc, options.SectionViewType ?? options.SectionType, center, sectionRight, sectionUp,
                     corners, names, crossBase, margin);
-                ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale);
-                result.Add(crossView);
+                ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
+                created.CrossView = crossView;
+                created.AllViews.Add(crossView);
             }
             if (options.Create3D && view3DType != null)
             {
@@ -232,10 +261,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 view3D.IsSectionBoxActive = true;
                 try { view3D.DetailLevel = ViewDetailLevel.Fine; }
                 catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
-                result.Add(view3D);
+                created.View3D = view3D;
+                created.AllViews.Add(view3D);
             }
-            if (result.Count == 0) throw new InvalidOperationException("Chọn ít nhất một mặt cắt dầm hoặc view 3D.");
-            return result;
+            if (created.AllViews.Count == 0) throw new InvalidOperationException("Chọn ít nhất một mặt cắt dầm hoặc view 3D.");
+            return created;
         }
 
         private static bool TryCreateAndPlaceBeamRebarSchedule(Document doc, ViewSheet sheet, FamilyInstance beam, HashSet<string> names, List<string> warnings)
@@ -438,8 +468,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return view;
         }
 
-        private static void PlaceViewsOnSheet(Document doc, ViewSheet sheet, IList<View> views, BeamDocumentationOptions options)
+        private static void PlaceViewsOnSheet(Document doc, ViewSheet sheet, CreatedBeamViews created, BeamDocumentationOptions options)
         {
+            var views = created.AllViews;
             doc.Regenerate();
             BoundingBoxUV outline = sheet.Outline;
             if (outline == null) throw new InvalidOperationException("Không đọc được khung khổ giấy của Sheet.");
@@ -450,8 +481,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double targetHeight = height * 0.60;
             foreach (ViewSection view in views.OfType<ViewSection>())
             {
-                bool isLong = view.Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                              view.Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isLong = view.Id == created.LongitudinalView?.Id;
                 int explicitScale = isLong ? options.DetailScale : options.SectionScale;
                 if (explicitScale > 0)
                 {
@@ -472,8 +502,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     throw new InvalidOperationException("View '" + views[i].Name + "' không thể đặt lên Sheet này.");
                 XYZ center = new XYZ(min.U + spacing * (i + 1), min.V + height * 0.53, 0);
                 Viewport vp = Viewport.Create(doc, sheet.Id, views[i].Id, center);
-                bool isLong = views[i].Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                              views[i].Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool isLong = views[i].Id == created.LongitudinalView?.Id;
                 ElementType vpType = isLong ? options.DetailViewportType : options.SectionViewportType;
                 if (vpType != null)
                 {
@@ -536,19 +565,22 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
         }
 
-        private static void ApplyViewSettings(ViewSection view, ViewSection template, int scale)
+        private static void ApplyViewSettings(ViewSection view, ViewSection template, int scale, List<string> warnings)
         {
             if (view == null) return;
             if (template != null)
             {
                 try { view.ViewTemplateId = template.Id; }
-                catch (Autodesk.Revit.Exceptions.ArgumentException) { }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+                catch (Exception ex) { warnings?.Add(view.Name + " (View Template '" + template.Name + "'): " + ex.Message); }
             }
             if (scale > 0)
             {
                 try { view.Scale = Math.Max(1, Math.Min(24000, scale)); }
-                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Locked by template */ }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException)
+                {
+                    if (template != null)
+                        warnings?.Add(view.Name + ": tỷ lệ 1:" + scale + " đang bị khóa bởi View Template '" + template.Name + "'.");
+                }
             }
         }
 
