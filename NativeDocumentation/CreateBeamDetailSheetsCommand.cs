@@ -139,17 +139,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     if (created.LongitudinalView != null && options.DetailTagReinforcement)
                                     {
-                                        FamilySymbol longTag = options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol;
+                                        FamilySymbol longMainTag = options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol;
+                                        FamilySymbol longStirrupTag = options.DetailStirrupTagLeft ?? longMainTag;
                                         double longOffsetMm = Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)));
-                                        createdTagsCount += TryTagBeamRebar(doc, created.LongitudinalView, beam, longTag, longOffsetMm, tagWarnings);
+                                        createdTagsCount += TryTagBeamRebar(doc, created.LongitudinalView, beam, longMainTag, longStirrupTag, longOffsetMm, 5.0, tagWarnings);
                                     }
                                     if (options.SectionTagReinforcement)
                                     {
-                                        FamilySymbol crossTag = options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol;
+                                        FamilySymbol crossMainTag = options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol;
+                                        FamilySymbol crossStirrupTag = options.SectionStirrupTagLeft ?? options.SectionStirrupTagRight ?? crossMainTag;
                                         double crossOffsetMm = Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
+                                        double crossGapMm = Math.Max(5.0, options.SectionTagRowGapPaperMm + 3.0);
                                         foreach (ViewSection crossView in created.CrossViews)
                                         {
-                                            createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossTag, crossOffsetMm, tagWarnings);
+                                            createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossMainTag, crossStirrupTag, crossOffsetMm, crossGapMm, tagWarnings);
                                         }
                                     }
                                 }
@@ -440,7 +443,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol tagSymbol, double offsetPaperMm, List<string> warnings)
+        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol mainTagSymbol, FamilySymbol stirrupTagSymbol, double offsetPaperMm, double minGapPaperMm, List<string> warnings)
         {
             int count = 0;
             try
@@ -488,15 +491,30 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (items.Count == 0) return 0;
                 if (maxU <= minU) maxU = minU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
 
-                // Match Column/Footing paper-space spacing: 6 mm outside edge (or user setting), 5 mm vertical pitch.
+                // Match Column/Footing paper-space spacing: enforce minimum gap so tags never overlap (< 4 mm).
                 double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, offsetPaperMm);
-                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, Math.Max(5.0, minGapPaperMm));
                 var layouts = global::KStruct.Core.RebarTagLayoutPolicy.Create(
                     items.Select(x => x.Item3), minU, maxU, paperOffset, paperSpacing, global::KStruct.Core.RebarTagSideMode.Auto);
 
                 for (int i = 0; i < items.Count; i++)
                 {
                     var rebar = items[i].Item1;
+                    bool isStirrup = rebar.LayoutRule != Autodesk.Revit.DB.Structure.RebarLayoutRule.Single &&
+                                     rebar.GetTypeId() != ElementId.InvalidElementId;
+                    FamilySymbol activeSymbol = mainTagSymbol;
+                    try
+                    {
+                        var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
+                        if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie && stirrupTagSymbol != null)
+                            activeSymbol = stirrupTagSymbol;
+                        else if (isStirrup && stirrupTagSymbol != null &&
+                                 rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_BAR_SPACING) != null &&
+                                 rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing)
+                            activeSymbol = stirrupTagSymbol;
+                    }
+                    catch { }
+                    if (activeSymbol != null && !activeSymbol.IsActive) { activeSymbol.Activate(); doc.Regenerate(); }
                     XYZ anchor = items[i].Item2;
                     var layout = layouts[i];
                     XYZ head = anchor + right * (layout.HeadU - layout.AnchorU) + up * (layout.HeadV - layout.AnchorV);
@@ -522,7 +540,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             try
                             {
                                 IndependentTag tag = IndependentTag.Create(
-                                    doc, tagSymbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                                    doc, activeSymbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
                                 if (tag == null)
                                     throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
                                 Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;

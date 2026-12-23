@@ -340,6 +340,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var detailMainTagLeft = MakeCombo(rebarTagChoices);
             var detailMainTagRight = MakeCombo(rebarTagChoices);
             var detailStirrupTagLeft = MakeCombo(rebarTagChoices);
+            SelectPreferredLabel(detailMainTagLeft, "(SL)", "Single");
+            SelectPreferredLabel(detailMainTagRight, "(SL)", "Single");
+            SelectPreferredLabel(detailStirrupTagLeft, "(KC)", "Stirrup", "Đai", "Dai");
             var detailTagRebar = new CheckBox { Content = "Tag cốt thép", IsChecked = true, Margin = new Thickness(3, 6, 3, 4) };
             var detailRebarBreak = new CheckBox { Content = "Ký hiệu ngắt thép", IsChecked = false, Margin = new Thickness(3, 4, 3, 4) };
             var detailViewName = MakeTextBox("Chi tiết dọc {Mark}");
@@ -369,6 +372,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secGroupTagRight = MakeCombo(mraChoices);
             var secSingleTagRight = MakeCombo(rebarTagChoices);
             var secStirrupTagRight = MakeCombo(rebarTagChoices);
+            SelectPreferredLabel(secSingleTagLeft, "(SL)", "Single");
+            SelectPreferredLabel(secSingleTagRight, "(SL)", "Single");
+            SelectPreferredLabel(secStirrupTagLeft, "(KC)", "Stirrup", "Đai", "Dai");
+            SelectPreferredLabel(secStirrupTagRight, "(KC)", "Stirrup", "Đai", "Dai");
+            SelectPreferredLabel(detailDimStyle, "@BS-Dim A3", "Dim 2.0", "Dim");
+            SelectPreferredLabel(secDimStyle, "@BS-Dim A3", "Dim 2.0", "Dim");
+            SelectPreferredLabel(detailViewTemplate, "MCD-CT-Dầm", "MCD-Detail-Beam", "MCD");
+            SelectPreferredLabel(secViewTemplate, "MCN-CT-Dầm", "MCN-Detail-Beam", "MCN");
             var secDrawBreak = new CheckBox { Content = "Vẽ đường ngắt", IsChecked = false, Margin = new Thickness(3, 5, 3, 4) };
             var secTagRebar = new CheckBox { Content = "Tag cốt thép", IsChecked = true, Margin = new Thickness(3, 4, 3, 4) };
             var secSpotElev = new CheckBox { Content = "Ghi cao độ", IsChecked = spotChoices.Count > 0, Margin = new Thickness(3, 4, 3, 4) };
@@ -1202,6 +1213,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var list = combo.ItemsSource.Cast<TypeChoice>().ToList();
             int idx = list.FindIndex(x => string.Equals(x.Label, label, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0) combo.SelectedIndex = idx;
+        }
+
+        private static void SelectPreferredLabel(ComboBox combo, params string[] keywords)
+        {
+            if (combo?.ItemsSource == null || keywords == null || keywords.Length == 0) return;
+            var list = combo.ItemsSource.Cast<TypeChoice>().ToList();
+            foreach (string kw in keywords)
+            {
+                int idx = list.FindIndex(x => x.Label != null && x.Label.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (idx >= 0) { combo.SelectedIndex = idx; return; }
+            }
         }
 
         private static ComboBox MakeCombo(List<TypeChoice> choices) => new ComboBox
