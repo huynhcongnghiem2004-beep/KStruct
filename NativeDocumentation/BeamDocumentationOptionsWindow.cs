@@ -1085,7 +1085,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             loadBtn.Click += (s, e) =>
             {
-                var dlg = new OpenFileDialog { Filter = "KStruct Beam Template (*.xml)|*.xml|All files (*.*)|*.*", Title = "Tải mẫu thiết lập bản vẽ dầm" };
+                var dlg = new OpenFileDialog { Filter = "JSON / XML Beam Template (*.json;*.xml)|*.json;*.xml|JSON (*.json)|*.json|XML (*.xml)|*.xml|All files (*.*)|*.*", Title = "Tải mẫu thiết lập bản vẽ dầm" };
                 if (dlg.ShowDialog(owner) == true)
                 {
                     var loaded = ReadTemplatesFrom(dlg.FileName);
@@ -1100,7 +1100,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             exportBtn.Click += (s, e) =>
             {
-                var dlg = new SaveFileDialog { Filter = "KStruct Beam Template (*.xml)|*.xml", FileName = "BeamDrawingPresets.xml", Title = "Xuất mẫu thiết lập bản vẽ dầm" };
+                var dlg = new SaveFileDialog { Filter = "JSON Beam Template (*.json)|*.json|XML Beam Template (*.xml)|*.xml", DefaultExt = ".json", FileName = "BeamDrawingPresets.json", Title = "Xuất mẫu thiết lập bản vẽ dầm" };
                 if (dlg.ShowDialog(owner) == true)
                     WriteTemplatesTo(dlg.FileName, items);
             };
@@ -1262,6 +1262,43 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 if (!File.Exists(path)) return new List<Template>();
+                string ext = Path.GetExtension(path) ?? "";
+                if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    string json = File.ReadAllText(path, System.Text.Encoding.UTF8)?.Trim();
+                    if (string.IsNullOrWhiteSpace(json)) return new List<Template>();
+                    byte[] bytes = System.Text.Encoding.UTF8.GetBytes(json);
+                    if (json.StartsWith("["))
+                    {
+                        using (var ms = new MemoryStream(bytes))
+                        {
+                            var arrSer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(List<Template>));
+                            return (arrSer.ReadObject(ms) as List<Template>) ?? new List<Template>();
+                        }
+                    }
+                    try
+                    {
+                        using (var ms = new MemoryStream(bytes))
+                        {
+                            var listSer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(TemplateList));
+                            var list = listSer.ReadObject(ms) as TemplateList;
+                            if (list?.Items != null && list.Items.Count > 0) return list.Items;
+                        }
+                    }
+                    catch { }
+                    using (var ms = new MemoryStream(bytes))
+                    {
+                        var singleSer = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Template));
+                        var single = singleSer.ReadObject(ms) as Template;
+                        if (single != null)
+                        {
+                            if (string.IsNullOrWhiteSpace(single.Name))
+                                single.Name = Path.GetFileNameWithoutExtension(path);
+                            return new List<Template> { single };
+                        }
+                    }
+                    return new List<Template>();
+                }
                 using (var f = File.OpenRead(path))
                     return ((TemplateList)new XmlSerializer(typeof(TemplateList)).Deserialize(f)).Items ?? new List<Template>();
             }
@@ -1273,6 +1310,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string ext = Path.GetExtension(path) ?? "";
+                if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    using (var f = File.Create(path))
+                    {
+                        var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(TemplateList));
+                        ser.WriteObject(f, new TemplateList { Items = templates ?? new List<Template>() });
+                    }
+                    return;
+                }
                 using (var f = File.Create(path))
                     new XmlSerializer(typeof(TemplateList)).Serialize(f, new TemplateList { Items = templates });
             }
