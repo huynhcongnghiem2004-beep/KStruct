@@ -97,7 +97,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         internal static int CreateLengthDimension(Document doc, View view, FamilyInstance beam,
-            DimensionType dimType = null, double? bottomOffsetModelMm = null, double? dimSpacingPaperMm = null)
+            DimensionType dimType = null, double? bottomOffsetModelMm = null, double? dimSpacingPaperMm = null,
+            double? topOffsetModelMm = null, bool addTopDims = true)
         {
             LocationCurve location = beam.Location as LocationCurve;
             Line axis = location?.Curve as Line;
@@ -147,53 +148,98 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double dimGap = UnitUtils.ConvertToInternalUnits(Math.Max(5.0, dimSpacingPaperMm ?? 6.0) * scale, UnitTypeId.Millimeters);
 
             int created = 0;
-            // 1. Overall length dimension (outer bottom chain)
-            XYZ startOuter = origin + right * min + up * (low - baseOffset - dimGap);
-            XYZ endOuter = origin + right * max + up * (low - baseOffset - dimGap);
-            var totalRefs = new ReferenceArray();
-            totalRefs.Append(first.Reference);
-            totalRefs.Append(last.Reference);
-            try
-            {
-                if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startOuter, endOuter), totalRefs, dimType);
-                else doc.Create.NewDimension(view, Line.CreateBound(startOuter, endOuter), totalRefs);
-                created++;
-            }
-            catch { }
-
-            // 2. Support / clear-span dimension chain (inner bottom chain, matching DLX-1..3)
+            // 1. Support / clear-span dimension chain (bottom inner layer)
             var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
             if (supportFaces.Count > 0)
             {
                 var chain = new List<FaceEnd> { first };
                 chain.AddRange(supportFaces);
                 chain.Add(last);
-                var dedup = chain
-                    .OrderBy(x => (x.Point - origin).DotProduct(right))
-                    .Aggregate(new List<FaceEnd>(), (acc, item) =>
-                    {
-                        double u = (item.Point - origin).DotProduct(right);
-                        if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
-                            acc.Add(item);
-                        return acc;
-                    });
+                var dedup = DeduplicateFaceEnds(chain, origin, right, doc.Application.ShortCurveTolerance * 5);
                 if (dedup.Count >= 3)
                 {
                     var chainRefs = new ReferenceArray();
                     foreach (var fe in dedup) chainRefs.Append(fe.Reference);
                     XYZ startInner = origin + right * min + up * (low - baseOffset);
                     XYZ endInner = origin + right * max + up * (low - baseOffset);
-                    try
-                    {
-                        if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs, dimType);
-                        else doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs);
+                    if (TryNewDim(doc, view, Line.CreateBound(startInner, endInner), chainRefs, dimType))
                         created++;
-                    }
-                    catch { }
                 }
             }
 
-            // 3. Beam height dimension on the left side (matching DLX-1..3)
+            // 2. Grid-to-grid + beam end dimension chain (bottom middle layer)
+            bool hasGridDim = false;
+            var gridRefs = CollectIntersectingGridReferences(doc, view, origin, right, min, max);
+            if (gridRefs.Count >= 2)
+            {
+                var gridChain = new List<FaceEnd> { first };
+                gridChain.AddRange(gridRefs);
+                gridChain.Add(last);
+                var dedupGrids = DeduplicateFaceEnds(gridChain, origin, right, doc.Application.ShortCurveTolerance * 5);
+                if (dedupGrids.Count >= 3)
+                {
+                    var gRefs = new ReferenceArray();
+                    foreach (var fe in dedupGrids) gRefs.Append(fe.Reference);
+                    XYZ startGrid = origin + right * min + up * (low - baseOffset - dimGap);
+                    XYZ endGrid = origin + right * max + up * (low - baseOffset - dimGap);
+                    if (TryNewDim(doc, view, Line.CreateBound(startGrid, endGrid), gRefs, dimType))
+                    {
+                        created++;
+                        hasGridDim = true;
+                    }
+                }
+            }
+
+            // 3. Overall length dimension (bottom outer layer)
+            double botTotalOffset = baseOffset + (hasGridDim ? dimGap * 2.0 : dimGap);
+            XYZ startOuter = origin + right * min + up * (low - botTotalOffset);
+            XYZ endOuter = origin + right * max + up * (low - botTotalOffset);
+            var totalRefs = new ReferenceArray();
+            totalRefs.Append(first.Reference);
+            totalRefs.Append(last.Reference);
+            if (TryNewDim(doc, view, Line.CreateBound(startOuter, endOuter), totalRefs, dimType))
+                created++;
+
+            // 4. Top dimensions: stirrup zones (inner) + overall beam length (outer)
+            if (addTopDims)
+            {
+                double topOffset = topOffsetModelMm.HasValue && topOffsetModelMm.Value > 0
+                    ? UnitUtils.ConvertToInternalUnits(topOffsetModelMm.Value, UnitTypeId.Millimeters)
+                    : UnitUtils.ConvertToInternalUnits(20.0 * scale, UnitTypeId.Millimeters);
+
+                var stirrupRefs = CollectStirrupZoneReferences(doc, view, beam, right, up, origin);
+                if (stirrupRefs.Count > 0)
+                {
+                    var combined = new List<FaceEnd>(stirrupRefs);
+                    combined.AddRange(supportFaces);
+                    var dedupStirrup = DeduplicateFaceEnds(combined, origin, right, UnitUtils.ConvertToInternalUnits(5.0, UnitTypeId.Millimeters));
+                    if (dedupStirrup.Count >= 2)
+                    {
+                        var sArr = new ReferenceArray();
+                        foreach (var fe in dedupStirrup) sArr.Append(fe.Reference);
+                        double sMin = dedupStirrup.Min(x => (x.Point - origin).DotProduct(right));
+                        double sMax = dedupStirrup.Max(x => (x.Point - origin).DotProduct(right));
+                        if (sMax - sMin > doc.Application.ShortCurveTolerance)
+                        {
+                            XYZ sStart = origin + right * sMin + up * (high + topOffset);
+                            XYZ sEnd = origin + right * sMax + up * (high + topOffset);
+                            if (TryNewDim(doc, view, Line.CreateBound(sStart, sEnd), sArr, dimType))
+                                created++;
+                        }
+                    }
+                }
+
+                // Overall beam length above stirrup dimension
+                XYZ tStart = origin + right * min + up * (high + topOffset + dimGap);
+                XYZ tEnd = origin + right * max + up * (high + topOffset + dimGap);
+                var topTotalRefs = new ReferenceArray();
+                topTotalRefs.Append(first.Reference);
+                topTotalRefs.Append(last.Reference);
+                if (TryNewDim(doc, view, Line.CreateBound(tStart, tEnd), topTotalRefs, dimType))
+                    created++;
+            }
+
+            // 5. Beam height dimension on the left side
             if (vFaces.Count >= 2 && high - low > doc.Application.ShortCurveTolerance)
             {
                 FaceEnd bot = vFaces.OrderBy(x => (x.Point - origin).DotProduct(up)).First();
@@ -204,15 +250,115 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var vRefs = new ReferenceArray();
                 vRefs.Append(bot.Reference);
                 vRefs.Append(top.Reference);
-                try
-                {
-                    if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(vStart, vEnd), vRefs, dimType);
-                    else doc.Create.NewDimension(view, Line.CreateBound(vStart, vEnd), vRefs);
+                if (TryNewDim(doc, view, Line.CreateBound(vStart, vEnd), vRefs, dimType))
                     created++;
-                }
-                catch { }
             }
             return created;
+        }
+
+        private static bool TryNewDim(Document doc, View view, Line line, ReferenceArray refs, DimensionType dimType)
+        {
+            try
+            {
+                if (dimType != null) doc.Create.NewDimension(view, line, refs, dimType);
+                else doc.Create.NewDimension(view, line, refs);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static List<FaceEnd> DeduplicateFaceEnds(List<FaceEnd> items, XYZ origin, XYZ right, double minTol)
+        {
+            var result = new List<FaceEnd>();
+            foreach (var item in items.OrderBy(x => (x.Point - origin).DotProduct(right)))
+            {
+                double u = (item.Point - origin).DotProduct(right);
+                if (result.Count == 0 || Math.Abs(u - (result[result.Count - 1].Point - origin).DotProduct(right)) > minTol)
+                    result.Add(item);
+            }
+            return result;
+        }
+
+        private static List<FaceEnd> CollectIntersectingGridReferences(Document doc, View view, XYZ origin, XYZ right, double minU, double maxU)
+        {
+            var result = new List<FaceEnd>();
+            double tol = UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters);
+            var grids = new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>();
+            foreach (Grid g in grids)
+            {
+                var line = g.Curve as Line;
+                if (line == null) continue;
+                XYZ pt = line.GetEndPoint(0);
+                double u = (pt - origin).DotProduct(right);
+                if (u >= minU - tol && u <= maxU + tol)
+                    result.Add(new FaceEnd { Reference = new Reference(g), Point = pt });
+            }
+            return result;
+        }
+
+        private static List<FaceEnd> CollectStirrupZoneReferences(Document doc, View view, FamilyInstance beam, XYZ right, XYZ up, XYZ origin)
+        {
+            var result = new List<FaceEnd>();
+            var opts = new Options { ComputeReferences = true, IncludeNonVisibleObjects = false, View = view };
+            var rebars = new FilteredElementCollector(doc, view.Id)
+                .OfCategory(BuiltInCategory.OST_Rebar)
+                .WhereElementIsNotElementType()
+                .OfType<Autodesk.Revit.DB.Structure.Rebar>()
+                .Where(r => r.GetHostId() == beam.Id)
+                .ToList();
+            double minZoneSpan = UnitUtils.ConvertToInternalUnits(20.0, UnitTypeId.Millimeters);
+            foreach (var rebar in rebars)
+            {
+                var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
+                bool isStirrup = (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie)
+                    || rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing;
+                if (!isStirrup) continue;
+
+                var barRefs = new List<FaceEnd>();
+                GeometryElement gElem = rebar.get_Geometry(opts);
+                if (gElem != null) CollectStirrupBarRefs(gElem, Transform.Identity, right, up, barRefs);
+                if (barRefs.Count == 0) continue;
+                var ordered = barRefs.OrderBy(x => (x.Point - origin).DotProduct(right)).ToList();
+                var firstBar = ordered.First();
+                var lastBar = ordered.Last();
+                result.Add(firstBar);
+                if (Math.Abs((lastBar.Point - firstBar.Point).DotProduct(right)) > minZoneSpan)
+                    result.Add(lastBar);
+            }
+            return result;
+        }
+
+        private static void CollectStirrupBarRefs(GeometryElement geometry, Transform transform, XYZ right, XYZ up, List<FaceEnd> refs)
+        {
+            foreach (GeometryObject obj in geometry)
+            {
+                var gi = obj as GeometryInstance;
+                if (gi != null)
+                {
+                    GeometryElement ig = gi.GetInstanceGeometry();
+                    if (ig != null) CollectStirrupBarRefs(ig, transform, right, up, refs);
+                    continue;
+                }
+                var ln = obj as Line;
+                if (ln != null && ln.Reference != null && Math.Abs(ln.Direction.DotProduct(up)) > 0.90)
+                {
+                    refs.Add(new FaceEnd { Reference = ln.Reference, Point = transform.OfPoint(ln.GetEndPoint(0)) });
+                    continue;
+                }
+                var solid = obj as Solid;
+                if (solid != null && solid.Volume > 0)
+                {
+                    foreach (Face f in solid.Faces)
+                    {
+                        var pf = f as PlanarFace;
+                        if (pf != null && pf.Reference != null && Math.Abs(transform.OfVector(pf.FaceNormal).Normalize().DotProduct(right)) > 0.95)
+                            refs.Add(new FaceEnd { Reference = pf.Reference, Point = transform.OfPoint(pf.Origin) });
+                    }
+                }
+            }
         }
 
         private static List<FaceEnd> CollectIntersectingColumnFaces(Document doc, View view, FamilyInstance beam, XYZ right)

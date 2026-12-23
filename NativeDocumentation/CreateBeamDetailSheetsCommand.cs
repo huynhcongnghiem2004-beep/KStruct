@@ -112,14 +112,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         try
                                         {
+                                            double stirrupTagTopMm = (options.DetailTagOffsetAboveMm > 0 ? options.DetailTagOffsetAboveMm : 220) + 12.0 * Math.Max(1, options.DetailScale);
                                             DimensionBeamDetailCommand.CreateLengthDimension(
                                                 doc, created.LongitudinalView, beam,
-                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm, options.DetailDimSpacingPaperMm);
+                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm, options.DetailDimSpacingPaperMm,
+                                                topOffsetModelMm: stirrupTagTopMm, addTopDims: true);
                                         }
                                         catch (Exception dimEx)
                                         {
                                             dimWarnings.Add(created.LongitudinalView.Name + ": " + dimEx.Message);
                                         }
+                                        TryPlaceColumnBreakLines(doc, created.LongitudinalView, beam, options.DetailBreakLineFamily, dimWarnings);
                                     }
                                     foreach (ViewSection crossView in created.CrossViews)
                                     {
@@ -493,8 +496,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     else botMain.Add(Tuple.Create(r, anchor));
                 }
 
-                // Order left-to-right within each tier and stagger vertically if needed
-                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign)
+                // Order left-to-right within each tier and stagger vertically if needed.
+                // Main longitudinal bars reuse the Column Section rule: Free-End 90° L leader
+                // (vertical leg anchor -> elbow, horizontal leg elbow -> head).
+                double mainLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign, bool addLeader = true)
                 {
                     if (sym != null && !sym.IsActive) { sym.Activate(); doc.Regenerate(); }
                     int placed = 0;
@@ -510,15 +516,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         prevU = u;
                         double headV = baseV + stepSign * row * rowGapFt;
                         XYZ head = item.Item2 + up * (headV - item.Item2.DotProduct(up));
-                        if (TryCreateRebarTagWithSubelementFallback(doc, view, item.Item1, sym, item.Item2, head, warnings))
+                        if (addLeader)
+                            head += right * mainLegFt;
+                        if (TryCreateRebarTagWithSubelementFallback(doc, view, item.Item1, sym, item.Item2, head, warnings, addLeader))
                             placed++;
                     }
                     return placed;
                 }
 
-                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0);
-                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + rowGapFt * 2.2, 1.0);
-                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0);
+                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0, addLeader: true);
+                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + rowGapFt * 2.2, 1.0, addLeader: false);
+                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0, addLeader: true);
             }
             catch (Exception ex)
             {
@@ -540,7 +548,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static bool TryCreateRebarTagWithSubelementFallback(Document doc, ViewSection view,
-            Autodesk.Revit.DB.Structure.Rebar rebar, FamilySymbol symbol, XYZ anchor, XYZ head, List<string> warnings)
+            Autodesk.Revit.DB.Structure.Rebar rebar, FamilySymbol symbol, XYZ anchor, XYZ head, List<string> warnings, bool addLeader = true)
         {
             var referenceCandidates = new List<Reference>();
             try
@@ -561,14 +569,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     try
                     {
                         IndependentTag tag = IndependentTag.Create(
-                            doc, symbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                            doc, symbol.Id, view.Id, candidateRef, addLeader, TagOrientation.Horizontal, anchor);
                         if (tag == null)
                             throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
                         Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
-                        if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                        if (addLeader && tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
                             global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
                         else
+                        {
+                            tag.HasLeader = addLeader;
                             tag.TagHeadPosition = head;
+                        }
                         if (tagAttempt.Commit() == TransactionStatus.Committed)
                             return true;
                     }
@@ -626,13 +637,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (bb != null)
                     {
                         var pts = WorldCorners(bb);
-                        double leftU = pts.Min(p => p.DotProduct(right));
+                        double minU = pts.Min(p => p.DotProduct(right));
+                        double maxU = pts.Max(p => p.DotProduct(right));
                         double topV = pts.Max(p => p.DotProduct(up));
-                        origin = right * leftU + up * topV + view.ViewDirection.Normalize() * view.Origin.DotProduct(view.ViewDirection.Normalize());
+                        double sampleU = minU + (maxU - minU) * 0.25;
+                        XYZ candidate = right * sampleU + up * topV + view.ViewDirection.Normalize() * view.Origin.DotProduct(view.ViewDirection.Normalize());
+                        IntersectionResult proj = topFace.Project(candidate);
+                        if (proj != null && proj.XYZPoint != null)
+                            origin = proj.XYZPoint;
                     }
                     double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
-                    XYZ bend = origin + up * lift - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
-                    XYZ end = bend - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                    XYZ bend = origin + up * lift + right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
+                    XYZ end = bend + right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 8.0);
                     SpotDimension sd = doc.Create.NewSpotElevation(view, topFace.Reference, origin, bend, end, origin, true);
                     if (sd != null) sd.ChangeTypeId(spotType.Id);
                     sub.Commit();
@@ -641,6 +657,83 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
                     if (warnings.Count < 8) warnings.Add(view.Name + " (Spot Elevation): " + ex.Message);
+                }
+            }
+        }
+
+        private static void TryPlaceColumnBreakLines(Document doc, ViewSection view, FamilyInstance beam,
+            FamilySymbol preferredBreakLine, List<string> warnings)
+        {
+            if (view == null || beam == null) return;
+            FamilySymbol blSym = preferredBreakLine;
+            if (blSym == null || blSym.Family.FamilyPlacementType != FamilyPlacementType.CurveBasedDetail)
+            {
+                string scaleToken = "1-" + Math.Max(1, view.Scale);
+                var candidates = new FilteredElementCollector(doc)
+                    .OfClass(typeof(FamilySymbol))
+                    .Cast<FamilySymbol>()
+                    .Where(fs => fs.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail &&
+                                 SDK_HD.KStruct.RevitPreview.RevitProjectBreakLineCatalog.IsBreakLineName(fs.FamilyName + " " + fs.Name))
+                    .ToList();
+                blSym = candidates.FirstOrDefault(x => x.Name.Contains(scaleToken))
+                    ?? candidates.FirstOrDefault();
+            }
+            if (blSym == null) return;
+
+            using (var sub = new SubTransaction(doc))
+            {
+                sub.Start();
+                try
+                {
+                    if (!blSym.IsActive) { blSym.Activate(); doc.Regenerate(); }
+                    XYZ right = view.RightDirection.Normalize();
+                    XYZ up = view.UpDirection.Normalize();
+                    XYZ vOrigin = view.Origin;
+                    BoundingBoxXYZ beamBb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                    if (beamBb == null) { sub.RollBack(); return; }
+                    var beamPts = WorldCorners(beamBb);
+                    double beamTopV = beamPts.Max(p => (p - vOrigin).DotProduct(up));
+                    double beamBotV = beamPts.Min(p => (p - vOrigin).DotProduct(up));
+                    double cropTopV = view.CropBox.Max.Y;
+                    double cropBotV = view.CropBox.Min.Y;
+                    double overhang = UnitUtils.ConvertToInternalUnits(80.0, UnitTypeId.Millimeters);
+
+                    var cols = new FilteredElementCollector(doc, view.Id)
+                        .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                        .WhereElementIsNotElementType()
+                        .ToList();
+                    foreach (Element col in cols)
+                    {
+                        BoundingBoxXYZ cb = col.get_BoundingBox(view);
+                        if (cb == null) continue;
+                        var pts = WorldCorners(cb);
+                        double minU = pts.Min(p => (p - vOrigin).DotProduct(right));
+                        double maxU = pts.Max(p => (p - vOrigin).DotProduct(right));
+                        double minV = pts.Min(p => (p - vOrigin).DotProduct(up));
+                        double maxV = pts.Max(p => (p - vOrigin).DotProduct(up));
+                        if (maxU - minU < doc.Application.ShortCurveTolerance) continue;
+
+                        // Bottom breakline only if column continues below beam bottom
+                        if (minV < beamBotV - overhang)
+                        {
+                            XYZ p1 = vOrigin + right * (minU - overhang) + up * cropBotV;
+                            XYZ p2 = vOrigin + right * (maxU + overhang) + up * cropBotV;
+                            doc.Create.NewFamilyInstance(Line.CreateBound(p1, p2), blSym, view);
+                        }
+                        // Top breakline only if column continues above beam top
+                        if (maxV > beamTopV + overhang)
+                        {
+                            XYZ p1 = vOrigin + right * (maxU + overhang) + up * cropTopV;
+                            XYZ p2 = vOrigin + right * (minU - overhang) + up * cropTopV;
+                            doc.Create.NewFamilyInstance(Line.CreateBound(p1, p2), blSym, view);
+                        }
+                    }
+                    sub.Commit();
+                }
+                catch (Exception ex)
+                {
+                    if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                    if (warnings.Count < 8) warnings.Add(view.Name + " (BreakLine): " + ex.Message);
                 }
             }
         }
