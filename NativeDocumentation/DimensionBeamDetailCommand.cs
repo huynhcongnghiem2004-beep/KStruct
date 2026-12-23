@@ -130,14 +130,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (vFaces.Count < 2) CollectEndFaces(g2, Transform.Identity, up, vFaces);
                 }
             }
+
+            // Joined beams often lose one or both end planar faces inside support columns.
+            // Always collect intersecting column faces and include them when finding beam bounds.
+            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
+            if (ends.Count < 2 && supportFaces.Count > 0)
+            {
+                ends.AddRange(supportFaces);
+            }
             if (ends.Count < 2) return 0;
 
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            double min = ends.Min(x => (x.Point - origin).DotProduct(right));
-            double max = ends.Max(x => (x.Point - origin).DotProduct(right));
-            FaceEnd first = ends.OrderBy(x => (x.Point - origin).DotProduct(right)).First();
-            FaceEnd last = ends.OrderByDescending(x => (x.Point - origin).DotProduct(right)).First();
+            var boundCandidates = new List<FaceEnd>(ends);
+            boundCandidates.AddRange(supportFaces);
+            double min = boundCandidates.Min(x => (x.Point - origin).DotProduct(right));
+            double max = boundCandidates.Max(x => (x.Point - origin).DotProduct(right));
+            FaceEnd first = boundCandidates.OrderBy(x => (x.Point - origin).DotProduct(right)).First();
+            FaceEnd last = boundCandidates.OrderByDescending(x => (x.Point - origin).DotProduct(right)).First();
             if (max - min < doc.Application.ShortCurveTolerance) return 0;
 
             double low = vFaces.Count >= 2 ? vFaces.Min(x => (x.Point - origin).DotProduct(up)) : ends.Min(x => (x.Point - origin).DotProduct(up));
@@ -149,7 +159,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             int created = 0;
             // 1. Support / clear-span dimension chain (bottom inner layer)
-            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
             if (supportFaces.Count > 0)
             {
                 var chain = new List<FaceEnd> { first };

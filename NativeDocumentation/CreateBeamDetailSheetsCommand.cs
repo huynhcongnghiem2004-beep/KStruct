@@ -524,9 +524,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     return placed;
                 }
 
-                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0, addLeader: true);
-                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + rowGapFt * 2.2, 1.0, addLeader: false);
-                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0, addLeader: true);
+                // Ensure enough vertical clearance above/below beam so tags don't collide with column faces
+                double minClearFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 7.0);
+                double effAboveFt = Math.Max(aboveFt, minClearFt);
+                double effBelowFt = Math.Max(belowFt, minClearFt);
+                count += PlaceTier(topMain, mainTagSymbol, topV + effAboveFt, 1.0, addLeader: true);
+                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + effAboveFt + rowGapFt * 2.2, 1.0, addLeader: false);
+                count += PlaceTier(botMain, mainTagSymbol, botV - effBelowFt, -1.0, addLeader: true);
             }
             catch (Exception ex)
             {
@@ -640,13 +644,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         double minU = pts.Min(p => p.DotProduct(right));
                         double maxU = pts.Max(p => p.DotProduct(right));
                         double topV = pts.Max(p => p.DotProduct(up));
-                        double sampleU = minU + (maxU - minU) * 0.25;
+                        // Place spot elevation near left-mid span clear of first top bar tag over support
+                        double sampleU = minU + (maxU - minU) * 0.14;
                         XYZ candidate = right * sampleU + up * topV + view.ViewDirection.Normalize() * view.Origin.DotProduct(view.ViewDirection.Normalize());
                         IntersectionResult proj = topFace.Project(candidate);
                         if (proj != null && proj.XYZPoint != null)
                             origin = proj.XYZPoint;
                     }
-                    double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                    double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 9.5);
                     XYZ bend = origin + up * lift + right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
                     XYZ end = bend + right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 8.0);
                     SpotDimension sd = doc.Create.NewSpotElevation(view, topFace.Reference, origin, bend, end, origin, true);
