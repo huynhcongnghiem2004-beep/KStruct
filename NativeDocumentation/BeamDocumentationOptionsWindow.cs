@@ -744,6 +744,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 draw();
             };
+            var lastUsed = ReadLastUsed();
+            if (lastUsed != null) applyTemplate(lastUsed);
             window.Loaded += (s, e) => draw();
             window.SizeChanged += (s, e) => draw();
             tabControl.SelectionChanged += (s, e) => draw();
@@ -889,6 +891,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     SectionSlabThicknessDims = secSlabDim.IsChecked == true,
                     SectionViewName = secViewName.Text?.Trim()
                 };
+                WriteLastUsed(captureTemplate(badgeTxt.Text));
                 window.DialogResult = true;
             };
             return window.ShowDialog() == true ? result : null;
@@ -1284,6 +1287,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static string TemplatePath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KStruct", "BeamDocumentationTemplates.xml");
+        private static string LastUsedPath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KStruct", "BeamDocumentationLastUsed.xml");
+
+        private static Template ReadLastUsed()
+        {
+            try
+            {
+                string path = LastUsedPath();
+                if (!File.Exists(path)) return null;
+                using (var f = File.OpenRead(path))
+                    return new XmlSerializer(typeof(Template)).Deserialize(f) as Template;
+            }
+            catch { return null; }
+        }
+
+        private static void WriteLastUsed(Template template)
+        {
+            if (template == null) return;
+            try
+            {
+                string path = LastUsedPath();
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using (var f = File.Create(path))
+                    new XmlSerializer(typeof(Template)).Serialize(f, template);
+            }
+            catch { }
+        }
         private static TextBlock Label(string text)
         {
             var tb = new TextBlock { Text = text, Margin = new Thickness(3, 2, 3, 0), TextWrapping = TextWrapping.Wrap };
