@@ -355,20 +355,54 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     XYZ anchor = items[i].Item2;
                     var layout = layouts[i];
                     XYZ head = anchor + right * (layout.HeadU - layout.AnchorU) + up * (layout.HeadV - layout.AnchorV);
-                    var reference = new Reference(rebar);
+                    var referenceCandidates = new List<Reference>();
                     try
                     {
-                        IndependentTag tag = IndependentTag.Create(
-                            doc, tagSymbol.Id, view.Id, reference, true, TagOrientation.Horizontal, anchor);
-                        if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
-                            global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, reference, anchor, head);
-                        else
-                            tag.TagHeadPosition = head;
-                        count++;
+                        var subRefs = rebar.GetSubelements()
+                            .Select(sub => sub.GetReference())
+                            .Where(r => r != null)
+                            .ToList();
+                        referenceCandidates.AddRange(subRefs);
                     }
-                    catch (Exception ex)
+                    catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+                    referenceCandidates.Add(new Reference(rebar));
+
+                    bool tagged = false;
+                    Exception lastEx = null;
+                    foreach (Reference candidateRef in referenceCandidates)
                     {
-                        if (warnings.Count < 8) warnings.Add(view.Name + " (rebar " + rebar.Id.Value + "): " + ex.Message);
+                        using (var tagAttempt = new SubTransaction(doc))
+                        {
+                            tagAttempt.Start();
+                            try
+                            {
+                                IndependentTag tag = IndependentTag.Create(
+                                    doc, tagSymbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                                if (tag == null)
+                                    throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+                                Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
+                                if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                                    global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
+                                else
+                                    tag.TagHeadPosition = head;
+                                if (tagAttempt.Commit() == TransactionStatus.Committed)
+                                {
+                                    count++;
+                                    tagged = true;
+                                    break;
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                lastEx = ex;
+                                if (tagAttempt.GetStatus() == TransactionStatus.Started)
+                                    tagAttempt.RollBack();
+                            }
+                        }
+                    }
+                    if (!tagged && lastEx != null && warnings.Count < 8)
+                    {
+                        warnings.Add(view.Name + " (rebar " + rebar.Id.Value + "): " + lastEx.Message);
                     }
                 }
             }
