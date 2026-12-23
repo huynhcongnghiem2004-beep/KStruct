@@ -146,7 +146,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public string DetailStirrupTagLeftName { get; set; }
             public bool DetailTagReinforcement { get; set; } = true;
             public bool DetailRebarBreakSymbols { get; set; }
-            public string DetailViewName { get; set; } = "Chi tiết dọc {Mark}";
+            public string DetailViewName { get; set; } = "CHI TIẾT DẦM {Mark}";
 
             // Section
             public int SectionLayoutMode { get; set; }
@@ -178,7 +178,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public bool SectionTagReinforcement { get; set; } = true;
             public bool SectionSpotElevations { get; set; }
             public bool SectionSlabThicknessDims { get; set; } = true;
-            public string SectionViewName { get; set; } = "Mặt cắt {Index}-{Index}";
+            public string SectionViewName { get; set; } = "MC: {Index}-{Index}";
         }
 
         private static bool TryParseNumber(string text, out double value, bool allowBlankAsZero = false)
@@ -345,7 +345,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             SelectPreferredLabel(detailStirrupTagLeft, "(KC)", "Stirrup", "Đai", "Dai");
             var detailTagRebar = new CheckBox { Content = "Tag cốt thép", IsChecked = true, Margin = new Thickness(3, 6, 3, 4) };
             var detailRebarBreak = new CheckBox { Content = "Ký hiệu ngắt thép", IsChecked = false, Margin = new Thickness(3, 4, 3, 4) };
-            var detailViewName = MakeTextBox("Chi tiết dọc {Mark}");
+            var detailViewName = MakeTextBox("CHI TIẾT DẦM {Mark}");
 
             // ---------------- SECTION TAB CONTROLS ----------------
             var secAutoDeep = new CheckBox { Content = "Tự xử lý dầm cao (thép thân, dim cao độ sàn)", IsChecked = true, Margin = new Thickness(3, 5, 3, 4) };
@@ -384,13 +384,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secTagRebar = new CheckBox { Content = "Tag cốt thép", IsChecked = true, Margin = new Thickness(3, 4, 3, 4) };
             var secSpotElev = new CheckBox { Content = "Ghi cao độ", IsChecked = spotChoices.Count > 0, Margin = new Thickness(3, 4, 3, 4) };
             var secSlabDim = new CheckBox { Content = "Dim chiều dày sàn", IsChecked = true, Margin = new Thickness(3, 4, 3, 4) };
-            var secViewName = MakeTextBox("Mặt cắt {Index}-{Index}");
+            var secViewName = MakeTextBox("MC: {Index}-{Index}");
 
             // Header active preset badge
             var badgeTxt = new TextBlock { Text = "BS-A1-25-BEAM-DX", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
             badgeTxt.SetResourceReference(TextBlock.ForegroundProperty, "ThemeBlueHeading");
 
-            BeamSectionLayoutMode currentLayoutMode = BeamSectionLayoutMode.Legacy;
+            BeamSectionLayoutMode currentLayoutMode = BeamSectionLayoutMode.Right;
             BeamPreviewGeometryCase currentGeometryCase = BeamPreviewGeometryCase.Normal;
             var layoutCards = new List<Tuple<BeamSectionLayoutMode, Border>>();
 
@@ -480,7 +480,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 SelectByLabel(detailStirrupTagLeft, tpl.DetailStirrupTagLeftName);
                 detailTagRebar.IsChecked = tpl.DetailTagReinforcement;
                 detailRebarBreak.IsChecked = tpl.DetailRebarBreakSymbols;
-                detailViewName.Text = string.IsNullOrWhiteSpace(tpl.DetailViewName) ? "Chi tiết dọc {Mark}" : tpl.DetailViewName;
+                detailViewName.Text = string.IsNullOrWhiteSpace(tpl.DetailViewName) ? "CHI TIẾT DẦM {Mark}" : tpl.DetailViewName;
 
                 currentLayoutMode = Enum.IsDefined(typeof(BeamSectionLayoutMode), tpl.SectionLayoutMode)
                     ? (BeamSectionLayoutMode)tpl.SectionLayoutMode : BeamSectionLayoutMode.Legacy;
@@ -512,7 +512,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 secTagRebar.IsChecked = tpl.SectionTagReinforcement;
                 secSpotElev.IsChecked = tpl.SectionSpotElevations;
                 secSlabDim.IsChecked = tpl.SectionSlabThicknessDims;
-                secViewName.Text = string.IsNullOrWhiteSpace(tpl.SectionViewName) ? "Mặt cắt {Index}-{Index}" : tpl.SectionViewName;
+                secViewName.Text = string.IsNullOrWhiteSpace(tpl.SectionViewName) ? "MC: {Index}-{Index}" : tpl.SectionViewName;
             };
 
             // ---------------- PREVIEW BUILDER ----------------

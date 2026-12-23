@@ -114,7 +114,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         {
                                             DimensionBeamDetailCommand.CreateLengthDimension(
                                                 doc, created.LongitudinalView, beam,
-                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm);
+                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm, options.DetailDimSpacingPaperMm);
                                         }
                                         catch (Exception dimEx)
                                         {
@@ -141,8 +141,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         FamilySymbol longMainTag = options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol;
                                         FamilySymbol longStirrupTag = options.DetailStirrupTagLeft ?? longMainTag;
-                                        double longOffsetMm = Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)));
-                                        createdTagsCount += TryTagBeamRebar(doc, created.LongitudinalView, beam, longMainTag, longStirrupTag, longOffsetMm, 5.0, tagWarnings);
+                                        double longBelowMm = options.DetailTagOffsetBelowMm > 0 ? options.DetailTagOffsetBelowMm : 200;
+                                        double longAboveMm = options.DetailTagOffsetAboveMm > 0 ? options.DetailTagOffsetAboveMm : 220;
+                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainTag, longStirrupTag, longAboveMm, longBelowMm, tagWarnings);
                                     }
                                     if (options.SectionTagReinforcement)
                                     {
@@ -155,6 +156,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossMainTag, crossStirrupTag, crossOffsetMm, crossGapMm, tagWarnings);
                                         }
                                     }
+                                }
+                                if (options.SectionSpotElevations && options.SpotElevationStyle != null)
+                                {
+                                    if (created.LongitudinalView != null)
+                                        TryPlaceBeamSpotElevation(doc, created.LongitudinalView, beam, options.SpotElevationStyle, dimWarnings);
+                                    foreach (ViewSection crossView in created.CrossViews)
+                                        TryPlaceBeamSpotElevation(doc, crossView, beam, options.SpotElevationStyle, dimWarnings);
                                 }
                                 createdCrossCount += created.CrossViews.Count;
                                 created3DCount += created.View3D != null ? 1 : 0;
@@ -440,6 +448,200 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 warnings.Add("Dầm " + beam.Id.Value + ": " + ex.Message);
                 return false;
+            }
+        }
+
+        // 3-tier longitudinal tag layout matching sample drawing DLX-1..3:
+        // Stirrups high above top face, top main bars above top face, bottom main bars below bottom face.
+        private static int TryTagBeamLongitudinalRebar(Document doc, ViewSection view, FamilyInstance beam,
+            FamilySymbol mainTagSymbol, FamilySymbol stirrupTagSymbol, double aboveModelMm, double belowModelMm, List<string> warnings)
+        {
+            int count = 0;
+            try
+            {
+                var rebars = new FilteredElementCollector(doc, view.Id)
+                    .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
+                    .Cast<Autodesk.Revit.DB.Structure.Rebar>()
+                    .Where(r => r.GetHostId() == beam.Id)
+                    .Take(16)
+                    .ToList();
+                if (rebars.Count == 0) return 0;
+
+                XYZ right = view.RightDirection.Normalize();
+                XYZ up = view.UpDirection.Normalize();
+                BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                if (bb == null) return 0;
+                var beamPts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                double topV = beamPts.Max(p => p.DotProduct(up));
+                double botV = beamPts.Min(p => p.DotProduct(up));
+                double midV = (topV + botV) * 0.5;
+                double aboveFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, aboveModelMm), UnitTypeId.Millimeters);
+                double belowFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
+                double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
+
+                var topMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
+                var botMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
+                var stirrups = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
+
+                foreach (var r in rebars)
+                {
+                    BoundingBoxXYZ rb = r.get_BoundingBox(view) ?? r.get_BoundingBox(null);
+                    if (rb == null) continue;
+                    XYZ anchor = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (rb.Min + rb.Max) * 0.5);
+                    if (IsStirrupRebar(doc, r)) stirrups.Add(Tuple.Create(r, anchor));
+                    else if (anchor.DotProduct(up) >= midV) topMain.Add(Tuple.Create(r, anchor));
+                    else botMain.Add(Tuple.Create(r, anchor));
+                }
+
+                // Order left-to-right within each tier and stagger vertically if needed
+                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign)
+                {
+                    if (sym != null && !sym.IsActive) { sym.Activate(); doc.Regenerate(); }
+                    int placed = 0;
+                    var ordered = tier.OrderBy(t => t.Item2.DotProduct(right)).ToList();
+                    double prevU = double.MinValue;
+                    int row = 0;
+                    double minHorizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 18.0);
+                    foreach (var item in ordered)
+                    {
+                        double u = item.Item2.DotProduct(right);
+                        if (prevU > double.MinValue && Math.Abs(u - prevU) < minHorizGapFt) row++;
+                        else row = 0;
+                        prevU = u;
+                        double headV = baseV + stepSign * row * rowGapFt;
+                        XYZ head = item.Item2 + up * (headV - item.Item2.DotProduct(up));
+                        if (TryCreateRebarTagWithSubelementFallback(doc, view, item.Item1, sym, item.Item2, head, warnings))
+                            placed++;
+                    }
+                    return placed;
+                }
+
+                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0);
+                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + rowGapFt * 2.2, 1.0);
+                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0);
+            }
+            catch (Exception ex)
+            {
+                warnings.Add(view.Name + ": " + ex.Message);
+            }
+            return count;
+        }
+
+        private static bool IsStirrupRebar(Document doc, Autodesk.Revit.DB.Structure.Rebar rebar)
+        {
+            try
+            {
+                var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
+                if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie)
+                    return true;
+                return rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing;
+            }
+            catch { return false; }
+        }
+
+        private static bool TryCreateRebarTagWithSubelementFallback(Document doc, ViewSection view,
+            Autodesk.Revit.DB.Structure.Rebar rebar, FamilySymbol symbol, XYZ anchor, XYZ head, List<string> warnings)
+        {
+            var referenceCandidates = new List<Reference>();
+            try
+            {
+                referenceCandidates.AddRange(rebar.GetSubelements()
+                    .Select(sub => sub.GetReference())
+                    .Where(r => r != null));
+            }
+            catch (Autodesk.Revit.Exceptions.ApplicationException) { }
+            referenceCandidates.Add(new Reference(rebar));
+
+            Exception lastEx = null;
+            foreach (Reference candidateRef in referenceCandidates)
+            {
+                using (var tagAttempt = new SubTransaction(doc))
+                {
+                    tagAttempt.Start();
+                    try
+                    {
+                        IndependentTag tag = IndependentTag.Create(
+                            doc, symbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                        if (tag == null)
+                            throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
+                        Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
+                        if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                            global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
+                        else
+                            tag.TagHeadPosition = head;
+                        if (tagAttempt.Commit() == TransactionStatus.Committed)
+                            return true;
+                    }
+                    catch (Exception ex)
+                    {
+                        lastEx = ex;
+                        if (tagAttempt.GetStatus() == TransactionStatus.Started)
+                            tagAttempt.RollBack();
+                    }
+                }
+            }
+            if (lastEx != null && warnings.Count < 8)
+                warnings.Add(view.Name + " (rebar " + rebar.Id.Value + "): " + lastEx.Message);
+            return false;
+        }
+
+        private static void TryPlaceBeamSpotElevation(Document doc, ViewSection view, FamilyInstance beam,
+            SpotDimensionType spotType, List<string> warnings)
+        {
+            if (view == null || beam == null || spotType == null) return;
+            using (var sub = new SubTransaction(doc))
+            {
+                sub.Start();
+                try
+                {
+                    XYZ right = view.RightDirection.Normalize();
+                    XYZ up = view.UpDirection.Normalize();
+                    var opts = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
+                    GeometryElement ge = beam.get_Geometry(opts);
+                    PlanarFace topFace = null;
+                    double bestUp = double.MinValue;
+                    void FindTop(GeometryElement g, Transform tr)
+                    {
+                        foreach (GeometryObject obj in g)
+                        {
+                            if (obj is GeometryInstance gi) { var sg = gi.GetSymbolGeometry(); if (sg != null) FindTop(sg, tr.Multiply(gi.Transform)); continue; }
+                            if (obj is Solid sol && !sol.Faces.IsEmpty)
+                            {
+                                foreach (Face f in sol.Faces)
+                                {
+                                    if (f is PlanarFace pf && pf.Reference != null && tr.OfVector(pf.FaceNormal).Normalize().DotProduct(up) > 0.95)
+                                    {
+                                        double val = tr.OfPoint(pf.Origin).DotProduct(up);
+                                        if (val > bestUp) { bestUp = val; topFace = pf; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (ge != null) FindTop(ge, Transform.Identity);
+                    if (topFace == null) { sub.RollBack(); return; }
+
+                    BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                    XYZ origin = topFace.Origin;
+                    if (bb != null)
+                    {
+                        var pts = WorldCorners(bb);
+                        double leftU = pts.Min(p => p.DotProduct(right));
+                        double topV = pts.Max(p => p.DotProduct(up));
+                        origin = right * leftU + up * topV + view.ViewDirection.Normalize() * view.Origin.DotProduct(view.ViewDirection.Normalize());
+                    }
+                    double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                    XYZ bend = origin + up * lift - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
+                    XYZ end = bend - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                    SpotDimension sd = doc.Create.NewSpotElevation(view, topFace.Reference, origin, bend, end, origin, true);
+                    if (sd != null) sd.ChangeTypeId(spotType.Id);
+                    sub.Commit();
+                }
+                catch (Exception ex)
+                {
+                    if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                    if (warnings.Count < 8) warnings.Add(view.Name + " (Spot Elevation): " + ex.Message);
+                }
             }
         }
 
