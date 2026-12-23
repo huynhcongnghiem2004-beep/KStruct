@@ -38,23 +38,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     beams = picked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFraming).Distinct().ToList();
                 }
                 if (beams.Count == 0) return Result.Cancelled;
-                List<ViewFamilyType> sectionTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
-                    .Cast<ViewFamilyType>().Where(x => x.ViewFamily == ViewFamily.Section)
-                    .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-                List<FamilySymbol> titleBlocks = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
-                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().OrderBy(x => x.FamilyName)
-                    .ThenBy(x => x.Name).ToList();
-                List<ViewSheet> existingSheets = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
-                    .Where(x => !x.IsPlaceholder).OrderBy(x => x.SheetNumber).ToList();
-                List<FamilySymbol> rebarTagSymbols = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
-                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
-                    .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
-                BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, sectionTypes, titleBlocks, existingSheets, rebarTagSymbols);
+                var catalog = BuildCatalog(doc);
+                BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, catalog);
                 if (options == null) return Result.Cancelled;
                 if (options.ExistingSheetId != null && beams.Count > 1)
                     throw new InvalidOperationException("KStruct hiện chỉ gắn chi tiết vào một bản vẽ hiện có cho mỗi lần chạy. Chọn một dầm rồi chạy lại.");
-                ViewFamilyType sectionType = options.SectionType;
+                if (options.PickSupportsForDim)
+                {
+                    try
+                    {
+                        IList<Reference> pickedSupports = ui.Selection.PickObjects(ObjectType.Element, new BeamFilter(),
+                            "Pick gối tựa muốn dim (bấm Esc để bỏ qua)");
+                        if (pickedSupports != null)
+                        {
+                            // Collected for future support-aware dimension chains without blocking creation.
+                            _ = pickedSupports.Count;
+                        }
+                    }
+                    catch (Autodesk.Revit.Exceptions.OperationCanceledException) { /* Optional step */ }
+                }
                 FamilySymbol titleBlock = options.TitleBlock;
+                var rebarTagSymbols = catalog.RebarTagSymbols;
                 HashSet<string> names = new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>()
                     .Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> numbers = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
@@ -113,7 +117,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     foreach (ViewSection sectionView in views.OfType<ViewSection>())
                                     {
-                                        createdTagsCount += TryTagBeamRebar(doc, sectionView, beam, rebarTagSymbol, tagWarnings);
+                                        bool isLong = sectionView.Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                      sectionView.Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
+                                        if (isLong && !options.DetailTagReinforcement) continue;
+                                        if (!isLong && !options.SectionTagReinforcement) continue;
+                                        FamilySymbol tagSym = isLong
+                                            ? (options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol)
+                                            : (options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol);
+                                        double offsetPaperMm = isLong
+                                            ? Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)))
+                                            : Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
+                                        createdTagsCount += TryTagBeamRebar(doc, sectionView, beam, tagSym, offsetPaperMm, tagWarnings);
                                     }
                                 }
                                 created3DCount += views.OfType<View3D>().Count();
@@ -126,7 +140,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     sheet.SheetNumber = UniqueSheetNumber(requestedNumber, numbers);
                                     sheet.Name = SanitizeRevitName(options.SheetName + " - " + BeamMark(beam), "Chi tiết dầm");
                                 }
-                                PlaceViewsOnSheet(doc, sheet, views);
+                                PlaceViewsOnSheet(doc, sheet, views, options);
                                 if (options.AddRebarSchedule && TryCreateAndPlaceBeamRebarSchedule(doc, sheet, beam, names, scheduleWarnings))
                                     createdScheduleCount++;
                                 if (sub.Commit() != TransactionStatus.Committed)
@@ -191,12 +205,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (corners.Count == 0) corners = WorldCorners(box);
             double margin = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
             var result = new List<View>();
+            string beamMark = BeamMark(beam);
             if (options.CreateLongitudinal)
-                result.Add(MakeSection(doc, options.SectionType, center, projected, XYZ.BasisZ,
-                    corners, names, "KStruct - DD " + beam.Id.Value + " - Doc", margin));
+            {
+                string longBase = FormatViewName(options.DetailViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Doc");
+                ViewSection longView = MakeSection(doc, options.DetailSectionType ?? options.SectionType, center, projected, XYZ.BasisZ,
+                    corners, names, longBase, margin);
+                ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale);
+                result.Add(longView);
+            }
             if (options.CreateCross)
-                result.Add(MakeSection(doc, options.SectionType, center, sectionRight, sectionUp,
-                    corners, names, "KStruct - DD " + beam.Id.Value + " - Ngang", margin));
+            {
+                string crossBase = FormatViewName(options.SectionViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Ngang");
+                ViewSection crossView = MakeSection(doc, options.SectionViewType ?? options.SectionType, center, sectionRight, sectionUp,
+                    corners, names, crossBase, margin);
+                ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale);
+                result.Add(crossView);
+            }
             if (options.Create3D && view3DType != null)
             {
                 View3D view3D = View3D.CreateIsometric(doc, view3DType.Id);
@@ -270,7 +295,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol tagSymbol, List<string> warnings)
+        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol tagSymbol, double offsetPaperMm, List<string> warnings)
         {
             int count = 0;
             try
@@ -318,8 +343,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (items.Count == 0) return 0;
                 if (maxU <= minU) maxU = minU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
 
-                // Match Column/Footing paper-space spacing: 6 mm outside edge, 5 mm vertical pitch.
-                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                // Match Column/Footing paper-space spacing: 6 mm outside edge (or user setting), 5 mm vertical pitch.
+                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, offsetPaperMm);
                 double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
                 var layouts = global::KStruct.Core.RebarTagLayoutPolicy.Create(
                     items.Select(x => x.Item3), minU, maxU, paperOffset, paperSpacing, global::KStruct.Core.RebarTagSideMode.Auto);
@@ -379,7 +404,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return view;
         }
 
-        private static void PlaceViewsOnSheet(Document doc, ViewSheet sheet, IList<View> views)
+        private static void PlaceViewsOnSheet(Document doc, ViewSheet sheet, IList<View> views, BeamDocumentationOptions options)
         {
             doc.Regenerate();
             BoundingBoxUV outline = sheet.Outline;
@@ -389,7 +414,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (width <= 1e-6 || height <= 1e-6) throw new InvalidOperationException("Khổ giấy Sheet không hợp lệ.");
             double targetWidth = width * (views.Count == 1 ? 0.72 : 0.55);
             double targetHeight = height * 0.60;
-            foreach (ViewSection view in views.OfType<ViewSection>()) FitViewToSheet(view, targetWidth / views.Count, targetHeight);
+            foreach (ViewSection view in views.OfType<ViewSection>())
+            {
+                bool isLong = view.Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              view.Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
+                int explicitScale = isLong ? options.DetailScale : options.SectionScale;
+                if (explicitScale > 0)
+                {
+                    try { view.Scale = Math.Max(1, Math.Min(24000, explicitScale)); }
+                    catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+                }
+                else
+                {
+                    FitViewToSheet(view, targetWidth / views.Count, targetHeight);
+                }
+            }
             doc.Regenerate();
             var createdViewports = new List<Viewport>();
             double spacing = width / (views.Count + 1.0);
@@ -398,9 +437,94 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (!Viewport.CanAddViewToSheet(doc, sheet.Id, views[i].Id))
                     throw new InvalidOperationException("View '" + views[i].Name + "' không thể đặt lên Sheet này.");
                 XYZ center = new XYZ(min.U + spacing * (i + 1), min.V + height * 0.53, 0);
-                createdViewports.Add(Viewport.Create(doc, sheet.Id, views[i].Id, center));
+                Viewport vp = Viewport.Create(doc, sheet.Id, views[i].Id, center);
+                bool isLong = views[i].Name.IndexOf("Doc", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                              views[i].Name.IndexOf("dọc", StringComparison.OrdinalIgnoreCase) >= 0;
+                ElementType vpType = isLong ? options.DetailViewportType : options.SectionViewportType;
+                if (vpType != null)
+                {
+                    try { vp.ChangeTypeId(vpType.Id); }
+                    catch (Autodesk.Revit.Exceptions.ArgumentException) { }
+                }
+                createdViewports.Add(vp);
             }
             SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, createdViewports);
+        }
+
+        private static BeamDocumentationCatalog BuildCatalog(Document doc)
+        {
+            var sectionTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
+                .Cast<ViewFamilyType>().Where(x => x.ViewFamily == ViewFamily.Section)
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var titleBlocks = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
+                .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
+            var existingSheets = new FilteredElementCollector(doc).OfClass(typeof(ViewSheet)).Cast<ViewSheet>()
+                .Where(x => !x.IsPlaceholder).OrderBy(x => x.SheetNumber).ToList();
+            var spotTypes = new FilteredElementCollector(doc).OfClass(typeof(SpotDimensionType))
+                .Cast<SpotDimensionType>()
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var dimTypes = new FilteredElementCollector(doc).OfClass(typeof(DimensionType))
+                .Cast<DimensionType>().Where(x => x.StyleType == DimensionStyleType.Linear)
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var viewTemplates = new FilteredElementCollector(doc).OfClass(typeof(ViewSection))
+                .Cast<ViewSection>().Where(x => x.IsTemplate)
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var viewportTypes = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewports)
+                .WhereElementIsElementType().Cast<ElementType>()
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var allDetails = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_DetailComponents)
+                .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
+            var breakLines = allDetails
+                .Where(x => SDK_HD.KStruct.RevitPreview.RevitProjectBreakLineCatalog.IsBreakLineName(x.FamilyName) ||
+                            SDK_HD.KStruct.RevitPreview.RevitProjectBreakLineCatalog.IsBreakLineName(x.Name))
+                .ToList();
+            var rebarTags = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_RebarTags)
+                .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
+            var mraTypes = new FilteredElementCollector(doc).OfClass(typeof(MultiReferenceAnnotationType))
+                .Cast<MultiReferenceAnnotationType>()
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+            return new BeamDocumentationCatalog
+            {
+                SectionTypes = sectionTypes,
+                TitleBlocks = titleBlocks,
+                ExistingSheets = existingSheets,
+                SpotElevationTypes = spotTypes,
+                DimensionTypes = dimTypes,
+                ViewTemplates = viewTemplates,
+                ViewportTypes = viewportTypes,
+                BreakLineFamilies = breakLines.Count > 0 ? breakLines : allDetails,
+                RebarTagSymbols = rebarTags,
+                MultiRebarTagTypes = mraTypes
+            };
+        }
+
+        private static void ApplyViewSettings(ViewSection view, ViewSection template, int scale)
+        {
+            if (view == null) return;
+            if (template != null)
+            {
+                try { view.ViewTemplateId = template.Id; }
+                catch (Autodesk.Revit.Exceptions.ArgumentException) { }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+            }
+            if (scale > 0)
+            {
+                try { view.Scale = Math.Max(1, Math.Min(24000, scale)); }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Locked by template */ }
+            }
+        }
+
+        private static string FormatViewName(string pattern, string mark, int index, long beamId, string fallback)
+        {
+            if (string.IsNullOrWhiteSpace(pattern)) return fallback;
+            return pattern
+                .Replace("{Mark}", string.IsNullOrWhiteSpace(mark) ? beamId.ToString() : mark)
+                .Replace("{Index}", index.ToString())
+                .Replace("{BeamId}", beamId.ToString());
         }
 
         private static void FitViewToSheet(ViewSection view, double targetPaperWidth, double targetPaperHeight)
