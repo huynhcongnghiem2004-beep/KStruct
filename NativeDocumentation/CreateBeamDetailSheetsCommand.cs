@@ -894,7 +894,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Min = new XYZ(minX, minY, minZ),
                 Max = new XYZ(maxX, maxY, maxZ)
             };
-            ViewSection view = ViewSection.CreateSection(doc, type.Id, crop);
+            ViewSection view = type.ViewFamily == ViewFamily.Detail
+                ? ViewSection.CreateDetail(doc, type.Id, crop)
+                : ViewSection.CreateSection(doc, type.Id, crop);
             view.Name = UniqueName(SanitizeRevitName(baseName, "KStruct-Beam"), names);
             try { view.CropBoxActive = true; view.CropBoxVisible = false; }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Locked by default View Template */ }
@@ -950,8 +952,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private static BeamDocumentationCatalog BuildCatalog(Document doc)
         {
             var sectionTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
-                .Cast<ViewFamilyType>().Where(x => x.ViewFamily == ViewFamily.Section)
-                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+                .Cast<ViewFamilyType>()
+                .Where(x => x.ViewFamily == ViewFamily.Detail || x.ViewFamily == ViewFamily.Section)
+                .OrderBy(x => x.ViewFamily == ViewFamily.Detail ? 0 : 1)
+                .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             var titleBlocks = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();

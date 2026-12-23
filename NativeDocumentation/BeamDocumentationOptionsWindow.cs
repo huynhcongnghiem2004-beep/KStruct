@@ -232,6 +232,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             // Build ComboBox choice lists
             var sectionViewChoices = MakeChoices(catalog.SectionTypes, x => x.Name);
+            var detailOnlyViewTypes = catalog.SectionTypes.Where(x => x.ViewFamily == ViewFamily.Detail).ToList();
+            var sectionTabViewChoices = MakeChoices(detailOnlyViewTypes.Count > 0 ? detailOnlyViewTypes : catalog.SectionTypes, x => x.Name);
             var titleBlockChoices = MakeChoices(catalog.TitleBlocks, x => x.FamilyName + ": " + x.Name);
             var spotChoices = MakeChoices(catalog.SpotElevationTypes, x => x.Name);
             var dimChoices = MakeChoices(catalog.DimensionTypes, x => x.Name);
@@ -364,7 +366,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secSideDimOffset = MakeTextBox("200");
             var secBottomDimOffset = MakeTextBox("200");
             var secDimStyle = MakeCombo(dimChoices);
-            var secViewType = MakeCombo(sectionViewChoices);
+            var secViewType = MakeCombo(sectionTabViewChoices);
             var secScale = MakeTextBox("25");
             var secViewTemplate = MakeCombo(sectionTemplateChoices);
             var secViewportType = MakeCombo(viewportChoices);
