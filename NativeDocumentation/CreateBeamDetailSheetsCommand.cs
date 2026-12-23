@@ -491,13 +491,45 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var botMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
                 var stirrups = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
 
+                // Collect intersecting column X ranges so top rebar tags stay cleanly outside column supports.
+                var colSupportRanges = new List<Tuple<double, double>>();
+                double colClearFt = UnitUtils.ConvertToInternalUnits(4.0 * Math.Max(1, view.Scale), UnitTypeId.Millimeters);
+                double colPadFt = UnitUtils.ConvertToInternalUnits(20.0, UnitTypeId.Millimeters);
+                foreach (Element col in new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_StructuralColumns)
+                    .WhereElementIsNotElementType())
+                {
+                    BoundingBoxXYZ cb = col.get_BoundingBox(view);
+                    if (cb == null) continue;
+                    var cPts = WorldCorners(cb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    double cMin = cPts.Min(p => p.DotProduct(right));
+                    double cMax = cPts.Max(p => p.DotProduct(right));
+                    if (cMax > cMin) colSupportRanges.Add(Tuple.Create(cMin, cMax));
+                }
+
+                XYZ PushOutsideColumns(XYZ pt)
+                {
+                    double u = pt.DotProduct(right);
+                    double origU = u;
+                    foreach (var cr in colSupportRanges)
+                    {
+                        double hu = u + mainLegFt;
+                        bool anchorIn = u >= cr.Item1 - colPadFt && u <= cr.Item2 + colPadFt;
+                        bool headIn = hu >= cr.Item1 - colPadFt && hu <= cr.Item2 + colPadFt;
+                        bool spans = u <= cr.Item1 && hu >= cr.Item2;
+                        if (anchorIn || headIn || spans)
+                            u = cr.Item2 + colClearFt;
+                    }
+                    return Math.Abs(u - origU) > 1e-6 ? pt + right * (u - origU) : pt;
+                }
+
                 foreach (var r in rebars)
                 {
                     BoundingBoxXYZ rb = r.get_BoundingBox(view) ?? r.get_BoundingBox(null);
                     if (rb == null) continue;
                     XYZ anchor = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (rb.Min + rb.Max) * 0.5);
                     if (IsStirrupRebar(doc, r)) stirrups.Add(Tuple.Create(r, anchor));
-                    else if (anchor.DotProduct(up) >= midV) topMain.Add(Tuple.Create(r, anchor));
+                    else if (anchor.DotProduct(up) >= midV) topMain.Add(Tuple.Create(r, PushOutsideColumns(anchor)));
                     else botMain.Add(Tuple.Create(r, anchor));
                 }
 
