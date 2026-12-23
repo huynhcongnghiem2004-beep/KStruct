@@ -69,6 +69,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var tagWarnings = new List<string>();
                 var scheduleWarnings = new List<string>();
                 int createdTagsCount = 0;
+                int createdCrossCount = 0;
                 int created3DCount = 0;
                 int createdScheduleCount = 0;
                 FamilySymbol rebarTagSymbol = options.AddRebarTags
@@ -120,17 +121,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                             dimWarnings.Add(created.LongitudinalView.Name + ": " + dimEx.Message);
                                         }
                                     }
-                                    if (created.CrossView != null)
+                                    foreach (ViewSection crossView in created.CrossViews)
                                     {
                                         try
                                         {
                                             DimensionBeamSectionCommand.CreateDimensions(
-                                                doc, created.CrossView, beam,
+                                                doc, crossView, beam,
                                                 options.SectionDimensionStyle, options.SectionSideDimOffsetMm, options.SectionBottomDimOffsetMm);
                                         }
                                         catch (Exception dimEx)
                                         {
-                                            dimWarnings.Add(created.CrossView.Name + ": " + dimEx.Message);
+                                            dimWarnings.Add(crossView.Name + ": " + dimEx.Message);
                                         }
                                     }
                                 }
@@ -142,13 +143,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         double longOffsetMm = Math.Max(4.0, Math.Min(12.0, options.DetailTagOffsetBelowMm / Math.Max(1, options.DetailScale)));
                                         createdTagsCount += TryTagBeamRebar(doc, created.LongitudinalView, beam, longTag, longOffsetMm, tagWarnings);
                                     }
-                                    if (created.CrossView != null && options.SectionTagReinforcement)
+                                    if (options.SectionTagReinforcement)
                                     {
                                         FamilySymbol crossTag = options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol;
                                         double crossOffsetMm = Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
-                                        createdTagsCount += TryTagBeamRebar(doc, created.CrossView, beam, crossTag, crossOffsetMm, tagWarnings);
+                                        foreach (ViewSection crossView in created.CrossViews)
+                                        {
+                                            createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossTag, crossOffsetMm, tagWarnings);
+                                        }
                                     }
                                 }
+                                createdCrossCount += created.CrossViews.Count;
                                 created3DCount += created.View3D != null ? 1 : 0;
                                 ViewSheet sheet = options.ExistingSheetId == null ? ViewSheet.Create(doc, titleBlock.Id) : doc.GetElement(options.ExistingSheetId) as ViewSheet;
                                 if (sheet == null) throw new InvalidOperationException("Không tìm thấy bản vẽ được chọn.");
@@ -186,6 +191,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 ui.Selection.SetElementIds(sheets);
                 string report = "Đã tạo " + sheets.Count + "/" + beams.Count + " sheet chi tiết dầm" +
+                    (createdCrossCount > 0 ? " · " + createdCrossCount + " mặt cắt ngang" : "") +
                     (createdTagsCount > 0 ? " · " + createdTagsCount + " tag thép" : "") +
                     (createdScheduleCount > 0 ? " · " + createdScheduleCount + " bảng thống kê" : "") +
                     (created3DCount > 0 ? " · " + created3DCount + " view 3D" : "") + ".";
@@ -208,9 +214,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private sealed class CreatedBeamViews
         {
             public ViewSection LongitudinalView { get; set; }
-            public ViewSection CrossView { get; set; }
+            public List<ViewSection> CrossViews { get; set; } = new List<ViewSection>();
             public View3D View3D { get; set; }
             public List<View> AllViews { get; set; } = new List<View>();
+        }
+
+        private sealed class BeamCrossCutSpec
+        {
+            public int Index { get; set; }
+            public string Label { get; set; }
+            public double StationFeet { get; set; }
         }
 
         private static CreatedBeamViews CreateBeamViews(Document doc, FamilyInstance beam, BeamDocumentationOptions options, ViewFamilyType view3DType, HashSet<string> names, List<string> warnings)
@@ -227,7 +240,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (sectionUp.GetLength() < 1e-6) throw new InvalidOperationException("Không xác định được mặt cắt dầm.");
             sectionUp = sectionUp.Normalize();
             XYZ sectionRight = sectionUp.CrossProduct(direction).Normalize();
-            XYZ center = axis.Evaluate(0.5, true) + XYZ.BasisZ * UnitUtils.ConvertToInternalUnits(options.ElevationOffsetMm, UnitTypeId.Millimeters);
+            double elevShift = UnitUtils.ConvertToInternalUnits(options.ElevationOffsetMm, UnitTypeId.Millimeters);
+            XYZ startPt = axis.GetEndPoint(0);
+            XYZ center = axis.Evaluate(0.5, true) + XYZ.BasisZ * elevShift;
             List<XYZ> corners = BeamSolidVertices(beam);
             if (corners.Count == 0) corners = WorldCorners(box);
             double margin = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
@@ -244,12 +259,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (options.CreateCross)
             {
-                string crossBase = FormatViewName(options.SectionViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Ngang");
-                ViewSection crossView = MakeSection(doc, options.SectionViewType ?? options.SectionType, center, sectionRight, sectionUp,
-                    corners, names, crossBase, margin);
-                ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
-                created.CrossView = crossView;
-                created.AllViews.Add(crossView);
+                // Synchronize cross-section cuts with the Beam Rebar review table:
+                // 3 cuts per span (0.12, 0.50, 0.88), grouping identical reinforcement quantities (MC-1, MC-2, ...).
+                List<BeamCrossCutSpec> cuts = ComputeBeamCrossSectionCuts(doc, beam, axis, direction);
+                double sliceHalfDepth = UnitUtils.ConvertToInternalUnits(150, UnitTypeId.Millimeters);
+                foreach (BeamCrossCutSpec cut in cuts)
+                {
+                    XYZ cutOrigin = startPt + direction * cut.StationFeet + XYZ.BasisZ * elevShift;
+                    string fallbackName = "KStruct - DD " + beam.Id.Value + " - " + cut.Label;
+                    string crossBase = FormatViewName(options.SectionViewName, beamMark, cut.Index, beam.Id.Value, fallbackName);
+                    if (cuts.Count > 1 && string.Equals(options.SectionViewName?.Contains("{Index}"), false))
+                        crossBase += " (" + cut.Label + ")";
+                    ViewSection crossView = MakeSection(doc, options.SectionViewType ?? options.SectionType, cutOrigin, sectionRight, sectionUp,
+                        corners, names, crossBase, margin, sliceHalfDepth);
+                    ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
+                    created.CrossViews.Add(crossView);
+                    created.AllViews.Add(crossView);
+                }
             }
             if (options.Create3D && view3DType != null)
             {
@@ -266,6 +292,95 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (created.AllViews.Count == 0) throw new InvalidOperationException("Chọn ít nhất một mặt cắt dầm hoặc view 3D.");
             return created;
+        }
+
+        private static List<BeamCrossCutSpec> ComputeBeamCrossSectionCuts(Document doc, FamilyInstance beam, Line axis, XYZ direction)
+        {
+            double beamLength = Math.Max(0.01, axis.Length);
+            XYZ startPt = axis.GetEndPoint(0);
+            var rebars = new FilteredElementCollector(doc)
+                .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
+                .Cast<Autodesk.Revit.DB.Structure.Rebar>()
+                .Where(r => r.GetHostId() == beam.Id)
+                .ToList();
+
+            // Project each hosted rebar onto the beam axis [minS, maxS] in internal feet.
+            var rebarIntervals = new List<Tuple<string, double, double>>();
+            foreach (var r in rebars)
+            {
+                BoundingBoxXYZ rb = r.get_BoundingBox(null);
+                if (rb == null) continue;
+                var corners = WorldCorners(rb);
+                double minS = corners.Min(c => (c - startPt).DotProduct(direction));
+                double maxS = corners.Max(c => (c - startPt).DotProduct(direction));
+                string barKey = r.GetTypeId().Value + "|" + (int)r.LayoutRule + "|" + r.Quantity;
+                rebarIntervals.Add(Tuple.Create(barKey, minS, maxS));
+            }
+
+            // Detect intermediate column/foundation support stations to match multi-span review cuts.
+            var supportNodes = new List<double> { 0.0, beamLength };
+            BoundingBoxXYZ beamBox = beam.get_BoundingBox(null);
+            if (beamBox != null)
+            {
+                double minSupportGap = UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters);
+                var outline = new Outline(beamBox.Min, beamBox.Max);
+                var filter = new BoundingBoxIntersectsFilter(outline);
+                var cats = new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFoundation });
+                var supports = new FilteredElementCollector(doc).WherePasses(cats).WherePasses(filter).WhereElementIsNotElementType();
+                foreach (Element sup in supports)
+                {
+                    BoundingBoxXYZ sb = sup.get_BoundingBox(null);
+                    if (sb == null) continue;
+                    XYZ center = (sb.Min + sb.Max) * 0.5;
+                    double s = (center - startPt).DotProduct(direction);
+                    if (s > minSupportGap && s < beamLength - minSupportGap &&
+                        supportNodes.All(existing => Math.Abs(existing - s) > minSupportGap))
+                    {
+                        supportNodes.Add(s);
+                    }
+                }
+                supportNodes.Sort();
+            }
+
+            if (rebarIntervals.Count == 0)
+            {
+                return new List<BeamCrossCutSpec>
+                {
+                    new BeamCrossCutSpec { Index = 1, Label = "MC-1", StationFeet = beamLength * 0.5 }
+                };
+            }
+
+            var result = new List<BeamCrossCutSpec>();
+            var labelsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            double[] fractions = { 0.12, 0.50, 0.88 };
+            for (int i = 0; i < supportNodes.Count - 1; i++)
+            {
+                double s0 = supportNodes[i];
+                double s1 = supportNodes[i + 1];
+                foreach (double frac in fractions)
+                {
+                    double station = s0 + (s1 - s0) * frac;
+                    var crossingKeys = rebarIntervals
+                        .Where(x => x.Item2 <= station && x.Item3 >= station)
+                        .GroupBy(x => x.Item1)
+                        .OrderBy(g => g.Key, StringComparer.Ordinal)
+                        .Select(g => g.Key + "=" + g.Count());
+                    string qtyKey = string.Join("|", crossingKeys);
+                    if (!labelsByKey.ContainsKey(qtyKey))
+                    {
+                        int idx = labelsByKey.Count + 1;
+                        string label = "MC-" + idx;
+                        labelsByKey[qtyKey] = label;
+                        result.Add(new BeamCrossCutSpec { Index = idx, Label = label, StationFeet = station });
+                    }
+                }
+            }
+
+            if (result.Count == 0)
+            {
+                result.Add(new BeamCrossCutSpec { Index = 1, Label = "MC-1", StationFeet = beamLength * 0.5 });
+            }
+            return result;
         }
 
         private static bool TryCreateAndPlaceBeamRebarSchedule(Document doc, ViewSheet sheet, FamilyInstance beam, HashSet<string> names, List<string> warnings)
@@ -444,7 +559,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         private static ViewSection MakeSection(Document doc, ViewFamilyType type, XYZ origin, XYZ right, XYZ up,
-            IList<XYZ> points, HashSet<string> names, string baseName, double margin)
+            IList<XYZ> points, HashSet<string> names, string baseName, double margin, double? sliceHalfDepth = null)
         {
             XYZ x = right.Normalize(), y = up.Normalize(), z = x.CrossProduct(y).Normalize();
             Transform transform = Transform.Identity;
@@ -453,8 +568,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double maxX = points.Max(p => (p - origin).DotProduct(x)) + margin;
             double minY = points.Min(p => (p - origin).DotProduct(y)) - margin;
             double maxY = points.Max(p => (p - origin).DotProduct(y)) + margin;
-            double minZ = points.Min(p => (p - origin).DotProduct(z)) - margin;
-            double maxZ = points.Max(p => (p - origin).DotProduct(z)) + margin;
+            double minZ = sliceHalfDepth.HasValue ? -sliceHalfDepth.Value : points.Min(p => (p - origin).DotProduct(z)) - margin;
+            double maxZ = sliceHalfDepth.HasValue ? sliceHalfDepth.Value : points.Max(p => (p - origin).DotProduct(z)) + margin;
             var crop = new BoundingBoxXYZ
             {
                 Transform = transform,
