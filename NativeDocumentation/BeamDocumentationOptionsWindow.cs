@@ -24,7 +24,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public IList<ViewSheet> ExistingSheets { get; set; } = new List<ViewSheet>();
         public IList<SpotDimensionType> SpotElevationTypes { get; set; } = new List<SpotDimensionType>();
         public IList<DimensionType> DimensionTypes { get; set; } = new List<DimensionType>();
-        public IList<ViewSection> ViewTemplates { get; set; } = new List<ViewSection>();
+        public IList<View> ViewTemplates { get; set; } = new List<View>();
         public IList<ElementType> ViewportTypes { get; set; } = new List<ElementType>();
         public IList<FamilySymbol> BreakLineFamilies { get; set; } = new List<FamilySymbol>();
         public IList<FamilySymbol> RebarTagSymbols { get; set; } = new List<FamilySymbol>();
@@ -60,7 +60,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public FamilySymbol DetailBreakLineFamily { get; set; }
         public ViewFamilyType DetailSectionType { get; set; }
         public int DetailScale { get; set; } = 25;
-        public ViewSection DetailViewTemplate { get; set; }
+        public View DetailViewTemplate { get; set; }
         public ElementType DetailViewportType { get; set; }
         public FamilySymbol DetailMainBarTagLeft { get; set; }
         public FamilySymbol DetailMainBarTagRight { get; set; }
@@ -87,7 +87,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public DimensionType SectionDimensionStyle { get; set; }
         public ViewFamilyType SectionViewType { get; set; }
         public int SectionScale { get; set; } = 25;
-        public ViewSection SectionViewTemplate { get; set; }
+        public View SectionViewTemplate { get; set; }
         public ElementType SectionViewportType { get; set; }
         public FamilySymbol SectionSingleBarTagLeft { get; set; }
         public MultiReferenceAnnotationType SectionGroupedBarTagLeft { get; set; }
@@ -235,7 +235,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var titleBlockChoices = MakeChoices(catalog.TitleBlocks, x => x.FamilyName + ": " + x.Name);
             var spotChoices = MakeChoices(catalog.SpotElevationTypes, x => x.Name);
             var dimChoices = MakeChoices(catalog.DimensionTypes, x => x.Name);
+            var detailOnlyTemplates = catalog.ViewTemplates.Where(x => x.ViewType == ViewType.Detail).ToList();
             var templateChoices = MakeChoices(catalog.ViewTemplates, x => x.Name);
+            var sectionTemplateChoices = MakeChoices(detailOnlyTemplates.Count > 0 ? detailOnlyTemplates : catalog.ViewTemplates, x => x.Name);
             var viewportChoices = MakeChoices(catalog.ViewportTypes, x => x.Name);
             var breakLineChoices = MakeChoices(catalog.BreakLineFamilies, x => x.FamilyName + ": " + x.Name);
             var rebarTagChoices = MakeChoices(catalog.RebarTagSymbols, x => x.FamilyName + ": " + x.Name);
@@ -364,7 +366,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secDimStyle = MakeCombo(dimChoices);
             var secViewType = MakeCombo(sectionViewChoices);
             var secScale = MakeTextBox("25");
-            var secViewTemplate = MakeCombo(templateChoices);
+            var secViewTemplate = MakeCombo(sectionTemplateChoices);
             var secViewportType = MakeCombo(viewportChoices);
             var secSingleTagLeft = MakeCombo(rebarTagChoices);
             var secGroupTagLeft = MakeCombo(mraChoices);
@@ -861,7 +863,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     DetailBreakLineFamily = (detailBreakLine.SelectedItem as TypeChoice)?.Value as FamilySymbol,
                     DetailSectionType = chosenDetailType,
                     DetailScale = (int)Math.Round(dSc),
-                    DetailViewTemplate = (detailViewTemplate.SelectedItem as TypeChoice)?.Value as ViewSection,
+                    DetailViewTemplate = (detailViewTemplate.SelectedItem as TypeChoice)?.Value as View,
                     DetailViewportType = (detailViewportType.SelectedItem as TypeChoice)?.Value as ElementType,
                     DetailMainBarTagLeft = dTagL,
                     DetailMainBarTagRight = (detailMainTagRight.SelectedItem as TypeChoice)?.Value as FamilySymbol,
@@ -887,7 +889,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     SectionDimensionStyle = (secDimStyle.SelectedItem as TypeChoice)?.Value as DimensionType,
                     SectionViewType = chosenSecType,
                     SectionScale = (int)Math.Round(sSc),
-                    SectionViewTemplate = (secViewTemplate.SelectedItem as TypeChoice)?.Value as ViewSection,
+                    SectionViewTemplate = (secViewTemplate.SelectedItem as TypeChoice)?.Value as View,
                     SectionViewportType = (secViewportType.SelectedItem as TypeChoice)?.Value as ElementType,
                     SectionSingleBarTagLeft = sTagL,
                     SectionGroupedBarTagLeft = (secGroupTagLeft.SelectedItem as TypeChoice)?.Value as MultiReferenceAnnotationType,

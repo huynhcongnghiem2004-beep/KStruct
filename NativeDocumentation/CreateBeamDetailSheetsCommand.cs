@@ -958,9 +958,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var dimTypes = new FilteredElementCollector(doc).OfClass(typeof(DimensionType))
                 .Cast<DimensionType>().Where(x => x.StyleType == DimensionStyleType.Linear)
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-            var viewTemplates = new FilteredElementCollector(doc).OfClass(typeof(ViewSection))
-                .Cast<ViewSection>().Where(x => x.IsTemplate)
-                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var viewTemplates = new FilteredElementCollector(doc).OfClass(typeof(View))
+                .Cast<View>().Where(x => x.IsTemplate && (x.ViewType == ViewType.Detail || x.ViewType == ViewType.Section))
+                .OrderBy(x => x.ViewType == ViewType.Detail ? 0 : 1)
+                .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             var viewportTypes = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewports)
                 .WhereElementIsElementType().Cast<ElementType>()
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -993,7 +994,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
         }
 
-        private static void ApplyViewSettings(ViewSection view, ViewSection template, int scale, List<string> warnings)
+        private static void ApplyViewSettings(ViewSection view, View template, int scale, List<string> warnings)
         {
             if (view == null) return;
             if (template != null)
