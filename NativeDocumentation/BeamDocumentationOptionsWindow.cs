@@ -237,9 +237,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var titleBlockChoices = MakeChoices(catalog.TitleBlocks, x => x.FamilyName + ": " + x.Name);
             var spotChoices = MakeChoices(catalog.SpotElevationTypes, x => x.Name);
             var dimChoices = MakeChoices(catalog.DimensionTypes, x => x.Name);
-            var detailOnlyTemplates = catalog.ViewTemplates.Where(x => x.ViewType == ViewType.Detail).ToList();
             var templateChoices = MakeChoices(catalog.ViewTemplates, x => x.Name);
-            var sectionTemplateChoices = MakeChoices(detailOnlyTemplates.Count > 0 ? detailOnlyTemplates : catalog.ViewTemplates, x => x.Name);
             var viewportChoices = MakeChoices(catalog.ViewportTypes, x => x.Name);
             var breakLineChoices = MakeChoices(catalog.BreakLineFamilies, x => x.FamilyName + ": " + x.Name);
             var rebarTagChoices = MakeChoices(catalog.RebarTagSymbols, x => x.FamilyName + ": " + x.Name);
@@ -368,7 +366,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secDimStyle = MakeCombo(dimChoices);
             var secViewType = MakeCombo(sectionTabViewChoices);
             var secScale = MakeTextBox("25");
-            var secViewTemplate = MakeCombo(sectionTemplateChoices);
+            var secViewTemplate = MakeCombo(templateChoices);
             var secViewportType = MakeCombo(viewportChoices);
             var secSingleTagLeft = MakeCombo(rebarTagChoices);
             var secGroupTagLeft = MakeCombo(mraChoices);
