@@ -178,7 +178,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public bool SectionTagReinforcement { get; set; } = true;
             public bool SectionSpotElevations { get; set; }
             public bool SectionSlabThicknessDims { get; set; } = true;
-            public string SectionViewName { get; set; } = "MC: {Index}-{Index}";
+            public string SectionViewName { get; set; } = "MC {Index}-{Index}";
         }
 
         private static bool TryParseNumber(string text, out double value, bool allowBlankAsZero = false)
@@ -390,7 +390,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var secTagRebar = new CheckBox { Content = "Tag cốt thép", IsChecked = true, Margin = new Thickness(3, 4, 3, 4) };
             var secSpotElev = new CheckBox { Content = "Ghi cao độ", IsChecked = spotChoices.Count > 0, Margin = new Thickness(3, 4, 3, 4) };
             var secSlabDim = new CheckBox { Content = "Dim chiều dày sàn", IsChecked = true, Margin = new Thickness(3, 4, 3, 4) };
-            var secViewName = MakeTextBox("MC: {Index}-{Index}");
+            var secViewName = MakeTextBox("MC {Index}-{Index}");
 
             // Header active preset badge
             var badgeTxt = new TextBlock { Text = "BS-A1-25-BEAM-DX", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
@@ -518,7 +518,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 secTagRebar.IsChecked = tpl.SectionTagReinforcement;
                 secSpotElev.IsChecked = tpl.SectionSpotElevations;
                 secSlabDim.IsChecked = tpl.SectionSlabThicknessDims;
-                secViewName.Text = string.IsNullOrWhiteSpace(tpl.SectionViewName) ? "MC: {Index}-{Index}" : tpl.SectionViewName;
+                secViewName.Text = string.IsNullOrWhiteSpace(tpl.SectionViewName) ? "MC {Index}-{Index}" : tpl.SectionViewName;
             };
 
             // ---------------- PREVIEW BUILDER ----------------
