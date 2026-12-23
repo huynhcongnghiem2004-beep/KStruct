@@ -478,9 +478,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double topV = beamPts.Max(p => p.DotProduct(up));
                 double botV = beamPts.Min(p => p.DotProduct(up));
                 double midV = (topV + botV) * 0.5;
-                double aboveFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, aboveModelMm), UnitTypeId.Millimeters);
-                double belowFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
-                double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
+                // Reuse exact measured column section tag spacing constants (V3CompactTagPolicy)
+                double colUpperEdgeFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.UpperEdgeOffsetPaperMm);
+                double colLowerEdgeFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.LowerEdgeOffsetPaperMm);
+                double upperRowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.UpperRowSpacingPaperMm);
+                double lowerRowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.LowerRowSpacingPaperMm);
+                double mainLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.HeadOffsetPaperMm);
+                double aboveFt = Math.Max(colUpperEdgeFt, aboveModelMm > 0 ? UnitUtils.ConvertToInternalUnits(aboveModelMm, UnitTypeId.Millimeters) : 0);
+                double belowFt = Math.Max(colLowerEdgeFt, belowModelMm > 0 ? UnitUtils.ConvertToInternalUnits(belowModelMm, UnitTypeId.Millimeters) : 0);
 
                 var topMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
                 var botMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
@@ -496,25 +501,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     else botMain.Add(Tuple.Create(r, anchor));
                 }
 
-                // Order left-to-right within each tier and stagger vertically if needed.
+                // Order left-to-right within each tier and stagger vertically using V3CompactTagPolicy row spacing.
                 // Main longitudinal bars reuse the Column Section rule: Free-End 90° L leader
-                // (vertical leg anchor -> elbow, horizontal leg elbow -> head).
-                double mainLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
-                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign, bool addLeader = true)
+                // (vertical leg anchor -> elbow straight up/down, horizontal leg elbow -> head RIGHT by HeadOffsetPaperMm).
+                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign, double tierRowGapFt, bool addLeader = true)
                 {
                     if (sym != null && !sym.IsActive) { sym.Activate(); doc.Regenerate(); }
                     int placed = 0;
                     var ordered = tier.OrderBy(t => t.Item2.DotProduct(right)).ToList();
                     double prevU = double.MinValue;
                     int row = 0;
-                    double minHorizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 18.0);
+                    double minHorizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, ColumnRebarPro.V3.V3CompactTagPolicy.HeadOffsetPaperMm + 4.0);
                     foreach (var item in ordered)
                     {
                         double u = item.Item2.DotProduct(right);
                         if (prevU > double.MinValue && Math.Abs(u - prevU) < minHorizGapFt) row++;
                         else row = 0;
                         prevU = u;
-                        double headV = baseV + stepSign * row * rowGapFt;
+                        double headV = baseV + stepSign * row * tierRowGapFt;
                         XYZ head = item.Item2 + up * (headV - item.Item2.DotProduct(up));
                         if (addLeader)
                             head += right * mainLegFt;
@@ -524,13 +528,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     return placed;
                 }
 
-                // Ensure enough vertical clearance above/below beam so tags don't collide with column faces
-                double minClearFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 7.0);
-                double effAboveFt = Math.Max(aboveFt, minClearFt);
-                double effBelowFt = Math.Max(belowFt, minClearFt);
-                count += PlaceTier(topMain, mainTagSymbol, topV + effAboveFt, 1.0, addLeader: true);
-                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + effAboveFt + rowGapFt * 2.2, 1.0, addLeader: false);
-                count += PlaceTier(botMain, mainTagSymbol, botV - effBelowFt, -1.0, addLeader: true);
+                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0, upperRowGapFt, addLeader: true);
+                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + upperRowGapFt * 2.2, 1.0, upperRowGapFt, addLeader: false);
+                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0, lowerRowGapFt, addLeader: true);
             }
             catch (Exception ex)
             {
@@ -791,9 +791,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (items.Count == 0) return 0;
                 if (maxU <= minU) maxU = minU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
 
-                // Match Column/Footing paper-space spacing: enforce minimum gap so tags never overlap (< 4 mm).
-                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, offsetPaperMm);
-                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, Math.Max(5.0, minGapPaperMm));
+                // Match Column V3CompactTagPolicy measured paper-space dimensions (MC-2-2, scale 1:25).
+                double colHeadOffsetPaperMm = Math.Max(offsetPaperMm, ColumnRebarPro.V3.V3CompactTagPolicy.HeadOffsetPaperMm);
+                double colRowSpacingPaperMm = Math.Max(minGapPaperMm, Math.Max(
+                    ColumnRebarPro.V3.V3CompactTagPolicy.UpperRowSpacingPaperMm,
+                    ColumnRebarPro.V3.V3CompactTagPolicy.LowerRowSpacingPaperMm));
+                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, colHeadOffsetPaperMm);
+                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, colRowSpacingPaperMm);
                 var layouts = global::KStruct.Core.RebarTagLayoutPolicy.Create(
                     items.Select(x => x.Item3), minU, maxU, paperOffset, paperSpacing, global::KStruct.Core.RebarTagSideMode.Auto);
 
