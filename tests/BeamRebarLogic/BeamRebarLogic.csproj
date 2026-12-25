@@ -7,6 +7,8 @@
   <ItemGroup>
     <Compile Include="../../NativeRebar/BeamRebarMath.cs" Link="BeamRebarMath.cs" />
     <Compile Include="../../NativeRebar/BeamRebarSettingsImport.cs" Link="BeamRebarSettingsImport.cs" />
+    <Compile Include="../../Core/BeamLongitudinalTagPolicy.cs" Link="BeamLongitudinalTagPolicy.cs" />
+    <Compile Include="../../Core/BeamRebarFreeEndDetector.cs" Link="BeamRebarFreeEndDetector.cs" />
     <Compile Include="Program.cs.txt" />
   </ItemGroup>
 </Project>

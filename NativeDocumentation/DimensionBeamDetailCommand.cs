@@ -129,14 +129,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (vFaces.Count < 2) CollectEndFaces(g2, Transform.Identity, up, vFaces);
                 }
             }
-            if (ends.Count < 2) return 0;
+            // Collect intersecting column/foundation support faces BEFORE checking ends.Count < 2:
+            // joined beams often omit one or both end faces from their own Solid geometry.
+            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
+            var allHorizontalFaces = new List<FaceEnd>();
+            allHorizontalFaces.AddRange(ends);
+            allHorizontalFaces.AddRange(supportFaces);
+            if (allHorizontalFaces.Count < 2) return 0;
 
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            double min = ends.Min(x => (x.Point - origin).DotProduct(right));
-            double max = ends.Max(x => (x.Point - origin).DotProduct(right));
-            FaceEnd first = ends.OrderBy(x => (x.Point - origin).DotProduct(right)).First();
-            FaceEnd last = ends.OrderByDescending(x => (x.Point - origin).DotProduct(right)).First();
+            var dedupAll = allHorizontalFaces
+                .OrderBy(x => (x.Point - origin).DotProduct(right))
+                .Aggregate(new List<FaceEnd>(), (acc, item) =>
+                {
+                    double u = (item.Point - origin).DotProduct(right);
+                    if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
+                        acc.Add(item);
+                    return acc;
+                });
+            if (dedupAll.Count < 2) return 0;
+
+            FaceEnd first = dedupAll[0];
+            FaceEnd last = dedupAll[dedupAll.Count - 1];
+            double min = (first.Point - origin).DotProduct(right);
+            double max = (last.Point - origin).DotProduct(right);
             if (max - min < doc.Application.ShortCurveTolerance) return 0;
 
             double low = vFaces.Count >= 2 ? vFaces.Min(x => (x.Point - origin).DotProduct(up)) : ends.Min(x => (x.Point - origin).DotProduct(up));
@@ -147,50 +164,49 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double dimGap = UnitUtils.ConvertToInternalUnits(Math.Max(5.0, dimSpacingPaperMm ?? 6.0) * scale, UnitTypeId.Millimeters);
 
             int created = 0;
+            var errors = new List<string>();
+            void TryCreateDim(Line dimLine, ReferenceArray refs, string label)
+            {
+                if (dimType != null)
+                {
+                    try
+                    {
+                        doc.Create.NewDimension(view, dimLine, refs, dimType);
+                        created++;
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(label + " (style '" + dimType.Name + "'): " + ex.Message);
+                    }
+                }
+                try
+                {
+                    doc.Create.NewDimension(view, dimLine, refs);
+                    created++;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add(label + ": " + ex.Message);
+                }
+            }
+
             // 1. Overall length dimension (outer bottom chain)
             XYZ startOuter = origin + right * min + up * (low - baseOffset - dimGap);
             XYZ endOuter = origin + right * max + up * (low - baseOffset - dimGap);
             var totalRefs = new ReferenceArray();
             totalRefs.Append(first.Reference);
             totalRefs.Append(last.Reference);
-            try
-            {
-                if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startOuter, endOuter), totalRefs, dimType);
-                else doc.Create.NewDimension(view, Line.CreateBound(startOuter, endOuter), totalRefs);
-                created++;
-            }
-            catch { }
+            TryCreateDim(Line.CreateBound(startOuter, endOuter), totalRefs, "Tổng dài");
 
             // 2. Support / clear-span dimension chain (inner bottom chain, matching DLX-1..3)
-            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
-            if (supportFaces.Count > 0)
+            if (dedupAll.Count >= 3)
             {
-                var chain = new List<FaceEnd> { first };
-                chain.AddRange(supportFaces);
-                chain.Add(last);
-                var dedup = chain
-                    .OrderBy(x => (x.Point - origin).DotProduct(right))
-                    .Aggregate(new List<FaceEnd>(), (acc, item) =>
-                    {
-                        double u = (item.Point - origin).DotProduct(right);
-                        if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
-                            acc.Add(item);
-                        return acc;
-                    });
-                if (dedup.Count >= 3)
-                {
-                    var chainRefs = new ReferenceArray();
-                    foreach (var fe in dedup) chainRefs.Append(fe.Reference);
-                    XYZ startInner = origin + right * min + up * (low - baseOffset);
-                    XYZ endInner = origin + right * max + up * (low - baseOffset);
-                    try
-                    {
-                        if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs, dimType);
-                        else doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs);
-                        created++;
-                    }
-                    catch { }
-                }
+                var chainRefs = new ReferenceArray();
+                foreach (var fe in dedupAll) chainRefs.Append(fe.Reference);
+                XYZ startInner = origin + right * min + up * (low - baseOffset);
+                XYZ endInner = origin + right * max + up * (low - baseOffset);
+                TryCreateDim(Line.CreateBound(startInner, endInner), chainRefs, "Chuỗi gối/nhịp");
             }
 
             // 3. Beam height dimension on the left side (matching DLX-1..3)
@@ -204,14 +220,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var vRefs = new ReferenceArray();
                 vRefs.Append(bot.Reference);
                 vRefs.Append(top.Reference);
-                try
-                {
-                    if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(vStart, vEnd), vRefs, dimType);
-                    else doc.Create.NewDimension(view, Line.CreateBound(vStart, vEnd), vRefs);
-                    created++;
-                }
-                catch { }
+                TryCreateDim(Line.CreateBound(vStart, vEnd), vRefs, "Chiều cao dầm");
             }
+
+            if (created == 0 && errors.Count > 0)
+                throw new InvalidOperationException(string.Join(" | ", errors.Take(2)));
             return created;
         }
 
@@ -220,16 +233,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var result = new List<FaceEnd>();
             BoundingBoxXYZ bb = beam.get_BoundingBox(null);
             if (bb == null) return result;
+            double pad = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
             var cols = new FilteredElementCollector(doc, view.Id)
                 .OfCategory(BuiltInCategory.OST_StructuralColumns)
-                .WherePasses(new BoundingBoxIntersectsFilter(new Outline(bb.Min, bb.Max)))
+                .WherePasses(new BoundingBoxIntersectsFilter(new Outline(bb.Min - new XYZ(pad, pad, pad), bb.Max + new XYZ(pad, pad, pad))))
                 .WhereElementIsNotElementType()
                 .ToList();
             var opts = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
+            var fineOpts = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine };
             foreach (Element col in cols)
             {
+                int before = result.Count;
                 GeometryElement g = col.get_Geometry(opts);
                 if (g != null) CollectEndFaces(g, Transform.Identity, right, result);
+                if (result.Count == before)
+                {
+                    GeometryElement g2 = col.get_Geometry(fineOpts);
+                    if (g2 != null) CollectEndFaces(g2, Transform.Identity, right, result);
+                }
             }
             return result;
         }

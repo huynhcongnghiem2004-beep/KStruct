@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
+using KStruct.Core;
 using SDK_HD.KStruct.NativeRebar;
 
 namespace SDK_HD.KStruct.NativeRebar
@@ -80,6 +82,8 @@ internal static class Program
         TestSpliceJointStations();
         TestClassifyCrossingBeam();
         TestSettingsImportCsvAndXlsx();
+        TestBeamLongitudinalTagPolicy();
+        TestBeamRebarFreeEndDetector();
         Console.WriteLine("BeamRebarLogic OK");
     }
 
@@ -232,6 +236,176 @@ internal static class Program
         {
             if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
         }
+    }
+
+    private static void TestBeamLongitudinalTagPolicy()
+    {
+        var opts = new BeamLongitudinalTagOptions
+        {
+            BeamMinU = 0,
+            BeamMaxU = 6000,
+            BeamMinV = 0,
+            BeamMaxV = 600,
+            AboveOffset = 150,
+            BelowOffset = 150,
+            BottomDimensionClearance = 400,
+            RowGap = 110,
+            TagWidth = 350,
+            TagHeight = 80,
+            HorizontalGap = 40,
+            StirrupZoneGapTolerance = 25
+        };
+
+        // 1. Alternating stirrup zones: Ø8a100 [0..1500], Ø8a200 [1500..4500], Ø8a100 [4500..6000]
+        // Must NEVER merge into a single zone; must produce 3 separate tags centered in each zone.
+        var candidates = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 1, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 100, Quantity = 16, MinU = 0, MaxU = 1500, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 2, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 200, Quantity = 15, MinU = 1500, MaxU = 4500, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 3, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 100, Quantity = 16, MinU = 4500, MaxU = 6000, MinV = 30, MaxV = 570 },
+            // Duplicate stirrup overlapping zone 1 with identical spec -> deduplicated
+            new BeamRebarCandidate2D { RebarId = 4, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 100, Quantity = 16, MinU = 0, MaxU = 1500, MinV = 30, MaxV = 570 },
+            // Top main full-length (2Ø16)
+            new BeamRebarCandidate2D { RebarId = 10, DiameterMm = 16, Quantity = 2, MinU = 0, MaxU = 6000, MinV = 540, MaxV = 560, AnchorU = 3000, AnchorV = 550 },
+            // Top extra at left support (2Ø18)
+            new BeamRebarCandidate2D { RebarId = 11, DiameterMm = 18, Quantity = 2, MinU = 0, MaxU = 1800, MinV = 500, MaxV = 520, AnchorU = 900, AnchorV = 510 },
+            // Bottom main full-length (3Ø16)
+            new BeamRebarCandidate2D { RebarId = 20, DiameterMm = 16, Quantity = 3, MinU = 0, MaxU = 6000, MinV = 40, MaxV = 60, AnchorU = 3000, AnchorV = 50 },
+            // Bottom extra mid-span (2Ø18)
+            new BeamRebarCandidate2D { RebarId = 21, DiameterMm = 18, Quantity = 2, MinU = 1200, MaxU = 4800, MinV = 80, MaxV = 100, AnchorU = 3000, AnchorV = 90 },
+            // Constructive / skin bar (2Ø12)
+            new BeamRebarCandidate2D { RebarId = 30, DiameterMm = 12, Quantity = 2, MinU = 0, MaxU = 6000, MinV = 290, MaxV = 310, AnchorU = 3000, AnchorV = 300 }
+        };
+
+        var plan = BeamLongitudinalTagPolicy.PlanLayout(candidates, opts);
+        Check(plan.Errors.Count == 0, "No classification errors");
+
+        var stirrupTags = plan.Targets.Where(t => t.Role == BeamRebarRole.Stirrup).OrderBy(t => t.ZoneMinU).ToList();
+        Check(stirrupTags.Count == 3, "Alternating stirrup zones stay as 3 separate tags (duplicate zone 1 merged)");
+        Check(stirrupTags[0].Label == "\u00D88a100" && Math.Abs(stirrupTags[0].HeadU - 750) < 1e-6, "First stirrup zone Ø8a100 centered at 750");
+        Check(stirrupTags[1].Label == "\u00D88a200" && Math.Abs(stirrupTags[1].HeadU - 3000) < 1e-6, "Middle stirrup zone Ø8a200 centered at 3000");
+        Check(stirrupTags[2].Label == "\u00D88a100" && Math.Abs(stirrupTags[2].HeadU - 5250) < 1e-6, "Right stirrup zone Ø8a100 centered at 5250");
+        Check(stirrupTags.All(t => t.PlaceAbove && t.HeadV > opts.BeamMaxV), "All stirrup tags above beam");
+        Check(Math.Abs(stirrupTags[0].HeadV - stirrupTags[1].HeadV) < 1e-6 &&
+              Math.Abs(stirrupTags[1].HeadV - stirrupTags[2].HeadV) < 1e-6, "Stirrup tags aligned on one row");
+        Check(stirrupTags.All(t => !t.NeedsLeader), "V2: Stirrup tags do not use long vertical leaders");
+        Check(plan.Targets.Where(t => t.Role != BeamRebarRole.Stirrup).All(t => t.NeedsLeader), "V2: Longitudinal tags keep short leaders");
+
+        // Close adjacent stirrup zones must stay on ONE row, nudged apart horizontally in order
+        var closeStirrups = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 101, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 100, Quantity = 5, MinU = 0, MaxU = 200, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 102, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 150, Quantity = 5, MinU = 200, MaxU = 400, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 103, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 200, Quantity = 5, MinU = 400, MaxU = 600, MinV = 30, MaxV = 570 }
+        };
+        var closePlan = BeamLongitudinalTagPolicy.PlanLayout(closeStirrups, opts);
+        var closeTags = closePlan.Targets.Where(t => t.Role == BeamRebarRole.Stirrup).OrderBy(t => t.ZoneMinU).ToList();
+        Check(closeTags.Count == 3, "V2: Close stirrup zones stay separate");
+        Check(Math.Abs(closeTags[0].HeadV - closeTags[1].HeadV) < 1e-6 &&
+              Math.Abs(closeTags[1].HeadV - closeTags[2].HeadV) < 1e-6, "V2: Close stirrup tags stay on single baseline Y");
+        Check(closeTags[1].HeadU - closeTags[0].HeadU >= opts.TagWidth + opts.HorizontalGap - 1e-6 &&
+              closeTags[2].HeadU - closeTags[1].HeadU >= opts.TagWidth + opts.HorizontalGap - 1e-6,
+            "V2: Close stirrup tags nudged apart horizontally without overlap");
+
+        // Role classification checks
+        Check(plan.Targets.Any(t => t.Role == BeamRebarRole.TopMain && t.Label == "2\u00D816" && t.PlaceAbove), "TopMain 2Ø16 above beam");
+        Check(plan.Targets.Any(t => t.Role == BeamRebarRole.TopExtraSupport && t.Label == "2\u00D818" && t.PlaceAbove), "TopExtraSupport 2Ø18 above beam");
+        Check(plan.Targets.Any(t => t.Role == BeamRebarRole.BottomMain && t.Label == "3\u00D816" && !t.PlaceAbove), "BottomMain 3Ø16 below beam");
+        Check(plan.Targets.Any(t => t.Role == BeamRebarRole.BottomExtraMidSpan && t.Label == "2\u00D818" && !t.PlaceAbove), "BottomExtraMidSpan 2Ø18 below beam");
+        Check(plan.Targets.Any(t => t.Role == BeamRebarRole.StructuralSkin && t.Label == "2\u00D812"), "StructuralSkin 2Ø12 separated");
+
+        // Bottom tags must stay clear of the bottom dimension band (BeamMinV - BottomDimensionClearance)
+        var bottomTags = plan.Targets.Where(t => !t.PlaceAbove).ToList();
+        Check(bottomTags.All(t => t.HeadV <= opts.BeamMinV - opts.BottomDimensionClearance), "Bottom tags below dimension clearance");
+
+        // Audit clean when all placed
+        var cleanAudit = BeamLongitudinalTagPolicy.Validate(plan, plan.Targets.Select(t => t.GroupKey));
+        Check(cleanAudit.IsClean, "Audit clean with zero missing, duplicate, overlap, or parameter warnings");
+
+        // Audit catches missing tag
+        var missingAudit = BeamLongitudinalTagPolicy.Validate(plan, plan.Targets.Skip(1).Select(t => t.GroupKey));
+        Check(!missingAudit.IsClean && missingAudit.MissingGroups.Count == 1, "Audit catches missing group");
+
+        // Vertical row shifting on horizontal collision (bottom main & bottom extra share AnchorU = 3000)
+        var botMain = plan.Targets.First(t => t.Role == BeamRebarRole.BottomMain);
+        var botExtra = plan.Targets.First(t => t.Role == BeamRebarRole.BottomExtraMidSpan);
+        Check(botMain.Row != botExtra.Row && Math.Abs(botMain.HeadV - botExtra.HeadV) >= opts.RowGap - 1e-6,
+            "Colliding longitudinal tags shifted vertically to separate rows");
+    }
+
+    private static void TestBeamRebarFreeEndDetector()
+    {
+        var supports = new List<BeamRebarInterval1D>
+        {
+            new BeamRebarInterval1D { ElementId = 1, MinU = 0, MaxU = 200 },
+            new BeamRebarInterval1D { ElementId = 2, MinU = 3000, MaxU = 3200 },
+            new BeamRebarInterval1D { ElementId = 3, MinU = 5800, MaxU = 6000 }
+        };
+
+        // 1. Left free end (right end anchored in support)
+        var leftFE = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 10, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1200, BarEndU = 3100,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(leftFE.Status == BeamRebarFreeEndStatus.LeftFreeEnd && leftFE.Side == -1 && Math.Abs(leftFE.FreeEndU - 1200) < 1e-6,
+            "V1.1: Left free end detected at U=1200");
+
+        // 2. Right free end (left end hooked & reversed curve direction)
+        var rightFE = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 11, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1800, BarEndU = 50, HasHookAtEnd = true,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(rightFE.Status == BeamRebarFreeEndStatus.RightFreeEnd && rightFE.Side == 1 && Math.Abs(rightFE.FreeEndU - 1800) < 1e-6,
+            "V1.1: Right free end detected at U=1800 even when curve direction is reversed");
+
+        // 3. Both ends anchored (hook + support)
+        var bothAnchored = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 12, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 100, BarEndU = 3100,
+            HasHookAtStart = true, SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(bothAnchored.Status == BeamRebarFreeEndStatus.BothEndsAnchored && bothAnchored.Side == 0 && !bothAnchored.HasUniqueFreeEnd,
+            "V1.1: Both ends anchored flagged with no guessed free end");
+
+        // 4. Continuous full-length bar with hooks at both ends
+        var continuous = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 13, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 50, BarEndU = 5950,
+            HasHookAtStart = true, HasHookAtEnd = true, SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(continuous.Status == BeamRebarFreeEndStatus.Continuous && continuous.Side == 0,
+            "V1.1: Continuous bar detected");
+
+        // 5. Ambiguous both free (e.g. mid-span extra bar with neither end anchored)
+        var bothFree = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 14, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1200, BarEndU = 2600,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(bothFree.Status == BeamRebarFreeEndStatus.AmbiguousBothFree && bothFree.Side == 0 && !bothFree.HasUniqueFreeEnd,
+            "V1.1: Ambiguous both-free bar does not guess center");
+
+        // 6. Opposing free ends & collision shift must stay vertical without flipping Free End side
+        var opts = new BeamLongitudinalTagOptions
+        {
+            BeamMinU = 0, BeamMaxU = 6000, BeamMinV = 0, BeamMaxV = 600,
+            AboveOffset = 150, BelowOffset = 150, RowGap = 110, TagWidth = 350, TagHeight = 80,
+            HorizontalGap = 40, FreeEndOutset = 200, StirrupZoneGapTolerance = 25
+        };
+        var candidates = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 21, DiameterMm = 16, Quantity = 2, MinU = 50, MaxU = 1800, MinV = 540, MaxV = 560, AnchorU = 1800, AnchorV = 550, FreeEndSide = 1, FreeEndU = 1800 },
+            new BeamRebarCandidate2D { RebarId = 22, DiameterMm = 16, Quantity = 2, MinU = 1900, MaxU = 3100, MinV = 540, MaxV = 560, AnchorU = 1900, AnchorV = 550, FreeEndSide = -1, FreeEndU = 1900 }
+        };
+        var plan = BeamLongitudinalTagPolicy.PlanLayout(candidates, opts);
+        var tRight = plan.Targets.First(t => t.RebarId == 21);
+        var tLeft = plan.Targets.First(t => t.RebarId == 22);
+        Check(tRight.HeadU > tRight.AnchorU, "V1.1: Right free end tag placed strictly outside right end");
+        Check(tLeft.HeadU < tLeft.AnchorU, "V1.1: Left free end tag placed strictly outside left end");
+        Check(tRight.Row != tLeft.Row && Math.Abs(tRight.HeadV - tLeft.HeadV) >= opts.RowGap - 1e-6,
+            "V1.1: Colliding opposing free end tags shift vertically without flipping side");
     }
 
     private static void WriteMinimalXlsx(string path, string relTarget, string zipEntryPath)
