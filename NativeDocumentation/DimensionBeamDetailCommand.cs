@@ -129,14 +129,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (vFaces.Count < 2) CollectEndFaces(g2, Transform.Identity, up, vFaces);
                 }
             }
-            if (ends.Count < 2) return 0;
+            // Collect intersecting column/foundation support faces BEFORE checking ends.Count < 2:
+            // joined beams often omit one or both end faces from their own Solid geometry.
+            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
+            var allHorizontalFaces = new List<FaceEnd>();
+            allHorizontalFaces.AddRange(ends);
+            allHorizontalFaces.AddRange(supportFaces);
+            if (allHorizontalFaces.Count < 2) return 0;
 
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            double min = ends.Min(x => (x.Point - origin).DotProduct(right));
-            double max = ends.Max(x => (x.Point - origin).DotProduct(right));
-            FaceEnd first = ends.OrderBy(x => (x.Point - origin).DotProduct(right)).First();
-            FaceEnd last = ends.OrderByDescending(x => (x.Point - origin).DotProduct(right)).First();
+            var dedupAll = allHorizontalFaces
+                .OrderBy(x => (x.Point - origin).DotProduct(right))
+                .Aggregate(new List<FaceEnd>(), (acc, item) =>
+                {
+                    double u = (item.Point - origin).DotProduct(right);
+                    if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
+                        acc.Add(item);
+                    return acc;
+                });
+            if (dedupAll.Count < 2) return 0;
+
+            FaceEnd first = dedupAll[0];
+            FaceEnd last = dedupAll[dedupAll.Count - 1];
+            double min = (first.Point - origin).DotProduct(right);
+            double max = (last.Point - origin).DotProduct(right);
             if (max - min < doc.Application.ShortCurveTolerance) return 0;
 
             double low = vFaces.Count >= 2 ? vFaces.Min(x => (x.Point - origin).DotProduct(up)) : ends.Min(x => (x.Point - origin).DotProduct(up));
@@ -162,35 +179,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch { }
 
             // 2. Support / clear-span dimension chain (inner bottom chain, matching DLX-1..3)
-            var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
-            if (supportFaces.Count > 0)
+            if (dedupAll.Count >= 3)
             {
-                var chain = new List<FaceEnd> { first };
-                chain.AddRange(supportFaces);
-                chain.Add(last);
-                var dedup = chain
-                    .OrderBy(x => (x.Point - origin).DotProduct(right))
-                    .Aggregate(new List<FaceEnd>(), (acc, item) =>
-                    {
-                        double u = (item.Point - origin).DotProduct(right);
-                        if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
-                            acc.Add(item);
-                        return acc;
-                    });
-                if (dedup.Count >= 3)
+                var chainRefs = new ReferenceArray();
+                foreach (var fe in dedupAll) chainRefs.Append(fe.Reference);
+                XYZ startInner = origin + right * min + up * (low - baseOffset);
+                XYZ endInner = origin + right * max + up * (low - baseOffset);
+                try
                 {
-                    var chainRefs = new ReferenceArray();
-                    foreach (var fe in dedup) chainRefs.Append(fe.Reference);
-                    XYZ startInner = origin + right * min + up * (low - baseOffset);
-                    XYZ endInner = origin + right * max + up * (low - baseOffset);
-                    try
-                    {
-                        if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs, dimType);
-                        else doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs);
-                        created++;
-                    }
-                    catch { }
+                    if (dimType != null) doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs, dimType);
+                    else doc.Create.NewDimension(view, Line.CreateBound(startInner, endInner), chainRefs);
+                    created++;
                 }
+                catch { }
             }
 
             // 3. Beam height dimension on the left side (matching DLX-1..3)

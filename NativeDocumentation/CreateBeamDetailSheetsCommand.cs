@@ -158,12 +158,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         }
                                     }
                                 }
-                                if (options.SectionSpotElevations && options.SpotElevationStyle != null)
+                                if (options.DetailRebarBreakSymbols && created.LongitudinalView != null)
+                                {
+                                    TryPlaceBeamBreakLines(doc, created.LongitudinalView, beam, options.DetailBreakLineFamily, dimWarnings);
+                                }
+                                if (options.SpotElevationStyle != null)
                                 {
                                     if (created.LongitudinalView != null)
                                         TryPlaceBeamSpotElevation(doc, created.LongitudinalView, beam, options.SpotElevationStyle, dimWarnings);
-                                    foreach (ViewSection crossView in created.CrossViews)
-                                        TryPlaceBeamSpotElevation(doc, crossView, beam, options.SpotElevationStyle, dimWarnings);
+                                    if (options.SectionSpotElevations)
+                                    {
+                                        foreach (ViewSection crossView in created.CrossViews)
+                                            TryPlaceBeamSpotElevation(doc, crossView, beam, options.SpotElevationStyle, dimWarnings);
+                                    }
                                 }
                                 createdCrossCount += created.CrossViews.Count;
                                 created3DCount += created.View3D != null ? 1 : 0;
@@ -1030,6 +1037,80 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return false;
         }
 
+        private static void TryPlaceBeamBreakLines(Document doc, ViewSection view, FamilyInstance beam,
+            FamilySymbol breakSymbol, List<string> warnings)
+        {
+            if (view == null || beam == null) return;
+            if (breakSymbol == null)
+            {
+                warnings?.Add(view.Name + " (Đường ngắt): chưa chọn hoặc chưa nạp family Break Line.");
+                return;
+            }
+            using (var sub = new SubTransaction(doc))
+            {
+                sub.Start();
+                try
+                {
+                    if (!breakSymbol.IsActive) { breakSymbol.Activate(); doc.Regenerate(); }
+                    XYZ right = view.RightDirection.Normalize();
+                    XYZ up = view.UpDirection.Normalize();
+                    XYZ normal = view.ViewDirection.Normalize();
+                    double planeD = view.Origin.DotProduct(normal);
+                    BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                    if (bb == null) { sub.RollBack(); return; }
+                    var pts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    double minU = pts.Min(p => p.DotProduct(right));
+                    double maxU = pts.Max(p => p.DotProduct(right));
+                    double minV = pts.Min(p => p.DotProduct(up));
+                    double maxV = pts.Max(p => p.DotProduct(up));
+                    double midV = (minV + maxV) * 0.5;
+                    double padH = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
+                    double beamH = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxV - minV);
+
+                    // Place vertical break-line detail components at both outer beam ends.
+                    // Support both CurveBasedDetail (e.g. BS_BreakLine) and ViewBased point-placed families.
+                    bool isCurveBased = breakSymbol.Family != null &&
+                        breakSymbol.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail;
+                    foreach (double u in new[] { minU, maxU })
+                    {
+                        if (isCurveBased)
+                        {
+                            XYZ pA = right * u + up * (minV - padH) + normal * planeD;
+                            XYZ pB = right * u + up * (maxV + padH) + normal * planeD;
+                            doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+                        }
+                        else
+                        {
+                            XYZ pt = right * u + up * midV + normal * planeD;
+                            FamilyInstance inst = doc.Create.NewFamilyInstance(pt, breakSymbol, view);
+                            if (inst != null)
+                            {
+                                try
+                                {
+                                    Line rotAxis = Line.CreateBound(pt, pt + normal);
+                                    ElementTransformUtils.RotateElement(doc, inst.Id, rotAxis, Math.PI * 0.5);
+                                }
+                                catch { }
+                                try
+                                {
+                                    Parameter lenP = inst.LookupParameter("Length") ?? inst.LookupParameter("Chiều dài");
+                                    if (lenP != null && !lenP.IsReadOnly)
+                                        lenP.Set(beamH + padH * 2);
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                    sub.Commit();
+                }
+                catch (Exception ex)
+                {
+                    if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
+                    warnings?.Add(view.Name + " (Đường ngắt): " + ex.Message);
+                }
+            }
+        }
+
         private static void TryPlaceBeamSpotElevation(Document doc, ViewSection view, FamilyInstance beam,
             SpotDimensionType spotType, List<string> warnings)
         {
@@ -1041,9 +1122,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     XYZ right = view.RightDirection.Normalize();
                     XYZ up = view.UpDirection.Normalize();
-                    var opts = new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view };
-                    GeometryElement ge = beam.get_Geometry(opts);
                     PlanarFace topFace = null;
+                    XYZ topFaceOriginWorld = null;
                     double bestUp = double.MinValue;
                     void FindTop(GeometryElement g, Transform tr)
                     {
@@ -1054,26 +1134,36 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             {
                                 foreach (Face f in sol.Faces)
                                 {
-                                    if (f is PlanarFace pf && pf.Reference != null && tr.OfVector(pf.FaceNormal).Normalize().DotProduct(up) > 0.95)
+                                    if (f is PlanarFace pf && pf.Reference != null && tr.OfVector(pf.FaceNormal).Normalize().DotProduct(up) > 0.90)
                                     {
-                                        double val = tr.OfPoint(pf.Origin).DotProduct(up);
-                                        if (val > bestUp) { bestUp = val; topFace = pf; }
+                                        XYZ worldPt = tr.OfPoint(pf.Origin);
+                                        double val = worldPt.DotProduct(up);
+                                        if (val > bestUp) { bestUp = val; topFace = pf; topFaceOriginWorld = worldPt; }
                                     }
                                 }
                             }
                         }
                     }
+                    GeometryElement ge = beam.get_Geometry(new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, View = view });
                     if (ge != null) FindTop(ge, Transform.Identity);
-                    if (topFace == null) { sub.RollBack(); return; }
-
-                    BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
-                    XYZ origin = topFace.Origin;
-                    if (bb != null)
+                    if (topFace == null)
                     {
-                        var pts = WorldCorners(bb);
-                        double leftU = pts.Min(p => p.DotProduct(right));
-                        double topV = pts.Max(p => p.DotProduct(up));
-                        origin = right * leftU + up * topV + view.ViewDirection.Normalize() * view.Origin.DotProduct(view.ViewDirection.Normalize());
+                        GeometryElement ge2 = beam.get_Geometry(new Options { ComputeReferences = true, IncludeNonVisibleObjects = true, DetailLevel = ViewDetailLevel.Fine });
+                        if (ge2 != null) FindTop(ge2, Transform.Identity);
+                    }
+                    if (topFace == null || topFaceOriginWorld == null) { sub.RollBack(); return; }
+
+                    // Keep the spot elevation origin strictly ON the actual 3D topFace surface
+                    // (do not project onto view.Origin plane, which fails with "does not lie on its reference").
+                    XYZ origin = topFaceOriginWorld;
+                    LocationCurve lc = beam.Location as LocationCurve;
+                    if (lc?.Curve != null)
+                    {
+                        XYZ candidate = lc.Curve.Evaluate(0.15, true);
+                        candidate = new XYZ(candidate.X, candidate.Y, topFaceOriginWorld.Z);
+                        IntersectionResult proj = topFace.Project(candidate);
+                        if (proj != null && proj.XYZPoint != null)
+                            origin = proj.XYZPoint;
                     }
                     double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
                     XYZ bend = origin + up * lift - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
