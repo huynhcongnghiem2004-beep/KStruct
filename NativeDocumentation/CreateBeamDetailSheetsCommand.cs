@@ -791,6 +791,23 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 var candidates = new List<global::KStruct.Core.BeamRebarCandidate2D>();
                 var rebarById = new Dictionary<long, Autodesk.Revit.DB.Structure.Rebar>();
+                var supportIntervals = CollectSupportIntervalsU(doc, view, beam, right);
+                var longIntervals = new List<global::KStruct.Core.BeamRebarInterval1D>();
+                foreach (var r in rebars)
+                {
+                    if (IsStirrupRebar(doc, r)) continue;
+                    BoundingBoxXYZ rBox = r.get_BoundingBox(view) ?? r.get_BoundingBox(null);
+                    if (rBox == null) continue;
+                    var pts = WorldCorners(rBox).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    longIntervals.Add(new global::KStruct.Core.BeamRebarInterval1D
+                    {
+                        ElementId = r.Id.Value,
+                        MinU = pts.Min(p => p.DotProduct(right)),
+                        MaxU = pts.Max(p => p.DotProduct(right))
+                    });
+                }
+                double supportTolFt = UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters);
+                double spliceTolFt = UnitUtils.ConvertToInternalUnits(200.0, UnitTypeId.Millimeters);
 
                 foreach (var r in rebars)
                 {
@@ -811,11 +828,45 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double anchorV = isStirrup ? maxV : (minV + maxV) * 0.5;
                     double classMinV = minV;
                     double classMaxV = maxV;
-                    if (!isStirrup && TryGetMainHorizontalBarElevation(r, view, right, up, out double horizV))
+                    int freeEndSide = 0;
+                    double freeEndU = anchorU;
+                    string freeEndReason = null;
+
+                    if (!isStirrup)
                     {
-                        anchorV = horizV;
-                        classMinV = horizV;
-                        classMaxV = horizV;
+                        if (TryGetMainHorizontalBarElevation(r, view, right, up, out double horizV))
+                        {
+                            anchorV = horizV;
+                            classMinV = horizV;
+                            classMaxV = horizV;
+                        }
+                        TryGetRebarEndsU(r, view, right, out double startU, out double endU, minU, maxU);
+                        bool hasHook0 = r.GetHookTypeId(0) != ElementId.InvalidElementId;
+                        bool hasHook1 = r.GetHookTypeId(1) != ElementId.InvalidElementId;
+                        var fe = global::KStruct.Core.BeamRebarFreeEndDetector.Detect(new global::KStruct.Core.BeamRebarFreeEndInput
+                        {
+                            RebarId = r.Id.Value,
+                            BeamMinU = beamMinU,
+                            BeamMaxU = beamMaxU,
+                            BarStartU = startU,
+                            BarEndU = endU,
+                            HasHookAtStart = hasHook0,
+                            HasHookAtEnd = hasHook1,
+                            SupportTolerance = supportTolFt,
+                            SpliceOverlapTolerance = spliceTolFt,
+                            SupportIntervals = supportIntervals,
+                            OtherBarIntervals = longIntervals
+                        });
+                        freeEndReason = fe.Reason;
+                        if (fe.HasUniqueFreeEnd)
+                        {
+                            freeEndSide = fe.Side;
+                            freeEndU = fe.FreeEndU;
+                        }
+                        else if (warnings.Count < 16)
+                        {
+                            warnings.Add(view.Name + " [FreeEnd Rebar " + r.Id.Value + "]: " + fe.Reason);
+                        }
                     }
 
                     rebarById[r.Id.Value] = r;
@@ -832,6 +883,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         MaxV = classMaxV,
                         AnchorU = anchorU,
                         AnchorV = anchorV,
+                        FreeEndSide = freeEndSide,
+                        FreeEndU = freeEndU,
+                        FreeEndReason = freeEndReason,
                         Mark = r.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString(),
                         Comments = r.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString()
                     });
@@ -839,15 +893,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 if (candidates.Count == 0) return 0;
 
-                double aboveFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, aboveModelMm), UnitTypeId.Millimeters);
-                double belowFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
+                // Master Layout V1.1 Paper-Space rule: PaperDistanceMM * ViewScale / 304.8.
+                double abovePaperMm = aboveModelMm > 0 ? Math.Max(4.0, Math.Min(16.0, aboveModelMm / Math.Max(1, view.Scale))) : 6.0;
+                double belowPaperMm = belowModelMm > 0 ? Math.Max(4.0, Math.Min(16.0, belowModelMm / Math.Max(1, view.Scale))) : 6.0;
+                double aboveFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, abovePaperMm);
+                double belowFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, belowPaperMm);
                 double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
                 double tagWidthFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 16.0);
                 double tagHeightFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
                 double horizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 2.0);
-                // Keep ZONE C bottom tags close below the beam; actual Dimension bounding boxes are in `obstacles`
-                // so tags only shift past dimensions where they truly overlap.
-                double bottomDimClearanceFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
+                double freeEndOutsetFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 8.0);
+                double bottomDimClearanceFt = belowFt;
                 double stirrupMergeTolFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
 
                 var obstacles = CollectLongitudinalTagObstacles(doc, view, right, up);
@@ -865,6 +921,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     TagWidth = tagWidthFt,
                     TagHeight = tagHeightFt,
                     HorizontalGap = horizGapFt,
+                    FreeEndOutset = freeEndOutsetFt,
                     StirrupZoneGapTolerance = stirrupMergeTolFt,
                     Obstacles = obstacles
                 };
@@ -992,6 +1049,54 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             catch { }
             return obstacles;
+        }
+
+        private static List<global::KStruct.Core.BeamRebarInterval1D> CollectSupportIntervalsU(
+            Document doc, ViewSection view, FamilyInstance beam, XYZ right)
+        {
+            var result = new List<global::KStruct.Core.BeamRebarInterval1D>();
+            try
+            {
+                BoundingBoxXYZ bb = beam.get_BoundingBox(null);
+                if (bb == null) return result;
+                var filter = new BoundingBoxIntersectsFilter(new Outline(bb.Min, bb.Max));
+                var cats = new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFoundation });
+                foreach (Element sup in new FilteredElementCollector(doc).WherePasses(cats).WherePasses(filter).WhereElementIsNotElementType())
+                {
+                    BoundingBoxXYZ sb = sup.get_BoundingBox(view) ?? sup.get_BoundingBox(null);
+                    if (sb == null) continue;
+                    var pts = WorldCorners(sb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    result.Add(new global::KStruct.Core.BeamRebarInterval1D
+                    {
+                        ElementId = sup.Id.Value,
+                        MinU = pts.Min(p => p.DotProduct(right)),
+                        MaxU = pts.Max(p => p.DotProduct(right))
+                    });
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        private static void TryGetRebarEndsU(
+            Autodesk.Revit.DB.Structure.Rebar rebar, ViewSection view, XYZ right,
+            out double startU, out double endU, double fallbackMinU, double fallbackMaxU)
+        {
+            startU = fallbackMinU;
+            endU = fallbackMaxU;
+            try
+            {
+                var curves = rebar.GetCenterlineCurves(
+                    false, false, false, Autodesk.Revit.DB.Structure.MultiplanarOption.IncludeOnlyPlanarCurves, 0);
+                if (curves != null && curves.Count > 0)
+                {
+                    XYZ pStart = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, curves[0].GetEndPoint(0));
+                    XYZ pEnd = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, curves[curves.Count - 1].GetEndPoint(1));
+                    startU = pStart.DotProduct(right);
+                    endU = pEnd.DotProduct(right);
+                }
+            }
+            catch { }
         }
 
         private static bool TryGetMainHorizontalBarElevation(

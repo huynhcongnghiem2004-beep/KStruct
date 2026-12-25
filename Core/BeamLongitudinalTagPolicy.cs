@@ -48,6 +48,10 @@ namespace KStruct.Core
         public double MaxV { get; set; }
         public double AnchorU { get; set; }
         public double AnchorV { get; set; }
+        /// <summary>-1 for Left Free End, +1 for Right Free End, 0 when not specified.</summary>
+        public int FreeEndSide { get; set; }
+        public double FreeEndU { get; set; }
+        public string FreeEndReason { get; set; }
         public string Mark { get; set; }
         public string Comments { get; set; }
     }
@@ -72,6 +76,9 @@ namespace KStruct.Core
         public int Row { get; set; }
         public bool PlaceAbove { get; set; }
         public bool NeedsLeader { get; set; } = true;
+        /// <summary>-1 Left Free End, +1 Right Free End, 0 non-free-end.</summary>
+        public int FreeEndSide { get; set; }
+        public string FreeEndReason { get; set; }
         public BeamTagRect2D EstimatedBox { get; set; }
     }
 
@@ -89,6 +96,7 @@ namespace KStruct.Core
         public double TagWidth { get; set; }
         public double TagHeight { get; set; }
         public double HorizontalGap { get; set; }
+        public double FreeEndOutset { get; set; }
         public double StirrupZoneGapTolerance { get; set; }
         public IList<BeamTagRect2D> Obstacles { get; set; } = new List<BeamTagRect2D>();
     }
@@ -401,6 +409,10 @@ namespace KStruct.Core
                 string label = FormatLabel(role, c.DiameterMm, null, c.Quantity);
                 string key = role + "|" + dKey.ToString(CultureInfo.InvariantCulture) + "|" +
                              c.Quantity.ToString(CultureInfo.InvariantCulture) + "|" + targets.Count;
+                double anchorU = c.FreeEndSide != 0 ? c.FreeEndU : Clamp(c.AnchorU, c.MinU, c.MaxU);
+                double headU = c.FreeEndSide < 0
+                    ? anchorU - Math.Max(0.0, options.FreeEndOutset)
+                    : (c.FreeEndSide > 0 ? anchorU + Math.Max(0.0, options.FreeEndOutset) : anchorU);
                 targets.Add(new BeamLongitudinalTagTarget
                 {
                     GroupKey = key,
@@ -413,9 +425,11 @@ namespace KStruct.Core
                     Label = label,
                     ZoneMinU = c.MinU,
                     ZoneMaxU = c.MaxU,
-                    AnchorU = Clamp(c.AnchorU, c.MinU, c.MaxU),
+                    AnchorU = anchorU,
                     AnchorV = c.AnchorV,
-                    HeadU = Clamp(c.AnchorU, c.MinU, c.MaxU)
+                    HeadU = headU,
+                    FreeEndSide = c.FreeEndSide,
+                    FreeEndReason = c.FreeEndReason
                 });
             }
 
@@ -507,7 +521,9 @@ namespace KStruct.Core
                 target.Tier = tier;
                 target.PlaceAbove = placeAbove;
                 target.NeedsLeader = needsLeader;
-                target.HeadU = target.AnchorU;
+                // Preserve Free End horizontal side strictly: NEVER reset HeadU to AnchorU when FreeEndSide != 0.
+                if (target.FreeEndSide == 0)
+                    target.HeadU = target.AnchorU;
 
                 int row = 0;
                 BeamTagRect2D box = null;

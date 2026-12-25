@@ -83,6 +83,7 @@ internal static class Program
         TestClassifyCrossingBeam();
         TestSettingsImportCsvAndXlsx();
         TestBeamLongitudinalTagPolicy();
+        TestBeamRebarFreeEndDetector();
         Console.WriteLine("BeamRebarLogic OK");
     }
 
@@ -330,6 +331,81 @@ internal static class Program
         var botExtra = plan.Targets.First(t => t.Role == BeamRebarRole.BottomExtraMidSpan);
         Check(botMain.Row != botExtra.Row && Math.Abs(botMain.HeadV - botExtra.HeadV) >= opts.RowGap - 1e-6,
             "Colliding longitudinal tags shifted vertically to separate rows");
+    }
+
+    private static void TestBeamRebarFreeEndDetector()
+    {
+        var supports = new List<BeamRebarInterval1D>
+        {
+            new BeamRebarInterval1D { ElementId = 1, MinU = 0, MaxU = 200 },
+            new BeamRebarInterval1D { ElementId = 2, MinU = 3000, MaxU = 3200 },
+            new BeamRebarInterval1D { ElementId = 3, MinU = 5800, MaxU = 6000 }
+        };
+
+        // 1. Left free end (right end anchored in support)
+        var leftFE = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 10, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1200, BarEndU = 3100,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(leftFE.Status == BeamRebarFreeEndStatus.LeftFreeEnd && leftFE.Side == -1 && Math.Abs(leftFE.FreeEndU - 1200) < 1e-6,
+            "V1.1: Left free end detected at U=1200");
+
+        // 2. Right free end (left end hooked & reversed curve direction)
+        var rightFE = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 11, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1800, BarEndU = 50, HasHookAtEnd = true,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(rightFE.Status == BeamRebarFreeEndStatus.RightFreeEnd && rightFE.Side == 1 && Math.Abs(rightFE.FreeEndU - 1800) < 1e-6,
+            "V1.1: Right free end detected at U=1800 even when curve direction is reversed");
+
+        // 3. Both ends anchored (hook + support)
+        var bothAnchored = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 12, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 100, BarEndU = 3100,
+            HasHookAtStart = true, SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(bothAnchored.Status == BeamRebarFreeEndStatus.BothEndsAnchored && bothAnchored.Side == 0 && !bothAnchored.HasUniqueFreeEnd,
+            "V1.1: Both ends anchored flagged with no guessed free end");
+
+        // 4. Continuous full-length bar with hooks at both ends
+        var continuous = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 13, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 50, BarEndU = 5950,
+            HasHookAtStart = true, HasHookAtEnd = true, SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(continuous.Status == BeamRebarFreeEndStatus.Continuous && continuous.Side == 0,
+            "V1.1: Continuous bar detected");
+
+        // 5. Ambiguous both free (e.g. mid-span extra bar with neither end anchored)
+        var bothFree = BeamRebarFreeEndDetector.Detect(new BeamRebarFreeEndInput
+        {
+            RebarId = 14, BeamMinU = 0, BeamMaxU = 6000, BarStartU = 1200, BarEndU = 2600,
+            SupportTolerance = 100, SupportIntervals = supports
+        });
+        Check(bothFree.Status == BeamRebarFreeEndStatus.AmbiguousBothFree && bothFree.Side == 0 && !bothFree.HasUniqueFreeEnd,
+            "V1.1: Ambiguous both-free bar does not guess center");
+
+        // 6. Opposing free ends & collision shift must stay vertical without flipping Free End side
+        var opts = new BeamLongitudinalTagOptions
+        {
+            BeamMinU = 0, BeamMaxU = 6000, BeamMinV = 0, BeamMaxV = 600,
+            AboveOffset = 150, BelowOffset = 150, RowGap = 110, TagWidth = 350, TagHeight = 80,
+            HorizontalGap = 40, FreeEndOutset = 200, StirrupZoneGapTolerance = 25
+        };
+        var candidates = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 21, DiameterMm = 16, Quantity = 2, MinU = 50, MaxU = 1800, MinV = 540, MaxV = 560, AnchorU = 1800, AnchorV = 550, FreeEndSide = 1, FreeEndU = 1800 },
+            new BeamRebarCandidate2D { RebarId = 22, DiameterMm = 16, Quantity = 2, MinU = 1900, MaxU = 3100, MinV = 540, MaxV = 560, AnchorU = 1900, AnchorV = 550, FreeEndSide = -1, FreeEndU = 1900 }
+        };
+        var plan = BeamLongitudinalTagPolicy.PlanLayout(candidates, opts);
+        var tRight = plan.Targets.First(t => t.RebarId == 21);
+        var tLeft = plan.Targets.First(t => t.RebarId == 22);
+        Check(tRight.HeadU > tRight.AnchorU, "V1.1: Right free end tag placed strictly outside right end");
+        Check(tLeft.HeadU < tLeft.AnchorU, "V1.1: Left free end tag placed strictly outside left end");
+        Check(tRight.Row != tLeft.Row && Math.Abs(tRight.HeadV - tLeft.HeadV) >= opts.RowGap - 1e-6,
+            "V1.1: Colliding opposing free end tags shift vertically without flipping side");
     }
 
     private static void WriteMinimalXlsx(string path, string relTarget, string zipEntryPath)
