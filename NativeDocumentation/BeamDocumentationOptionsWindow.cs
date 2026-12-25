@@ -14,6 +14,8 @@ using Microsoft.Win32;
 using SDK_HD.KStruct.RevitPreview;
 using Grid = System.Windows.Controls.Grid;
 using Path = System.IO.Path;
+using Template = SDK_HD.KStruct.NativeDocumentation.BeamDocumentationTemplate;
+using TemplateList = SDK_HD.KStruct.NativeDocumentation.BeamDocumentationTemplateList;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {
@@ -102,6 +104,85 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public string SectionViewName { get; set; }
     }
 
+    // Public top-level DTOs so XmlSerializer can serialize them without failing on an internal declaring class.
+    [XmlRoot("Template")]
+    public sealed class BeamDocumentationTemplate
+    {
+        public string Name { get; set; }
+        // Drawing
+        public string SheetNumber { get; set; } = "KC-D01";
+        public string SheetName { get; set; } = "Chi tiết dầm";
+        public string TitleBlockName { get; set; }
+        public string SectionTypeName { get; set; }
+        public string SpotElevationStyleName { get; set; }
+        public bool CreateLongitudinal { get; set; } = true;
+        public bool CreateCross { get; set; } = true;
+        public bool AddDimensions { get; set; } = true;
+        public bool AddRebarTags { get; set; } = true;
+        public bool AddRebarSchedule { get; set; } = true;
+        public bool CreateCrossForMany { get; set; }
+        public bool PickSupportsForDim { get; set; }
+        public bool Create3D { get; set; }
+        public double ElevationOffsetMm { get; set; }
+
+        // Detail
+        public double DetailDimSpacingPaperMm { get; set; } = 6;
+        public double DetailBottomDimOffsetMm { get; set; } = 550;
+        public double DetailTagOffsetBelowMm { get; set; } = 200;
+        public double DetailTagOffsetAboveMm { get; set; }
+        public string DetailDimensionStyleName { get; set; }
+        public string DetailBreakLineFamilyName { get; set; }
+        public string DetailSectionTypeName { get; set; }
+        public int DetailScale { get; set; } = 25;
+        public string DetailViewTemplateName { get; set; }
+        public string DetailViewportTypeName { get; set; }
+        public string DetailMainBarTagLeftName { get; set; }
+        public string DetailMainBarTagRightName { get; set; }
+        public string DetailStirrupTagLeftName { get; set; }
+        public bool DetailTagReinforcement { get; set; } = true;
+        public bool DetailRebarBreakSymbols { get; set; }
+        public string DetailViewName { get; set; } = "CHI TIẾT DẦM {Mark}";
+
+        // Section
+        public int SectionLayoutMode { get; set; }
+        public bool AutoDeepBeam { get; set; } = true;
+        public double DeepBeamThresholdMm { get; set; } = 1200;
+        public bool AutoSeparateTags { get; set; } = true;
+        public double SectionTagRowGapPaperMm { get; set; } = 2;
+        public double SectionDimSpacingPaperMm { get; set; } = 6;
+        public double SectionTagOffsetMm { get; set; } = 120;
+        public double TagRowAOffsetMm { get; set; }
+        public double TagRowBOffsetMm { get; set; }
+        public double TagRowCOffsetMm { get; set; }
+        public double TagRowDOffsetMm { get; set; }
+        public double BreakLineOffsetMm { get; set; } = 50;
+        public double SectionSideDimOffsetMm { get; set; } = 200;
+        public double SectionBottomDimOffsetMm { get; set; } = 200;
+        public string SectionDimensionStyleName { get; set; }
+        public string SectionViewTypeName { get; set; }
+        public int SectionScale { get; set; } = 25;
+        public string SectionViewTemplateName { get; set; }
+        public string SectionViewportTypeName { get; set; }
+        public string SectionSingleBarTagLeftName { get; set; }
+        public string SectionGroupedBarTagLeftName { get; set; }
+        public string SectionStirrupTagLeftName { get; set; }
+        public string SectionGroupedBarTagRightName { get; set; }
+        public string SectionSingleBarTagRightName { get; set; }
+        public string SectionStirrupTagRightName { get; set; }
+        public bool SectionDrawBreakLines { get; set; }
+        public bool SectionTagReinforcement { get; set; } = true;
+        public bool SectionSpotElevations { get; set; }
+        public bool SectionSlabThicknessDims { get; set; } = true;
+        public string SectionViewName { get; set; } = "MC {Index}-{Index}";
+    }
+
+    [XmlRoot("BeamDocumentationTemplates")]
+    public sealed class BeamDocumentationTemplateList
+    {
+        [XmlElement("Template")]
+        public List<BeamDocumentationTemplate> Items { get; set; } = new List<BeamDocumentationTemplate>();
+    }
+
     internal static class BeamDocumentationOptionsWindow
     {
         private sealed class TypeChoice
@@ -109,76 +190,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
             public Element Value { get; private set; }
             public string Label { get; private set; }
             public TypeChoice(Element value, string label) { Value = value; Label = label; }
-        }
-
-        public sealed class Template
-        {
-            public string Name { get; set; }
-            // Drawing
-            public string SheetNumber { get; set; } = "KC-D01";
-            public string SheetName { get; set; } = "Chi tiết dầm";
-            public string TitleBlockName { get; set; }
-            public string SectionTypeName { get; set; }
-            public string SpotElevationStyleName { get; set; }
-            public bool CreateLongitudinal { get; set; } = true;
-            public bool CreateCross { get; set; } = true;
-            public bool AddDimensions { get; set; } = true;
-            public bool AddRebarTags { get; set; } = true;
-            public bool AddRebarSchedule { get; set; } = true;
-            public bool CreateCrossForMany { get; set; }
-            public bool PickSupportsForDim { get; set; }
-            public bool Create3D { get; set; }
-            public double ElevationOffsetMm { get; set; }
-
-            // Detail
-            public double DetailDimSpacingPaperMm { get; set; } = 6;
-            public double DetailBottomDimOffsetMm { get; set; } = 550;
-            public double DetailTagOffsetBelowMm { get; set; } = 200;
-            public double DetailTagOffsetAboveMm { get; set; }
-            public string DetailDimensionStyleName { get; set; }
-            public string DetailBreakLineFamilyName { get; set; }
-            public string DetailSectionTypeName { get; set; }
-            public int DetailScale { get; set; } = 25;
-            public string DetailViewTemplateName { get; set; }
-            public string DetailViewportTypeName { get; set; }
-            public string DetailMainBarTagLeftName { get; set; }
-            public string DetailMainBarTagRightName { get; set; }
-            public string DetailStirrupTagLeftName { get; set; }
-            public bool DetailTagReinforcement { get; set; } = true;
-            public bool DetailRebarBreakSymbols { get; set; }
-            public string DetailViewName { get; set; } = "CHI TIẾT DẦM {Mark}";
-
-            // Section
-            public int SectionLayoutMode { get; set; }
-            public bool AutoDeepBeam { get; set; } = true;
-            public double DeepBeamThresholdMm { get; set; } = 1200;
-            public bool AutoSeparateTags { get; set; } = true;
-            public double SectionTagRowGapPaperMm { get; set; } = 2;
-            public double SectionDimSpacingPaperMm { get; set; } = 6;
-            public double SectionTagOffsetMm { get; set; } = 120;
-            public double TagRowAOffsetMm { get; set; }
-            public double TagRowBOffsetMm { get; set; }
-            public double TagRowCOffsetMm { get; set; }
-            public double TagRowDOffsetMm { get; set; }
-            public double BreakLineOffsetMm { get; set; } = 50;
-            public double SectionSideDimOffsetMm { get; set; } = 200;
-            public double SectionBottomDimOffsetMm { get; set; } = 200;
-            public string SectionDimensionStyleName { get; set; }
-            public string SectionViewTypeName { get; set; }
-            public int SectionScale { get; set; } = 25;
-            public string SectionViewTemplateName { get; set; }
-            public string SectionViewportTypeName { get; set; }
-            public string SectionSingleBarTagLeftName { get; set; }
-            public string SectionGroupedBarTagLeftName { get; set; }
-            public string SectionStirrupTagLeftName { get; set; }
-            public string SectionGroupedBarTagRightName { get; set; }
-            public string SectionSingleBarTagRightName { get; set; }
-            public string SectionStirrupTagRightName { get; set; }
-            public bool SectionDrawBreakLines { get; set; }
-            public bool SectionTagReinforcement { get; set; } = true;
-            public bool SectionSpotElevations { get; set; }
-            public bool SectionSlabThicknessDims { get; set; } = true;
-            public string SectionViewName { get; set; } = "MC {Index}-{Index}";
         }
 
         private static bool TryParseNumber(string text, out double value, bool allowBlankAsZero = false)
@@ -1315,28 +1326,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 string ext = Path.GetExtension(path) ?? "";
-                if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
+                byte[] data;
+                using (var ms = new MemoryStream())
                 {
-                    using (var f = File.Create(path))
+                    if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
                     {
                         var ser = new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(TemplateList));
-                        ser.WriteObject(f, new TemplateList { Items = templates ?? new List<Template>() });
+                        ser.WriteObject(ms, new TemplateList { Items = templates ?? new List<Template>() });
                     }
-                    return;
+                    else
+                    {
+                        new XmlSerializer(typeof(TemplateList)).Serialize(ms, new TemplateList { Items = templates ?? new List<Template>() });
+                    }
+                    data = ms.ToArray();
                 }
-                using (var f = File.Create(path))
-                    new XmlSerializer(typeof(TemplateList)).Serialize(f, new TemplateList { Items = templates });
+                WriteFileAtomic(path, data);
             }
             catch { }
-        }
-
-        [XmlRoot("BeamDocumentationTemplates")]
-        public sealed class TemplateList
-        {
-            [XmlElement("Template")]
-            public List<Template> Items { get; set; } = new List<Template>();
         }
 
         private static string TemplatePath() => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "KStruct", "BeamDocumentationTemplates.xml");
@@ -1347,7 +1356,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 string path = LastUsedPath();
-                if (!File.Exists(path)) return null;
+                if (!File.Exists(path) || new FileInfo(path).Length == 0) return null;
                 using (var f = File.OpenRead(path))
                     return new XmlSerializer(typeof(Template)).Deserialize(f) as Template;
             }
@@ -1360,11 +1369,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
             try
             {
                 string path = LastUsedPath();
-                Directory.CreateDirectory(Path.GetDirectoryName(path));
-                using (var f = File.Create(path))
-                    new XmlSerializer(typeof(Template)).Serialize(f, template);
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                byte[] data;
+                using (var ms = new MemoryStream())
+                {
+                    new XmlSerializer(typeof(Template)).Serialize(ms, template);
+                    data = ms.ToArray();
+                }
+                WriteFileAtomic(path, data);
             }
             catch { }
+        }
+
+        private static void WriteFileAtomic(string path, byte[] data)
+        {
+            string tmpPath = path + ".tmp";
+            File.WriteAllBytes(tmpPath, data);
+            if (File.Exists(path))
+                File.Replace(tmpPath, path, null);
+            else
+                File.Move(tmpPath, path);
         }
         private static TextBlock Label(string text)
         {
