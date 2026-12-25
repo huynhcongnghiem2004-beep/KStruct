@@ -234,7 +234,36 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             public int Index { get; set; }
             public string Label { get; set; }
+            public string PositionLabel { get; set; }
             public double StationFeet { get; set; }
+            public bool IsPrimary { get; set; }
+        }
+
+        private static ViewFamilyType ResolveDetailViewType(Document doc, ViewFamilyType requested, bool isLongitudinal, List<string> warnings)
+        {
+            if (requested != null && requested.ViewFamily == ViewFamily.Detail)
+                return requested;
+
+            var detailTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
+                .Cast<ViewFamilyType>()
+                .Where(x => x.ViewFamily == ViewFamily.Detail)
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            if (detailTypes.Count == 0)
+            {
+                warnings?.Add("Dự án chưa có ViewFamilyType kiểu Detail; dùng tạm kiểu " + (requested?.Name ?? "mặc định") + ".");
+                return requested;
+            }
+
+            string[] prefs = isLongitudinal
+                ? new[] { "MCD-CT-Beam", "MCD-CT-Dầm", "MCD", "Beam", "Detail" }
+                : new[] { "MCN-CT-Beam", "MCN-CT-Dầm", "MCN", "Beam", "Detail" };
+            foreach (string kw in prefs)
+            {
+                var match = detailTypes.FirstOrDefault(t => t.Name.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0);
+                if (match != null) return match;
+            }
+            return detailTypes[0];
         }
 
         private static CreatedBeamViews CreateBeamViews(Document doc, FamilyInstance beam, BeamDocumentationOptions options, ViewFamilyType view3DType, HashSet<string> names, List<string> warnings)
@@ -262,7 +291,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (options.CreateLongitudinal)
             {
                 string longBase = FormatViewName(options.DetailViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Doc");
-                ViewSection longView = MakeSection(doc, options.DetailSectionType ?? options.SectionType, center, projected, XYZ.BasisZ,
+                ViewFamilyType detailLongType = ResolveDetailViewType(doc, options.DetailSectionType ?? options.SectionType, true, warnings);
+                ViewSection longView = MakeSection(doc, detailLongType, center, projected, XYZ.BasisZ,
                     corners, names, longBase, margin);
                 ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale, warnings);
                 created.LongitudinalView = longView;
@@ -270,22 +300,47 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (options.CreateCross)
             {
-                // Synchronize cross-section cuts with the Beam Rebar review table:
-                // 3 cuts per span (0.12, 0.50, 0.88), grouping identical reinforcement quantities (MC-1, MC-2, ...).
+                // 3 cuts per span: Gối trái (0.12) - Bụng (0.50) - Gối phải (0.88).
+                // Cuts with identical steel counts share the same MC-x label via ReferenceSection marks.
                 List<BeamCrossCutSpec> cuts = ComputeBeamCrossSectionCuts(doc, beam, axis, direction);
+                ViewFamilyType detailCrossType = ResolveDetailViewType(doc, options.SectionViewType ?? options.SectionType, false, warnings);
                 double sliceHalfDepth = UnitUtils.ConvertToInternalUnits(150, UnitTypeId.Millimeters);
+                var primaryByLabel = new Dictionary<string, ViewSection>(StringComparer.OrdinalIgnoreCase);
+                double cutLinePad = UnitUtils.ConvertToInternalUnits(220, UnitTypeId.Millimeters);
+                double beamMinZ = corners.Min(p => p.Z);
+                double beamMaxZ = corners.Max(p => p.Z);
+
                 foreach (BeamCrossCutSpec cut in cuts)
                 {
                     XYZ cutOrigin = startPt + direction * cut.StationFeet + XYZ.BasisZ * elevShift;
-                    string fallbackName = "KStruct - DD " + beam.Id.Value + " - " + cut.Label;
-                    string crossBase = FormatViewName(options.SectionViewName, beamMark, cut.Index, beam.Id.Value, fallbackName);
-                    if (cuts.Count > 1 && string.Equals(options.SectionViewName?.Contains("{Index}"), false))
-                        crossBase += " (" + cut.Label + ")";
-                    ViewSection crossView = MakeSection(doc, options.SectionViewType ?? options.SectionType, cutOrigin, sectionRight, sectionUp,
-                        corners, names, crossBase, margin, sliceHalfDepth);
-                    ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
-                    created.CrossViews.Add(crossView);
-                    created.AllViews.Add(crossView);
+                    if (cut.IsPrimary || !primaryByLabel.ContainsKey(cut.Label))
+                    {
+                        string fallbackName = "KStruct - DD " + beam.Id.Value + " - " + cut.Label;
+                        string crossBase = FormatViewName(options.SectionViewName, beamMark, cut.Index, beam.Id.Value, fallbackName);
+                        if (cuts.Count > 1 && string.Equals(options.SectionViewName?.Contains("{Index}"), false))
+                            crossBase += " (" + cut.Label + ")";
+                        ViewSection crossView = MakeSection(doc, detailCrossType, cutOrigin, sectionRight, sectionUp,
+                            corners, names, crossBase, margin, sliceHalfDepth);
+                        ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
+                        primaryByLabel[cut.Label] = crossView;
+                        created.CrossViews.Add(crossView);
+                        created.AllViews.Add(crossView);
+                    }
+                    else if (created.LongitudinalView != null)
+                    {
+                        // Mark duplicate steel-count station on the longitudinal view referencing the same detail view.
+                        ViewSection targetView = primaryByLabel[cut.Label];
+                        XYZ headPt = new XYZ(cutOrigin.X, cutOrigin.Y, beamMaxZ + cutLinePad);
+                        XYZ tailPt = new XYZ(cutOrigin.X, cutOrigin.Y, beamMinZ - cutLinePad);
+                        try
+                        {
+                            ViewSection.CreateReferenceSection(doc, created.LongitudinalView.Id, targetView.Id, headPt, tailPt);
+                        }
+                        catch (Exception refEx)
+                        {
+                            warnings?.Add(created.LongitudinalView.Name + " (" + cut.Label + " - " + cut.PositionLabel + "): không tạo được ký hiệu mặt cắt tham chiếu: " + refEx.Message);
+                        }
+                    }
                 }
             }
             if (options.Create3D && view3DType != null)
@@ -309,14 +364,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             double beamLength = Math.Max(0.01, axis.Length);
             XYZ startPt = axis.GetEndPoint(0);
+            BoundingBoxXYZ beamBox = beam.get_BoundingBox(null);
+            double beamMinZ = beamBox != null ? beamBox.Min.Z : 0.0;
+            double beamMaxZ = beamBox != null ? beamBox.Max.Z : 1.0;
+            double beamH = Math.Max(0.01, beamMaxZ - beamMinZ);
+
             var rebars = new FilteredElementCollector(doc)
                 .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                 .Cast<Autodesk.Revit.DB.Structure.Rebar>()
                 .Where(r => r.GetHostId() == beam.Id)
                 .ToList();
 
-            // Project each hosted rebar onto the beam axis [minS, maxS] in internal feet.
-            var rebarIntervals = new List<Tuple<string, double, double>>();
+            // Capture each rebar's span along the beam axis, role (stirrup vs longitudinal layer), type, and quantity.
+            var rebarEntries = new List<Tuple<bool, string, long, int, double, double>>();
             foreach (var r in rebars)
             {
                 BoundingBoxXYZ rb = r.get_BoundingBox(null);
@@ -324,13 +384,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var corners = WorldCorners(rb);
                 double minS = corners.Min(c => (c - startPt).DotProduct(direction));
                 double maxS = corners.Max(c => (c - startPt).DotProduct(direction));
-                string barKey = r.GetTypeId().Value + "|" + (int)r.LayoutRule + "|" + r.Quantity;
-                rebarIntervals.Add(Tuple.Create(barKey, minS, maxS));
+                bool isStirrup = IsStirrupRebar(doc, r);
+                string layer = "S";
+                if (!isStirrup)
+                {
+                    double z = (rb.Min.Z + rb.Max.Z) * 0.5;
+                    try
+                    {
+                        var curves = r.GetCenterlineCurves(false, false, false, Autodesk.Revit.DB.Structure.MultiplanarOption.IncludeOnlyPlanarCurves, 0);
+                        double bestLen = -1.0;
+                        foreach (Curve c in curves)
+                        {
+                            if (c == null || c.Length < 1e-6) continue;
+                            XYZ cd = (c.GetEndPoint(1) - c.GetEndPoint(0)).Normalize();
+                            if (Math.Abs(cd.DotProduct(direction)) < 0.85) continue;
+                            if (c.Length > bestLen) { bestLen = c.Length; z = c.Evaluate(0.5, true).Z; }
+                        }
+                    }
+                    catch { }
+                    double relZ = (z - beamMinZ) / beamH;
+                    layer = relZ > 0.65 ? "T" : (relZ < 0.35 ? "B" : "M");
+                }
+                rebarEntries.Add(Tuple.Create(isStirrup, layer, r.GetTypeId().Value, r.Quantity, minS, maxS));
             }
 
             // Detect intermediate column/foundation support stations to match multi-span review cuts.
             var supportNodes = new List<double> { 0.0, beamLength };
-            BoundingBoxXYZ beamBox = beam.get_BoundingBox(null);
             if (beamBox != null)
             {
                 double minSupportGap = UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters);
@@ -353,43 +432,68 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 supportNodes.Sort();
             }
 
-            if (rebarIntervals.Count == 0)
+            if (rebarEntries.Count == 0)
             {
                 return new List<BeamCrossCutSpec>
                 {
-                    new BeamCrossCutSpec { Index = 1, Label = "MC-1", StationFeet = beamLength * 0.5 }
+                    new BeamCrossCutSpec { Index = 1, Label = "MC-1", PositionLabel = "Bụng", StationFeet = beamLength * 0.5, IsPrimary = true }
                 };
             }
 
             var result = new List<BeamCrossCutSpec>();
-            var labelsByKey = new Dictionary<string, string>(StringComparer.Ordinal);
+            var labelsByKey = new Dictionary<string, Tuple<int, string>>(StringComparer.Ordinal);
             double[] fractions = { 0.12, 0.50, 0.88 };
+            string[] posLabels = { "Gối trái", "Bụng", "Gối phải" };
             for (int i = 0; i < supportNodes.Count - 1; i++)
             {
                 double s0 = supportNodes[i];
                 double s1 = supportNodes[i + 1];
-                foreach (double frac in fractions)
+                for (int f = 0; f < fractions.Length; f++)
                 {
-                    double station = s0 + (s1 - s0) * frac;
-                    var crossingKeys = rebarIntervals
-                        .Where(x => x.Item2 <= station && x.Item3 >= station)
-                        .GroupBy(x => x.Item1)
-                        .OrderBy(g => g.Key, StringComparer.Ordinal)
-                        .Select(g => g.Key + "=" + g.Count());
-                    string qtyKey = string.Join("|", crossingKeys);
-                    if (!labelsByKey.ContainsKey(qtyKey))
+                    double station = s0 + (s1 - s0) * fractions[f];
+                    var longCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+                    var stirrupTypes = new HashSet<long>();
+                    foreach (var e in rebarEntries)
+                    {
+                        if (station < e.Item5 || station > e.Item6) continue;
+                        if (e.Item1)
+                        {
+                            stirrupTypes.Add(e.Item3);
+                        }
+                        else
+                        {
+                            string k = e.Item2 + ":" + e.Item3;
+                            longCounts[k] = (longCounts.ContainsKey(k) ? longCounts[k] : 0) + e.Item4;
+                        }
+                    }
+                    string qtyKey = string.Join("|", longCounts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value))
+                                    + ";S:" + string.Join(",", stirrupTypes.OrderBy(x => x));
+                    bool isPrimary = !labelsByKey.ContainsKey(qtyKey);
+                    Tuple<int, string> meta;
+                    if (isPrimary)
                     {
                         int idx = labelsByKey.Count + 1;
-                        string label = "MC-" + idx;
-                        labelsByKey[qtyKey] = label;
-                        result.Add(new BeamCrossCutSpec { Index = idx, Label = label, StationFeet = station });
+                        meta = Tuple.Create(idx, "MC-" + idx);
+                        labelsByKey[qtyKey] = meta;
                     }
+                    else
+                    {
+                        meta = labelsByKey[qtyKey];
+                    }
+                    result.Add(new BeamCrossCutSpec
+                    {
+                        Index = meta.Item1,
+                        Label = meta.Item2,
+                        PositionLabel = "Nhịp " + (i + 1) + " " + posLabels[f],
+                        StationFeet = station,
+                        IsPrimary = isPrimary
+                    });
                 }
             }
 
             if (result.Count == 0)
             {
-                result.Add(new BeamCrossCutSpec { Index = 1, Label = "MC-1", StationFeet = beamLength * 0.5 });
+                result.Add(new BeamCrossCutSpec { Index = 1, Label = "MC-1", PositionLabel = "Bụng", StationFeet = beamLength * 0.5, IsPrimary = true });
             }
             return result;
         }
@@ -974,7 +1078,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Min = new XYZ(minX, minY, minZ),
                 Max = new XYZ(maxX, maxY, maxZ)
             };
-            ViewSection view = ViewSection.CreateSection(doc, type.Id, crop);
+            ViewSection view = type != null && type.ViewFamily == ViewFamily.Detail
+                ? ViewSection.CreateDetail(doc, type.Id, crop)
+                : ViewSection.CreateSection(doc, type.Id, crop);
             view.Name = UniqueName(SanitizeRevitName(baseName, "KStruct-Beam"), names);
             try { view.CropBoxActive = true; view.CropBoxVisible = false; }
             catch (Autodesk.Revit.Exceptions.InvalidOperationException) { /* Locked by default View Template */ }
@@ -1029,9 +1135,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static BeamDocumentationCatalog BuildCatalog(Document doc)
         {
-            var sectionTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
-                .Cast<ViewFamilyType>().Where(x => x.ViewFamily == ViewFamily.Section)
-                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var allSectionAndDetailTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
+                .Cast<ViewFamilyType>()
+                .Where(x => x.ViewFamily == ViewFamily.Detail || x.ViewFamily == ViewFamily.Section)
+                .OrderBy(x => x.ViewFamily == ViewFamily.Detail ? 0 : 1)
+                .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            var detailOnlyTypes = allSectionAndDetailTypes.Where(x => x.ViewFamily == ViewFamily.Detail).ToList();
+            var sectionTypes = detailOnlyTypes.Count > 0 ? detailOnlyTypes : allSectionAndDetailTypes;
             var titleBlocks = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
