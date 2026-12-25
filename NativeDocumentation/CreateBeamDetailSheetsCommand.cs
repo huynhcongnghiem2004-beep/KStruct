@@ -140,21 +140,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     if (created.LongitudinalView != null && options.DetailTagReinforcement)
                                     {
-                                        FamilySymbol longMainTag = options.DetailMainBarTagLeft ?? options.DetailMainBarTagRight ?? rebarTagSymbol;
-                                        FamilySymbol longStirrupTag = options.DetailStirrupTagLeft ?? longMainTag;
+                                        FamilySymbol longMainLeft = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagLeft, options.DetailMainBarTagRight, rebarTagSymbol, -1);
+                                        FamilySymbol longMainRight = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagRight, options.DetailMainBarTagLeft, rebarTagSymbol, 1);
+                                        FamilySymbol longStirrupTag = options.DetailStirrupTagLeft ?? longMainLeft;
                                         double longBelowMm = options.DetailTagOffsetBelowMm > 0 ? options.DetailTagOffsetBelowMm : 200;
                                         double longAboveMm = options.DetailTagOffsetAboveMm > 0 ? options.DetailTagOffsetAboveMm : 220;
-                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainTag, longStirrupTag, longAboveMm, longBelowMm, tagWarnings);
+                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainLeft, longMainRight, longStirrupTag, longAboveMm, longBelowMm, tagWarnings);
                                     }
                                     if (options.SectionTagReinforcement)
                                     {
-                                        FamilySymbol crossMainTag = options.SectionSingleBarTagLeft ?? options.SectionSingleBarTagRight ?? rebarTagSymbol;
-                                        FamilySymbol crossStirrupTag = options.SectionStirrupTagLeft ?? options.SectionStirrupTagRight ?? crossMainTag;
+                                        FamilySymbol crossMainLeft = PickSideTagSymbol(rebarTagSymbols, options.SectionSingleBarTagLeft, options.SectionSingleBarTagRight, rebarTagSymbol, -1);
+                                        FamilySymbol crossMainRight = PickSideTagSymbol(rebarTagSymbols, options.SectionSingleBarTagRight, options.SectionSingleBarTagLeft, rebarTagSymbol, 1);
+                                        FamilySymbol crossStirrupLeft = PickSideTagSymbol(rebarTagSymbols, options.SectionStirrupTagLeft, options.SectionStirrupTagRight, crossMainLeft, -1);
+                                        FamilySymbol crossStirrupRight = PickSideTagSymbol(rebarTagSymbols, options.SectionStirrupTagRight, options.SectionStirrupTagLeft, crossMainRight, 1);
                                         double crossOffsetMm = Math.Max(4.0, Math.Min(12.0, options.SectionTagOffsetMm / Math.Max(1, options.SectionScale)));
                                         double crossGapMm = Math.Max(5.0, options.SectionTagRowGapPaperMm + 3.0);
                                         foreach (ViewSection crossView in created.CrossViews)
                                         {
-                                            createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossMainTag, crossStirrupTag, crossOffsetMm, crossGapMm, tagWarnings);
+                                            createdTagsCount += TryTagBeamRebar(doc, crossView, beam, crossMainLeft, crossMainRight, crossStirrupLeft, crossStirrupRight, crossOffsetMm, crossGapMm, tagWarnings);
                                         }
                                     }
                                 }
@@ -732,8 +735,36 @@ namespace SDK_HD.KStruct.NativeDocumentation
         // - Separates TopMain, TopExtraSupport, BottomMain, BottomExtraMidSpan, and StructuralSkin.
         // - Avoids overlapping beam outline, dimensions, grids, section marks, and other tags by shifting vertically.
         // - Validates post-placement coverage, duplicates, overlaps, and missing Revit parameters.
+        // Reuse the column documentation T (Trái / Left) & P (Phải / Right) naming rule.
+        private static FamilySymbol PickSideTagSymbol(
+            IList<FamilySymbol> catalogSymbols,
+            FamilySymbol preferred,
+            FamilySymbol opposite,
+            FamilySymbol fallback,
+            int desiredSide)
+        {
+            int want = desiredSide < 0 ? -1 : 1;
+            if (preferred != null &&
+                global::KStruct.Core.RebarTagPlacement.ResolveSide(preferred.FamilyName, preferred.Name, want) == want)
+                return preferred;
+            if (opposite != null &&
+                global::KStruct.Core.RebarTagPlacement.ResolveSide(opposite.FamilyName, opposite.Name, -want) == want)
+                return opposite;
+            // Try matching a sibling type inside the same family first (e.g. A3_T_... <-> A3_P_...).
+            FamilySymbol basis = preferred ?? opposite ?? fallback;
+            if (basis != null && catalogSymbols != null)
+            {
+                FamilySymbol sameFamilyMatch = catalogSymbols.FirstOrDefault(s =>
+                    s != null &&
+                    string.Equals(s.FamilyName, basis.FamilyName, StringComparison.OrdinalIgnoreCase) &&
+                    global::KStruct.Core.RebarTagPlacement.ResolveSide(s.FamilyName, s.Name, -want) == want);
+                if (sameFamilyMatch != null) return sameFamilyMatch;
+            }
+            return preferred ?? fallback ?? opposite;
+        }
+
         private static int TryTagBeamLongitudinalRebar(Document doc, ViewSection view, FamilyInstance beam,
-            FamilySymbol mainTagSymbol, FamilySymbol stirrupTagSymbol, double aboveModelMm, double belowModelMm, List<string> warnings)
+            FamilySymbol mainLeftTag, FamilySymbol mainRightTag, FamilySymbol stirrupTagSymbol, double aboveModelMm, double belowModelMm, List<string> warnings)
         {
             int count = 0;
             try
@@ -842,16 +873,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var placedGroupKeys = new List<string>();
                 var placedTagEntries = new List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>>();
 
-                if (mainTagSymbol != null && !mainTagSymbol.IsActive) { mainTagSymbol.Activate(); doc.Regenerate(); }
+                if (mainLeftTag != null && !mainLeftTag.IsActive) { mainLeftTag.Activate(); doc.Regenerate(); }
+                if (mainRightTag != null && !mainRightTag.IsActive) { mainRightTag.Activate(); doc.Regenerate(); }
                 if (stirrupTagSymbol != null && !stirrupTagSymbol.IsActive) { stirrupTagSymbol.Activate(); doc.Regenerate(); }
 
+                double beamMidU = (beamMinU + beamMaxU) * 0.5;
                 foreach (var target in plan.Targets)
                 {
                     if (!rebarById.TryGetValue(target.RebarId, out var rebar))
                         continue;
                     FamilySymbol sym = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup
-                        ? (stirrupTagSymbol ?? mainTagSymbol)
-                        : mainTagSymbol;
+                        ? (stirrupTagSymbol ?? mainLeftTag ?? mainRightTag)
+                        : (target.HeadU < beamMidU ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
                     XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
                     XYZ head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
                     IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
@@ -1256,7 +1289,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam, FamilySymbol mainTagSymbol, FamilySymbol stirrupTagSymbol, double offsetPaperMm, double minGapPaperMm, List<string> warnings)
+        private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam,
+            FamilySymbol mainLeftTag, FamilySymbol mainRightTag, FamilySymbol stirrupLeftTag, FamilySymbol stirrupRightTag,
+            double offsetPaperMm, double minGapPaperMm, List<string> warnings)
         {
             int count = 0;
             try
@@ -1313,23 +1348,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 for (int i = 0; i < items.Count; i++)
                 {
                     var rebar = items[i].Item1;
+                    var layout = layouts[i];
+                    bool isLeft = layout.Side < 0;
+                    FamilySymbol mainForSide = isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag);
+                    FamilySymbol stirrupForSide = isLeft ? (stirrupLeftTag ?? stirrupRightTag) : (stirrupRightTag ?? stirrupLeftTag);
                     bool isStirrup = rebar.LayoutRule != Autodesk.Revit.DB.Structure.RebarLayoutRule.Single &&
                                      rebar.GetTypeId() != ElementId.InvalidElementId;
-                    FamilySymbol activeSymbol = mainTagSymbol;
+                    FamilySymbol activeSymbol = mainForSide;
                     try
                     {
                         var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
-                        if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie && stirrupTagSymbol != null)
-                            activeSymbol = stirrupTagSymbol;
-                        else if (isStirrup && stirrupTagSymbol != null &&
+                        if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie && stirrupForSide != null)
+                            activeSymbol = stirrupForSide;
+                        else if (isStirrup && stirrupForSide != null &&
                                  rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_BAR_SPACING) != null &&
                                  rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing)
-                            activeSymbol = stirrupTagSymbol;
+                            activeSymbol = stirrupForSide;
                     }
                     catch { }
                     if (activeSymbol != null && !activeSymbol.IsActive) { activeSymbol.Activate(); doc.Regenerate(); }
                     XYZ anchor = items[i].Item2;
-                    var layout = layouts[i];
                     XYZ head = anchor + right * (layout.HeadU - layout.AnchorU) + up * (layout.HeadV - layout.AnchorV);
                     var referenceCandidates = new List<Reference>();
                     try
