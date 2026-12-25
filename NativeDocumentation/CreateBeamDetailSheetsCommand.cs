@@ -467,8 +467,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 string longBase = FormatViewName(options.DetailViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Doc");
                 ViewFamilyType detailLongType = ResolveDetailViewType(doc, options.DetailSectionType ?? options.SectionType, true, warnings);
                 double longScale = Math.Max(1, options.DetailScale > 0 ? options.DetailScale : 25);
-                // 2 cm (20 mm) paper margin around the beam on longitudinal detail view.
-                double longMargin = UnitUtils.ConvertToInternalUnits(20.0 * longScale, UnitTypeId.Millimeters);
+                // 1 cm (10 mm) paper margin around the beam on longitudinal detail view.
+                double longMargin = UnitUtils.ConvertToInternalUnits(10.0 * longScale, UnitTypeId.Millimeters);
                 ViewSection longView = MakeSection(doc, detailLongType, center, projected, XYZ.BasisZ,
                     corners, names, longBase, longMargin);
                 ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale, warnings);
