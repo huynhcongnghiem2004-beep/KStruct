@@ -162,7 +162,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         }
                                     }
                                 }
-                                if (options.DetailRebarBreakSymbols && created.LongitudinalView != null)
+                                if (created.LongitudinalView != null && (options.DetailRebarBreakSymbols || options.DetailBreakLineFamily != null))
                                 {
                                     TryPlaceBeamBreakLines(doc, created.LongitudinalView, beam, options.DetailBreakLineFamily, dimWarnings);
                                 }
