@@ -71,6 +71,7 @@ namespace KStruct.Core
         public int Tier { get; set; }
         public int Row { get; set; }
         public bool PlaceAbove { get; set; }
+        public bool NeedsLeader { get; set; } = true;
         public BeamTagRect2D EstimatedBox { get; set; }
     }
 
@@ -251,26 +252,25 @@ namespace KStruct.Core
             };
             placedBoxes.Add(beamObstacle);
 
+            // ZONE B: Top longitudinal bars close to the top face with short leaders.
             double topBaseV = options.BeamMaxV + Math.Max(options.AboveOffset, options.TopDimensionClearance);
-            double bottomBaseV = options.BeamMinV - Math.Max(options.BelowOffset, options.BottomDimensionClearance);
+            int topMaxRow = PlaceBand(topLong, true, topBaseV, 0, options, placedBoxes, needsLeader: true, keepSingleRow: false);
 
-            // Place top longitudinal bars first (closer to top face with short leaders).
-            int topMaxRow = PlaceBand(topLong, true, topBaseV, 0, options, placedBoxes);
-
-            // Place stirrup zones on a clean aligned row ABOVE the top longitudinal tags.
+            // ZONE A: Stirrup zone tags on a single unified horizontal baseline ABOVE ZONE B, WITHOUT long leaders.
             double stirrupBaseV = topLong.Count > 0
                 ? topBaseV + (topMaxRow + 1) * options.RowGap
                 : topBaseV;
-            PlaceBand(stirrupTargets, true, stirrupBaseV, 1, options, placedBoxes);
+            PlaceBand(stirrupTargets, true, stirrupBaseV, 1, options, placedBoxes, needsLeader: false, keepSingleRow: true);
 
-            // Place bottom longitudinal bars below the bottom dimension band.
-            int botMaxRow = PlaceBand(botLong, false, bottomBaseV, 2, options, placedBoxes);
+            // ZONE C: Bottom longitudinal bars close below the beam, avoiding actual dimension boxes (ZONE D).
+            double bottomBaseV = options.BeamMinV - Math.Max(options.BelowOffset, options.BottomDimensionClearance);
+            int botMaxRow = PlaceBand(botLong, false, bottomBaseV, 2, options, placedBoxes, needsLeader: true, keepSingleRow: false);
 
-            // Place structural skin bars in their own row below bottom longitudinal bars so beam web stays clear.
+            // Structural skin bars on their own row below bottom longitudinal bars so beam web stays clear.
             double skinBaseV = botLong.Count > 0
                 ? bottomBaseV - (botMaxRow + 1) * options.RowGap
                 : bottomBaseV;
-            PlaceBand(skinBars, false, skinBaseV, 3, options, placedBoxes);
+            PlaceBand(skinBars, false, skinBaseV, 3, options, placedBoxes, needsLeader: true, keepSingleRow: false);
 
             plan.Targets.AddRange(stirrupTargets);
             plan.Targets.AddRange(topLong);
@@ -428,7 +428,9 @@ namespace KStruct.Core
             double baseV,
             int tier,
             BeamLongitudinalTagOptions options,
-            List<BeamTagRect2D> placedBoxes)
+            List<BeamTagRect2D> placedBoxes,
+            bool needsLeader = true,
+            bool keepSingleRow = false)
         {
             if (targets.Count == 0) return 0;
 
@@ -438,10 +440,73 @@ namespace KStruct.Core
             double sign = placeAbove ? 1.0 : -1.0;
             int maxRowUsed = 0;
 
-            foreach (var target in targets.OrderBy(t => t.AnchorU).ThenBy(t => t.RebarId))
+            var ordered = targets.OrderBy(t => t.AnchorU).ThenBy(t => t.RebarId).ToList();
+
+            // When keepSingleRow is true (ZONE A: Stirrup Tags), keep all tags on one shared horizontal baseline.
+            // If two adjacent zone tags collide horizontally, nudge them apart along U while preserving left-to-right order.
+            if (keepSingleRow)
+            {
+                double minCenterStep = options.TagWidth + options.HorizontalGap;
+                double[] headUs = ordered.Select(t => t.AnchorU).ToArray();
+                for (int i = 1; i < headUs.Length; i++)
+                {
+                    if (headUs[i] - headUs[i - 1] < minCenterStep)
+                        headUs[i] = headUs[i - 1] + minCenterStep;
+                }
+                // Check if the whole single row overlaps an obstacle; if so, lift the ENTIRE row together so it stays aligned.
+                int sharedRow = 0;
+                while (sharedRow < 16)
+                {
+                    double candidateV = baseV + sign * sharedRow * options.RowGap;
+                    bool anyOverlap = false;
+                    for (int i = 0; i < ordered.Count; i++)
+                    {
+                        var testBox = new BeamTagRect2D
+                        {
+                            MinU = headUs[i] - halfW,
+                            MaxU = headUs[i] + halfW,
+                            MinV = candidateV - halfH,
+                            MaxV = candidateV + halfH,
+                            Kind = "Tag:" + ordered[i].GroupKey
+                        };
+                        if (placedBoxes.Any(existing => existing.Overlaps(testBox, pad)))
+                        {
+                            anyOverlap = true;
+                            break;
+                        }
+                    }
+                    if (!anyOverlap) break;
+                    sharedRow++;
+                }
+
+                double finalV = baseV + sign * sharedRow * options.RowGap;
+                for (int i = 0; i < ordered.Count; i++)
+                {
+                    var target = ordered[i];
+                    target.Tier = tier;
+                    target.PlaceAbove = placeAbove;
+                    target.NeedsLeader = needsLeader;
+                    target.HeadU = headUs[i];
+                    target.HeadV = finalV;
+                    target.Row = sharedRow;
+                    target.EstimatedBox = new BeamTagRect2D
+                    {
+                        MinU = target.HeadU - halfW,
+                        MaxU = target.HeadU + halfW,
+                        MinV = finalV - halfH,
+                        MaxV = finalV + halfH,
+                        Kind = "Tag:" + target.GroupKey
+                    };
+                    placedBoxes.Add(target.EstimatedBox);
+                }
+                return sharedRow;
+            }
+
+            foreach (var target in ordered)
             {
                 target.Tier = tier;
                 target.PlaceAbove = placeAbove;
+                target.NeedsLeader = needsLeader;
                 target.HeadU = target.AnchorU;
 
                 int row = 0;

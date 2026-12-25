@@ -287,6 +287,24 @@ internal static class Program
         Check(stirrupTags.All(t => t.PlaceAbove && t.HeadV > opts.BeamMaxV), "All stirrup tags above beam");
         Check(Math.Abs(stirrupTags[0].HeadV - stirrupTags[1].HeadV) < 1e-6 &&
               Math.Abs(stirrupTags[1].HeadV - stirrupTags[2].HeadV) < 1e-6, "Stirrup tags aligned on one row");
+        Check(stirrupTags.All(t => !t.NeedsLeader), "V2: Stirrup tags do not use long vertical leaders");
+        Check(plan.Targets.Where(t => t.Role != BeamRebarRole.Stirrup).All(t => t.NeedsLeader), "V2: Longitudinal tags keep short leaders");
+
+        // Close adjacent stirrup zones must stay on ONE row, nudged apart horizontally in order
+        var closeStirrups = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 101, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 100, Quantity = 5, MinU = 0, MaxU = 200, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 102, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 150, Quantity = 5, MinU = 200, MaxU = 400, MinV = 30, MaxV = 570 },
+            new BeamRebarCandidate2D { RebarId = 103, IsStirrupShape = true, DiameterMm = 8, SpacingMm = 200, Quantity = 5, MinU = 400, MaxU = 600, MinV = 30, MaxV = 570 }
+        };
+        var closePlan = BeamLongitudinalTagPolicy.PlanLayout(closeStirrups, opts);
+        var closeTags = closePlan.Targets.Where(t => t.Role == BeamRebarRole.Stirrup).OrderBy(t => t.ZoneMinU).ToList();
+        Check(closeTags.Count == 3, "V2: Close stirrup zones stay separate");
+        Check(Math.Abs(closeTags[0].HeadV - closeTags[1].HeadV) < 1e-6 &&
+              Math.Abs(closeTags[1].HeadV - closeTags[2].HeadV) < 1e-6, "V2: Close stirrup tags stay on single baseline Y");
+        Check(closeTags[1].HeadU - closeTags[0].HeadU >= opts.TagWidth + opts.HorizontalGap - 1e-6 &&
+              closeTags[2].HeadU - closeTags[1].HeadU >= opts.TagWidth + opts.HorizontalGap - 1e-6,
+            "V2: Close stirrup tags nudged apart horizontally without overlap");
 
         // Role classification checks
         Check(plan.Targets.Any(t => t.Role == BeamRebarRole.TopMain && t.Label == "2\u00D816" && t.PlaceAbove), "TopMain 2Ø16 above beam");

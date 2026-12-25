@@ -813,8 +813,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double tagWidthFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 16.0);
                 double tagHeightFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
                 double horizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 2.0);
-                // Keep bottom rebar tags clearly below the outer dimension chain (inner + outer dim rows + margin).
-                double bottomDimClearanceFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 22.0);
+                // Keep ZONE C bottom tags close below the beam; actual Dimension bounding boxes are in `obstacles`
+                // so tags only shift past dimensions where they truly overlap.
+                double bottomDimClearanceFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
                 double stirrupMergeTolFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
 
                 var obstacles = CollectLongitudinalTagObstacles(doc, view, right, up);
@@ -838,6 +839,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 var plan = global::KStruct.Core.BeamLongitudinalTagPolicy.PlanLayout(candidates, policyOptions);
                 var placedGroupKeys = new List<string>();
+                var placedTagEntries = new List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>>();
 
                 if (mainTagSymbol != null && !mainTagSymbol.IsActive) { mainTagSymbol.Activate(); doc.Regenerate(); }
                 if (stirrupTagSymbol != null && !stirrupTagSymbol.IsActive) { stirrupTagSymbol.Activate(); doc.Regenerate(); }
@@ -851,11 +853,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         : mainTagSymbol;
                     XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
                     XYZ head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
-                    if (TryCreateRebarTagWithSubelementFallback(doc, view, rebar, sym, anchor, head, warnings))
+                    IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
+                        doc, view, rebar, sym, anchor, head, warnings, target.NeedsLeader);
+                    if (createdTag != null)
                     {
                         count++;
                         placedGroupKeys.Add(target.GroupKey);
+                        placedTagEntries.Add(Tuple.Create(createdTag, target));
                     }
+                }
+
+                // Post-Regenerate actual BoundingBox collision refinement (V2 Section 7).
+                if (placedTagEntries.Count > 1)
+                {
+                    doc.Regenerate();
+                    RefinePlacedTagPositions(view, placedTagEntries, obstacles, right, up, rowGapFt, horizGapFt * 0.5);
                 }
 
                 // Post-placement audit required by section E of the beam longitudinal tag standard.
@@ -991,8 +1003,68 @@ namespace SDK_HD.KStruct.NativeDocumentation
             catch { return false; }
         }
 
-        private static bool TryCreateRebarTagWithSubelementFallback(Document doc, ViewSection view,
-            Autodesk.Revit.DB.Structure.Rebar rebar, FamilySymbol symbol, XYZ anchor, XYZ head, List<string> warnings)
+        private static void RefinePlacedTagPositions(
+            ViewSection view,
+            List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>> entries,
+            List<global::KStruct.Core.BeamTagRect2D> obstacles,
+            XYZ right, XYZ up, double rowGapFt, double paddingFt)
+        {
+            var occupied = new List<global::KStruct.Core.BeamTagRect2D>();
+            if (obstacles != null) occupied.AddRange(obstacles);
+
+            global::KStruct.Core.BeamTagRect2D MeasureBox(IndependentTag tag)
+            {
+                BoundingBoxXYZ bb = tag.get_BoundingBox(view);
+                if (bb == null) return null;
+                var pts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                return new global::KStruct.Core.BeamTagRect2D
+                {
+                    MinU = pts.Min(p => p.DotProduct(right)),
+                    MaxU = pts.Max(p => p.DotProduct(right)),
+                    MinV = pts.Min(p => p.DotProduct(up)),
+                    MaxV = pts.Max(p => p.DotProduct(up)),
+                    Kind = "Tag:" + tag.Id.Value
+                };
+            }
+
+            // First resolve longitudinal tags (ZONE B/C), then check stirrup tags (ZONE A) as a unified row.
+            foreach (var entry in entries.Where(e => e.Item2.Role != global::KStruct.Core.BeamRebarRole.Stirrup)
+                                         .OrderBy(e => e.Item2.Tier).ThenBy(e => e.Item2.HeadU))
+            {
+                var tag = entry.Item1;
+                var box = MeasureBox(tag);
+                if (box == null) continue;
+                double sign = entry.Item2.PlaceAbove ? 1.0 : -1.0;
+                int shift = 0;
+                while (shift < 12 && occupied.Any(o => o.Overlaps(box, paddingFt)))
+                {
+                    XYZ delta = up * (sign * rowGapFt);
+                    tag.TagHeadPosition = tag.TagHeadPosition + delta;
+                    box.MinV += sign * rowGapFt;
+                    box.MaxV += sign * rowGapFt;
+                    shift++;
+                }
+                occupied.Add(box);
+            }
+
+            var stirrups = entries.Where(e => e.Item2.Role == global::KStruct.Core.BeamRebarRole.Stirrup).ToList();
+            if (stirrups.Count > 0)
+            {
+                var sBoxes = stirrups.Select(s => MeasureBox(s.Item1)).ToList();
+                int lift = 0;
+                while (lift < 12 && sBoxes.Where(b => b != null).Any(b => occupied.Any(o => o.Overlaps(b, paddingFt))))
+                {
+                    foreach (var s in stirrups) s.Item1.TagHeadPosition = s.Item1.TagHeadPosition + up * rowGapFt;
+                    foreach (var b in sBoxes.Where(b => b != null)) { b.MinV += rowGapFt; b.MaxV += rowGapFt; }
+                    lift++;
+                }
+                foreach (var b in sBoxes.Where(b => b != null)) occupied.Add(b);
+            }
+        }
+
+        private static IndependentTag TryCreateRebarTagWithSubelementFallback(Document doc, ViewSection view,
+            Autodesk.Revit.DB.Structure.Rebar rebar, FamilySymbol symbol, XYZ anchor, XYZ head, List<string> warnings,
+            bool hasLeader = true)
         {
             var referenceCandidates = new List<Reference>();
             try
@@ -1013,16 +1085,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     try
                     {
                         IndependentTag tag = IndependentTag.Create(
-                            doc, symbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                            doc, symbol.Id, view.Id, candidateRef, hasLeader, TagOrientation.Horizontal, anchor);
                         if (tag == null)
                             throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
                         Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
-                        if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                        if (hasLeader && tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
                             global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
                         else
+                        {
+                            tag.HasLeader = hasLeader;
                             tag.TagHeadPosition = head;
+                        }
                         if (tagAttempt.Commit() == TransactionStatus.Committed)
-                            return true;
+                            return tag;
                     }
                     catch (Exception ex)
                     {
@@ -1034,7 +1109,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (lastEx != null && warnings.Count < 8)
                 warnings.Add(view.Name + " (rebar " + rebar.Id.Value + "): " + lastEx.Message);
-            return false;
+            return null;
         }
 
         private static void TryPlaceBeamBreakLines(Document doc, ViewSection view, FamilyInstance beam,
