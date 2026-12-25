@@ -404,7 +404,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static ViewFamilyType ResolveDetailViewType(Document doc, ViewFamilyType requested, bool isLongitudinal, List<string> warnings)
         {
-            if (requested != null && requested.ViewFamily == ViewFamily.Detail)
+            if (requested != null)
                 return requested;
 
             var detailTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
@@ -1298,14 +1298,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static BeamDocumentationCatalog BuildCatalog(Document doc)
         {
-            var allSectionAndDetailTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
+            var sectionTypes = new FilteredElementCollector(doc).OfClass(typeof(ViewFamilyType))
                 .Cast<ViewFamilyType>()
                 .Where(x => x.ViewFamily == ViewFamily.Detail || x.ViewFamily == ViewFamily.Section)
                 .OrderBy(x => x.ViewFamily == ViewFamily.Detail ? 0 : 1)
                 .ThenBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
-            var detailOnlyTypes = allSectionAndDetailTypes.Where(x => x.ViewFamily == ViewFamily.Detail).ToList();
-            var sectionTypes = detailOnlyTypes.Count > 0 ? detailOnlyTypes : allSectionAndDetailTypes;
             var titleBlocks = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_TitleBlocks)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
