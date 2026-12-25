@@ -462,8 +462,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             {
                 string longBase = FormatViewName(options.DetailViewName, beamMark, 1, beam.Id.Value, "KStruct - DD " + beam.Id.Value + " - Doc");
                 ViewFamilyType detailLongType = ResolveDetailViewType(doc, options.DetailSectionType ?? options.SectionType, true, warnings);
+                double longMargin = Math.Max(margin, UnitUtils.ConvertToInternalUnits(Math.Max(750.0, options.DetailBottomDimOffsetMm + 350.0), UnitTypeId.Millimeters));
                 ViewSection longView = MakeSection(doc, detailLongType, center, projected, XYZ.BasisZ,
-                    corners, names, longBase, margin);
+                    corners, names, longBase, longMargin);
                 ApplyViewSettings(longView, options.DetailViewTemplate, options.DetailScale, warnings);
                 created.LongitudinalView = longView;
                 created.AllViews.Add(longView);
