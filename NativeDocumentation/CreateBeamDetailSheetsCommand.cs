@@ -451,8 +451,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        // 3-tier longitudinal tag layout matching sample drawing DLX-1..3:
-        // Stirrups high above top face, top main bars above top face, bottom main bars below bottom face.
+        // Policy-driven longitudinal rebar tag layout complying with the beam longitudinal tag standard:
+        // - Reads all hosted rebars directly from Revit API (no truncation cap).
+        // - Preserves EVERY stirrup distribution zone separately (e.g. Ø8a100, Ø8a200, Ø8a100).
+        // - Separates TopMain, TopExtraSupport, BottomMain, BottomExtraMidSpan, and StructuralSkin.
+        // - Avoids overlapping beam outline, dimensions, grids, section marks, and other tags by shifting vertically.
+        // - Validates post-placement coverage, duplicates, overlaps, and missing Revit parameters.
         private static int TryTagBeamLongitudinalRebar(Document doc, ViewSection view, FamilyInstance beam,
             FamilySymbol mainTagSymbol, FamilySymbol stirrupTagSymbol, double aboveModelMm, double belowModelMm, List<string> warnings)
         {
@@ -463,68 +467,219 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                     .Cast<Autodesk.Revit.DB.Structure.Rebar>()
                     .Where(r => r.GetHostId() == beam.Id)
-                    .Take(16)
                     .ToList();
                 if (rebars.Count == 0) return 0;
 
                 XYZ right = view.RightDirection.Normalize();
                 XYZ up = view.UpDirection.Normalize();
+                XYZ viewNormal = view.ViewDirection.Normalize();
+                double viewPlaneD = view.Origin.DotProduct(viewNormal);
+
                 BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
                 if (bb == null) return 0;
                 var beamPts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
-                double topV = beamPts.Max(p => p.DotProduct(up));
-                double botV = beamPts.Min(p => p.DotProduct(up));
-                double midV = (topV + botV) * 0.5;
-                double aboveFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, aboveModelMm), UnitTypeId.Millimeters);
-                double belowFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
-                double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
+                double beamMinU = beamPts.Min(p => p.DotProduct(right));
+                double beamMaxU = beamPts.Max(p => p.DotProduct(right));
+                double beamMinV = beamPts.Min(p => p.DotProduct(up));
+                double beamMaxV = beamPts.Max(p => p.DotProduct(up));
 
-                var topMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
-                var botMain = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
-                var stirrups = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>>();
+                var candidates = new List<global::KStruct.Core.BeamRebarCandidate2D>();
+                var rebarById = new Dictionary<long, Autodesk.Revit.DB.Structure.Rebar>();
 
                 foreach (var r in rebars)
                 {
                     BoundingBoxXYZ rb = r.get_BoundingBox(view) ?? r.get_BoundingBox(null);
                     if (rb == null) continue;
-                    XYZ anchor = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (rb.Min + rb.Max) * 0.5);
-                    if (IsStirrupRebar(doc, r)) stirrups.Add(Tuple.Create(r, anchor));
-                    else if (anchor.DotProduct(up) >= midV) topMain.Add(Tuple.Create(r, anchor));
-                    else botMain.Add(Tuple.Create(r, anchor));
-                }
+                    var rPts = WorldCorners(rb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    double minU = rPts.Min(p => p.DotProduct(right));
+                    double maxU = rPts.Max(p => p.DotProduct(right));
+                    double minV = rPts.Min(p => p.DotProduct(up));
+                    double maxV = rPts.Max(p => p.DotProduct(up));
 
-                // Order left-to-right within each tier and stagger vertically if needed
-                int PlaceTier(List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ>> tier, FamilySymbol sym, double baseV, double stepSign)
-                {
-                    if (sym != null && !sym.IsActive) { sym.Activate(); doc.Regenerate(); }
-                    int placed = 0;
-                    var ordered = tier.OrderBy(t => t.Item2.DotProduct(right)).ToList();
-                    double prevU = double.MinValue;
-                    int row = 0;
-                    double minHorizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 18.0);
-                    foreach (var item in ordered)
+                    bool isStirrup = IsStirrupRebar(doc, r);
+                    double diameterMm = GetRebarDiameterMm(doc, r);
+                    double? spacingMm = isStirrup ? GetStirrupSpacingMm(r, minU, maxU) : (double?)null;
+                    int quantity = r.Quantity;
+
+                    double anchorU = (minU + maxU) * 0.5;
+                    double anchorV = isStirrup ? maxV : (minV + maxV) * 0.5;
+
+                    rebarById[r.Id.Value] = r;
+                    candidates.Add(new global::KStruct.Core.BeamRebarCandidate2D
                     {
-                        double u = item.Item2.DotProduct(right);
-                        if (prevU > double.MinValue && Math.Abs(u - prevU) < minHorizGapFt) row++;
-                        else row = 0;
-                        prevU = u;
-                        double headV = baseV + stepSign * row * rowGapFt;
-                        XYZ head = item.Item2 + up * (headV - item.Item2.DotProduct(up));
-                        if (TryCreateRebarTagWithSubelementFallback(doc, view, item.Item1, sym, item.Item2, head, warnings))
-                            placed++;
-                    }
-                    return placed;
+                        RebarId = r.Id.Value,
+                        IsStirrupShape = isStirrup,
+                        DiameterMm = diameterMm,
+                        SpacingMm = spacingMm,
+                        Quantity = quantity,
+                        MinU = minU,
+                        MaxU = maxU,
+                        MinV = minV,
+                        MaxV = maxV,
+                        AnchorU = anchorU,
+                        AnchorV = anchorV,
+                        Mark = r.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString(),
+                        Comments = r.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString()
+                    });
                 }
 
-                count += PlaceTier(topMain, mainTagSymbol, topV + aboveFt, 1.0);
-                count += PlaceTier(stirrups, stirrupTagSymbol ?? mainTagSymbol, topV + aboveFt + rowGapFt * 2.2, 1.0);
-                count += PlaceTier(botMain, mainTagSymbol, botV - belowFt, -1.0);
+                if (candidates.Count == 0) return 0;
+
+                double aboveFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, aboveModelMm), UnitTypeId.Millimeters);
+                double belowFt = UnitUtils.ConvertToInternalUnits(Math.Max(120, belowModelMm), UnitTypeId.Millimeters);
+                double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
+                double tagWidthFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 16.0);
+                double tagHeightFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
+                double horizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 2.0);
+                // Keep bottom rebar tags clearly below the outer dimension chain (inner + outer dim rows + margin).
+                double bottomDimClearanceFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 22.0);
+                double stirrupMergeTolFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
+
+                var obstacles = CollectLongitudinalTagObstacles(doc, view, right, up);
+                var policyOptions = new global::KStruct.Core.BeamLongitudinalTagOptions
+                {
+                    BeamMinU = beamMinU,
+                    BeamMaxU = beamMaxU,
+                    BeamMinV = beamMinV,
+                    BeamMaxV = beamMaxV,
+                    AboveOffset = aboveFt,
+                    BelowOffset = belowFt,
+                    BottomDimensionClearance = bottomDimClearanceFt,
+                    TopDimensionClearance = 0.0,
+                    RowGap = rowGapFt,
+                    TagWidth = tagWidthFt,
+                    TagHeight = tagHeightFt,
+                    HorizontalGap = horizGapFt,
+                    StirrupZoneGapTolerance = stirrupMergeTolFt,
+                    Obstacles = obstacles
+                };
+
+                var plan = global::KStruct.Core.BeamLongitudinalTagPolicy.PlanLayout(candidates, policyOptions);
+                var placedGroupKeys = new List<string>();
+
+                if (mainTagSymbol != null && !mainTagSymbol.IsActive) { mainTagSymbol.Activate(); doc.Regenerate(); }
+                if (stirrupTagSymbol != null && !stirrupTagSymbol.IsActive) { stirrupTagSymbol.Activate(); doc.Regenerate(); }
+
+                foreach (var target in plan.Targets)
+                {
+                    if (!rebarById.TryGetValue(target.RebarId, out var rebar))
+                        continue;
+                    FamilySymbol sym = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup
+                        ? (stirrupTagSymbol ?? mainTagSymbol)
+                        : mainTagSymbol;
+                    XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
+                    XYZ head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
+                    if (TryCreateRebarTagWithSubelementFallback(doc, view, rebar, sym, anchor, head, warnings))
+                    {
+                        count++;
+                        placedGroupKeys.Add(target.GroupKey);
+                    }
+                }
+
+                // Post-placement audit required by section E of the beam longitudinal tag standard.
+                var audit = global::KStruct.Core.BeamLongitudinalTagPolicy.Validate(plan, placedGroupKeys, horizGapFt * 0.25);
+                foreach (string w in audit.ParameterWarnings.Take(4))
+                    warnings.Add(view.Name + " [Kiểm tra thông số]: " + w);
+                foreach (string m in audit.MissingGroups.Take(4))
+                    warnings.Add(view.Name + " [Thiếu Tag]: " + m);
+                foreach (string d in audit.DuplicateWarnings.Take(4))
+                    warnings.Add(view.Name + " [Trùng Tag]: " + d);
+                foreach (string o in audit.OverlapWarnings.Take(4))
+                    warnings.Add(view.Name + " [Chồng lấn Tag]: " + o);
             }
             catch (Exception ex)
             {
                 warnings.Add(view.Name + ": " + ex.Message);
             }
             return count;
+        }
+
+        private static double GetRebarDiameterMm(Document doc, Autodesk.Revit.DB.Structure.Rebar rebar)
+        {
+            try
+            {
+                var barType = doc.GetElement(rebar.GetTypeId()) as Autodesk.Revit.DB.Structure.RebarBarType;
+                if (barType != null)
+                {
+                    double diaFt = barType.BarNominalDiameter > 0 ? barType.BarNominalDiameter : barType.BarModelDiameter;
+                    if (diaFt > 0)
+                        return UnitUtils.ConvertFromInternalUnits(diaFt, UnitTypeId.Millimeters);
+                }
+            }
+            catch { }
+            return 0.0;
+        }
+
+        private static double? GetStirrupSpacingMm(Autodesk.Revit.DB.Structure.Rebar rebar, double minU, double maxU)
+        {
+            try
+            {
+                Parameter spacingParam = rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_BAR_SPACING);
+                if (spacingParam != null && spacingParam.HasValue)
+                {
+                    double ft = spacingParam.AsDouble();
+                    if (ft > 1e-6)
+                        return UnitUtils.ConvertFromInternalUnits(ft, UnitTypeId.Millimeters);
+                }
+                if (rebar.MaxSpacing > 1e-6)
+                    return UnitUtils.ConvertFromInternalUnits(rebar.MaxSpacing, UnitTypeId.Millimeters);
+                if (rebar.Quantity > 1 && maxU > minU)
+                {
+                    double avgFt = (maxU - minU) / (rebar.Quantity - 1);
+                    if (avgFt > 1e-6)
+                        return UnitUtils.ConvertFromInternalUnits(avgFt, UnitTypeId.Millimeters);
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static List<global::KStruct.Core.BeamTagRect2D> CollectLongitudinalTagObstacles(
+            Document doc, ViewSection view, XYZ right, XYZ up)
+        {
+            var obstacles = new List<global::KStruct.Core.BeamTagRect2D>();
+            try
+            {
+                var dims = new FilteredElementCollector(doc, view.Id)
+                    .OfClass(typeof(Dimension))
+                    .Cast<Dimension>()
+                    .ToList();
+                foreach (var dim in dims)
+                {
+                    BoundingBoxXYZ db = dim.get_BoundingBox(view);
+                    if (db == null) continue;
+                    var pts = WorldCorners(db).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    obstacles.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = pts.Min(p => p.DotProduct(right)),
+                        MaxU = pts.Max(p => p.DotProduct(right)),
+                        MinV = pts.Min(p => p.DotProduct(up)),
+                        MaxV = pts.Max(p => p.DotProduct(up)),
+                        Kind = "Dimension"
+                    });
+                }
+
+                var viewers = new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_Viewers)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+                foreach (var viewer in viewers)
+                {
+                    BoundingBoxXYZ vb = viewer.get_BoundingBox(view);
+                    if (vb == null) continue;
+                    var pts = WorldCorners(vb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    obstacles.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = pts.Min(p => p.DotProduct(right)),
+                        MaxU = pts.Max(p => p.DotProduct(right)),
+                        MinV = pts.Min(p => p.DotProduct(up)),
+                        MaxV = pts.Max(p => p.DotProduct(up)),
+                        Kind = "SectionMark"
+                    });
+                }
+            }
+            catch { }
+            return obstacles;
         }
 
         private static bool IsStirrupRebar(Document doc, Autodesk.Revit.DB.Structure.Rebar rebar)
@@ -534,7 +689,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
                 if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie)
                     return true;
-                return rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing;
+                return rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing ||
+                       rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.NumberWithSpacing ||
+                       rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MinimumClearSpacing;
             }
             catch { return false; }
         }
