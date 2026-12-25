@@ -142,10 +142,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         FamilySymbol longMainLeft = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagLeft, options.DetailMainBarTagRight, rebarTagSymbol, -1);
                                         FamilySymbol longMainRight = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagRight, options.DetailMainBarTagLeft, rebarTagSymbol, 1);
-                                        FamilySymbol longStirrupTag = options.DetailStirrupTagLeft ?? longMainLeft;
+                                        FamilySymbol longStirrupLeft = PickSideTagSymbol(rebarTagSymbols, options.DetailStirrupTagLeft, options.SectionStirrupTagRight, options.DetailStirrupTagLeft ?? longMainLeft, -1);
+                                        FamilySymbol longStirrupRight = PickSideTagSymbol(rebarTagSymbols, options.SectionStirrupTagRight, options.DetailStirrupTagLeft, options.DetailStirrupTagLeft ?? longMainRight, 1);
                                         double longBelowMm = options.DetailTagOffsetBelowMm > 0 ? options.DetailTagOffsetBelowMm : 200;
                                         double longAboveMm = options.DetailTagOffsetAboveMm > 0 ? options.DetailTagOffsetAboveMm : 220;
-                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainLeft, longMainRight, longStirrupTag, longAboveMm, longBelowMm, tagWarnings);
+                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainLeft, longMainRight, longStirrupLeft, longStirrupRight, longAboveMm, longBelowMm, tagWarnings);
                                     }
                                     if (options.SectionTagReinforcement)
                                     {
@@ -750,10 +751,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (opposite != null &&
                 global::KStruct.Core.RebarTagPlacement.ResolveSide(opposite.FamilyName, opposite.Name, -want) == want)
                 return opposite;
-            // Try matching a sibling type inside the same family first (e.g. A3_T_... <-> A3_P_...).
+            // Try matching the EXACT mirrored sibling type name first (e.g. A3_P_RT_SL&DK_BOT <-> A3_T_RT_SL&DK_BOT)
+            // so we NEVER accidentally switch from SL&DK to BS Rebar Group!
             FamilySymbol basis = preferred ?? opposite ?? fallback;
             if (basis != null && catalogSymbols != null)
             {
+                string mirroredName = MirrorSideToken(basis.Name, want);
+                if (!string.IsNullOrEmpty(mirroredName))
+                {
+                    FamilySymbol exactMirror = catalogSymbols.FirstOrDefault(s =>
+                        s != null &&
+                        string.Equals(s.FamilyName, basis.FamilyName, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(s.Name, mirroredName, StringComparison.OrdinalIgnoreCase));
+                    if (exactMirror != null) return exactMirror;
+                }
                 FamilySymbol sameFamilyMatch = catalogSymbols.FirstOrDefault(s =>
                     s != null &&
                     string.Equals(s.FamilyName, basis.FamilyName, StringComparison.OrdinalIgnoreCase) &&
@@ -763,8 +774,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return preferred ?? fallback ?? opposite;
         }
 
+        private static string MirrorSideToken(string typeName, int desiredSide)
+        {
+            if (string.IsNullOrWhiteSpace(typeName)) return null;
+            string from = desiredSide < 0 ? "P" : "T";
+            string to = desiredSide < 0 ? "T" : "P";
+            return System.Text.RegularExpressions.Regex.Replace(
+                typeName,
+                @"(?<![\p{L}\p{N}])" + from + @"(?![\p{L}\p{N}])",
+                to,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+
         private static int TryTagBeamLongitudinalRebar(Document doc, ViewSection view, FamilyInstance beam,
-            FamilySymbol mainLeftTag, FamilySymbol mainRightTag, FamilySymbol stirrupTagSymbol, double aboveModelMm, double belowModelMm, List<string> warnings)
+            FamilySymbol mainLeftTag, FamilySymbol mainRightTag, FamilySymbol stirrupLeftTag, FamilySymbol stirrupRightTag,
+            double aboveModelMm, double belowModelMm, List<string> warnings)
         {
             int count = 0;
             try
@@ -932,16 +956,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 if (mainLeftTag != null && !mainLeftTag.IsActive) { mainLeftTag.Activate(); doc.Regenerate(); }
                 if (mainRightTag != null && !mainRightTag.IsActive) { mainRightTag.Activate(); doc.Regenerate(); }
-                if (stirrupTagSymbol != null && !stirrupTagSymbol.IsActive) { stirrupTagSymbol.Activate(); doc.Regenerate(); }
+                if (stirrupLeftTag != null && !stirrupLeftTag.IsActive) { stirrupLeftTag.Activate(); doc.Regenerate(); }
+                if (stirrupRightTag != null && !stirrupRightTag.IsActive) { stirrupRightTag.Activate(); doc.Regenerate(); }
 
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
                 foreach (var target in plan.Targets)
                 {
                     if (!rebarById.TryGetValue(target.RebarId, out var rebar))
                         continue;
+                    bool isLeft = target.HeadU < beamMidU;
                     FamilySymbol sym = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup
-                        ? (stirrupTagSymbol ?? mainLeftTag ?? mainRightTag)
-                        : (target.HeadU < beamMidU ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
+                        ? (isLeft ? (stirrupLeftTag ?? stirrupRightTag ?? mainLeftTag) : (stirrupRightTag ?? stirrupLeftTag ?? mainRightTag))
+                        : (isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
                     XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
                     XYZ head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
                     IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
