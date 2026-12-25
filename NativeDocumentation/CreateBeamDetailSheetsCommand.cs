@@ -1329,6 +1329,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     // Support both CurveBasedDetail (e.g. BS_BreakLine) and ViewBased point-placed families.
                     bool isCurveBased = breakSymbol.Family != null &&
                         breakSymbol.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail;
+                    double beamMinVWorld = WorldCorners(bb).Min(p => p.DotProduct(up));
+                    double beamMaxVWorld = WorldCorners(bb).Max(p => p.DotProduct(up));
                     foreach (double u in new[] { minU, maxU })
                     {
                         if (isCurveBased)
@@ -1356,6 +1358,52 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         lenP.Set(beamH + padH * 2);
                                 }
                                 catch { }
+                            }
+                        }
+                    }
+
+                    // Also place horizontal break lines on intersecting columns, foundations, and walls extending past beam top/bottom.
+                    if (isCurveBased)
+                    {
+                        double searchPad = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
+                        double extV = UnitUtils.ConvertToInternalUnits(220, UnitTypeId.Millimeters);
+                        double padU = UnitUtils.ConvertToInternalUnits(80, UnitTypeId.Millimeters);
+                        var outline = new Outline(bb.Min - new XYZ(searchPad, searchPad, searchPad), bb.Max + new XYZ(searchPad, searchPad, searchPad));
+                        var cats = new ElementMulticategoryFilter(new[]
+                        {
+                            BuiltInCategory.OST_StructuralColumns,
+                            BuiltInCategory.OST_StructuralFoundation,
+                            BuiltInCategory.OST_Walls
+                        });
+                        var intersecting = new FilteredElementCollector(doc, view.Id)
+                            .WherePasses(cats)
+                            .WherePasses(new BoundingBoxIntersectsFilter(outline))
+                            .WhereElementIsNotElementType()
+                            .ToList();
+                        foreach (Element el in intersecting)
+                        {
+                            BoundingBoxXYZ eb = el.get_BoundingBox(view) ?? el.get_BoundingBox(null);
+                            if (eb == null) continue;
+                            var ePts = WorldCorners(eb);
+                            double eMinU = ePts.Min(p => p.DotProduct(right));
+                            double eMaxU = ePts.Max(p => p.DotProduct(right));
+                            double eMinV = ePts.Min(p => p.DotProduct(up));
+                            double eMaxV = ePts.Max(p => p.DotProduct(up));
+                            if (eMaxU - eMinU < 0.1) continue;
+
+                            if (eMaxV > beamMaxVWorld + 0.05)
+                            {
+                                double vTop = beamMaxVWorld + extV;
+                                XYZ pA = right * (eMinU - padU) + up * vTop + normal * planeD;
+                                XYZ pB = right * (eMaxU + padU) + up * vTop + normal * planeD;
+                                doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+                            }
+                            if (eMinV < beamMinVWorld - 0.05)
+                            {
+                                double vBot = beamMinVWorld - extV;
+                                XYZ pA = right * (eMinU - padU) + up * vBot + normal * planeD;
+                                XYZ pB = right * (eMaxU + padU) + up * vBot + normal * planeD;
+                                doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
                             }
                         }
                     }
