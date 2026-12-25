@@ -1325,8 +1325,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double padH = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
                     double beamH = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxV - minV);
 
-                    // Place vertical break-line detail components at both outer beam ends.
-                    // Support both CurveBasedDetail (e.g. BS_BreakLine) and ViewBased point-placed families.
+                    // Place vertical break-line detail components at both outer beam ends,
+                    // auto-orienting the masking region strictly OUTWARD away from the beam.
                     bool isCurveBased = breakSymbol.Family != null &&
                         breakSymbol.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail;
                     double beamMinVWorld = WorldCorners(bb).Min(p => p.DotProduct(up));
@@ -1335,9 +1335,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         if (isCurveBased)
                         {
+                            XYZ outward = Math.Abs(u - minU) < 1e-6 ? -right : right;
                             XYZ pA = right * u + up * (minV - padH) + normal * planeD;
                             XYZ pB = right * u + up * (maxV + padH) + normal * planeD;
-                            doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+                            PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pA, pB, outward);
                         }
                         else
                         {
@@ -1396,14 +1397,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 double vTop = beamMaxVWorld + extV;
                                 XYZ pA = right * (eMinU - padU) + up * vTop + normal * planeD;
                                 XYZ pB = right * (eMaxU + padU) + up * vTop + normal * planeD;
-                                doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+                                PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pA, pB, up);
                             }
                             if (eMinV < beamMinVWorld - 0.05)
                             {
                                 double vBot = beamMinVWorld - extV;
                                 XYZ pA = right * (eMinU - padU) + up * vBot + normal * planeD;
                                 XYZ pB = right * (eMaxU + padU) + up * vBot + normal * planeD;
-                                doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+                                PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pA, pB, -up);
                             }
                         }
                     }
@@ -1413,6 +1414,27 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     if (sub.GetStatus() == TransactionStatus.Started) sub.RollBack();
                     warnings?.Add(view.Name + " (Đường ngắt): " + ex.Message);
+                }
+            }
+        }
+
+        // Places a CurveBasedDetail break line and automatically flips its direction if its
+        // masking region bounding box faces inward toward the beam instead of outward.
+        private static void PlaceOrientedCurveBreakLine(
+            Document doc, ViewSection view, FamilySymbol breakSymbol, XYZ pA, XYZ pB, XYZ desiredOutward)
+        {
+            FamilyInstance inst = doc.Create.NewFamilyInstance(Line.CreateBound(pA, pB), breakSymbol, view);
+            if (inst == null) return;
+            doc.Regenerate();
+            BoundingBoxXYZ bb = inst.get_BoundingBox(view);
+            if (bb != null && desiredOutward != null)
+            {
+                XYZ mid = (pA + pB) * 0.5;
+                XYZ bbMid = (bb.Min + bb.Max) * 0.5;
+                if ((bbMid - mid).DotProduct(desiredOutward.Normalize()) < 0.0)
+                {
+                    doc.Delete(inst.Id);
+                    doc.Create.NewFamilyInstance(Line.CreateBound(pB, pA), breakSymbol, view);
                 }
             }
         }
