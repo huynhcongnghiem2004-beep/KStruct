@@ -959,17 +959,33 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (stirrupLeftTag != null && !stirrupLeftTag.IsActive) { stirrupLeftTag.Activate(); doc.Regenerate(); }
                 if (stirrupRightTag != null && !stirrupRightTag.IsActive) { stirrupRightTag.Activate(); doc.Regenerate(); }
 
+                double vLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
                 foreach (var target in plan.Targets)
                 {
                     if (!rebarById.TryGetValue(target.RebarId, out var rebar))
                         continue;
                     bool isLeft = target.HeadU < beamMidU;
-                    FamilySymbol sym = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup
+                    bool isStirrup = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup;
+                    FamilySymbol sym = isStirrup
                         ? (isLeft ? (stirrupLeftTag ?? stirrupRightTag ?? mainLeftTag) : (stirrupRightTag ?? stirrupLeftTag ?? mainRightTag))
                         : (isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
                     XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
-                    XYZ head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
+                    XYZ head;
+                    if (!isStirrup && target.NeedsLeader && sym != null)
+                    {
+                        int symSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(sym.FamilyName, sym.Name, isLeft ? -1 : 1);
+                        double vSign = target.PlaceAbove ? 1.0 : -1.0;
+                        // Exact 6 mm vertical + 10 mm horizontal 90° L-leader (T -> left, P -> right).
+                        double extraV = target.Row * rowGapFt;
+                        XYZ elbow = anchor + up * (vSign * (vLegFt + extraV));
+                        head = elbow + right * (symSide * hLegFt);
+                    }
+                    else
+                    {
+                        head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
+                    }
                     IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
                         doc, view, rebar, sym, anchor, head, warnings, target.NeedsLeader);
                     if (createdTag != null)
