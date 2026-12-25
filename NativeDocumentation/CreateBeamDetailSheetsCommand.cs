@@ -503,6 +503,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                     double anchorU = (minU + maxU) * 0.5;
                     double anchorV = isStirrup ? maxV : (minV + maxV) * 0.5;
+                    double classMinV = minV;
+                    double classMaxV = maxV;
+                    if (!isStirrup && TryGetMainHorizontalBarElevation(r, view, right, up, out double horizV))
+                    {
+                        anchorV = horizV;
+                        classMinV = horizV;
+                        classMaxV = horizV;
+                    }
 
                     rebarById[r.Id.Value] = r;
                     candidates.Add(new global::KStruct.Core.BeamRebarCandidate2D
@@ -514,8 +522,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         Quantity = quantity,
                         MinU = minU,
                         MaxU = maxU,
-                        MinV = minV,
-                        MaxV = maxV,
+                        MinV = classMinV,
+                        MaxV = classMaxV,
                         AnchorU = anchorU,
                         AnchorV = anchorV,
                         Mark = r.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString(),
@@ -659,27 +667,40 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     });
                 }
 
-                var viewers = new FilteredElementCollector(doc, view.Id)
-                    .OfCategory(BuiltInCategory.OST_Viewers)
-                    .WhereElementIsNotElementType()
-                    .ToList();
-                foreach (var viewer in viewers)
-                {
-                    BoundingBoxXYZ vb = viewer.get_BoundingBox(view);
-                    if (vb == null) continue;
-                    var pts = WorldCorners(vb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
-                    obstacles.Add(new global::KStruct.Core.BeamTagRect2D
-                    {
-                        MinU = pts.Min(p => p.DotProduct(right)),
-                        MaxU = pts.Max(p => p.DotProduct(right)),
-                        MinV = pts.Min(p => p.DotProduct(up)),
-                        MaxV = pts.Max(p => p.DotProduct(up)),
-                        Kind = "SectionMark"
-                    });
-                }
+                // Keep section cut lines (OST_Viewers) out of obstacle inflation so a vertical cut line
+                // does not kick a single stirrup tag hundreds of mm above its aligned horizontal row.
             }
             catch { }
             return obstacles;
+        }
+
+        private static bool TryGetMainHorizontalBarElevation(
+            Autodesk.Revit.DB.Structure.Rebar rebar, ViewSection view, XYZ right, XYZ up, out double elevV)
+        {
+            elevV = 0.0;
+            try
+            {
+                var curves = rebar.GetCenterlineCurves(
+                    false, false, false, Autodesk.Revit.DB.Structure.MultiplanarOption.IncludeOnlyPlanarCurves, 0);
+                if (curves == null || curves.Count == 0) return false;
+                double bestLen = -1.0;
+                foreach (Curve c in curves)
+                {
+                    if (c == null || c.Length < 1e-6) continue;
+                    XYZ dir = (c.GetEndPoint(1) - c.GetEndPoint(0)).Normalize();
+                    if (Math.Abs(dir.DotProduct(right)) < 0.85) continue;
+                    if (c.Length > bestLen)
+                    {
+                        bestLen = c.Length;
+                        elevV = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, c.Evaluate(0.5, true)).DotProduct(up);
+                    }
+                }
+                return bestLen > 0.0;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static bool IsStirrupRebar(Document doc, Autodesk.Revit.DB.Structure.Rebar rebar)
