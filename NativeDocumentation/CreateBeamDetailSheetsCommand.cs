@@ -39,6 +39,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 if (beams.Count == 0) return Result.Cancelled;
                 var catalog = BuildCatalog(doc);
+                catalog.SelectedBeamPreview = BuildSelectedBeamPreview(doc, beams[0], beams.Count);
                 BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, catalog);
                 if (options == null) return Result.Cancelled;
                 if (options.ExistingSheetId != null && beams.Count > 1)
@@ -219,6 +220,168 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 message = ex.ToString();
                 TaskDialog.Show("KStruct - Bản vẽ chi tiết dầm", ex.Message);
                 return Result.Failed;
+            }
+        }
+
+        private static SDK_HD.KStruct.RevitPreview.BeamPreviewModelSnapshot BuildSelectedBeamPreview(
+            Document doc, FamilyInstance beam, int selectedCount)
+        {
+            if (doc == null || beam == null) return null;
+            try
+            {
+                var location = beam.Location as LocationCurve;
+                var axis = location?.Curve as Line;
+                var beamBox = beam.get_BoundingBox(null);
+                if (axis == null || beamBox == null) return null;
+
+                XYZ startPt = axis.GetEndPoint(0);
+                XYZ dir = axis.Direction.Normalize();
+                double beamLen = Math.Max(0.01, axis.Length);
+                double beamMinZ = beamBox.Min.Z;
+                double beamMaxZ = beamBox.Max.Z;
+                double beamH = Math.Max(0.01, beamMaxZ - beamMinZ);
+
+                double widthMm = 200;
+                var sym = beam.Symbol;
+                if (sym != null)
+                {
+                    Parameter bp = sym.LookupParameter("b") ?? sym.LookupParameter("Width") ?? sym.get_Parameter(BuiltInParameter.FAMILY_WIDTH_PARAM);
+                    if (bp != null && bp.HasValue && bp.AsDouble() > 0)
+                        widthMm = UnitUtils.ConvertFromInternalUnits(bp.AsDouble(), UnitTypeId.Millimeters);
+                }
+                double heightMm = UnitUtils.ConvertFromInternalUnits(beamH, UnitTypeId.Millimeters);
+                double lengthMm = UnitUtils.ConvertFromInternalUnits(beamLen, UnitTypeId.Millimeters);
+
+                var supportNodes = new List<double> { 0.0, beamLen };
+                double minSupportGap = UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters);
+                var outline = new Outline(beamBox.Min, beamBox.Max);
+                var filter = new BoundingBoxIntersectsFilter(outline);
+                var cats = new ElementMulticategoryFilter(new[] { BuiltInCategory.OST_StructuralColumns, BuiltInCategory.OST_StructuralFoundation });
+                foreach (Element sup in new FilteredElementCollector(doc).WherePasses(cats).WherePasses(filter).WhereElementIsNotElementType())
+                {
+                    BoundingBoxXYZ sb = sup.get_BoundingBox(null);
+                    if (sb == null) continue;
+                    double s = ((sb.Min + sb.Max) * 0.5 - startPt).DotProduct(dir);
+                    if (s > minSupportGap && s < beamLen - minSupportGap && supportNodes.All(x => Math.Abs(x - s) > minSupportGap))
+                        supportNodes.Add(s);
+                }
+                supportNodes.Sort();
+
+                var rebars = new FilteredElementCollector(doc)
+                    .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
+                    .Cast<Autodesk.Revit.DB.Structure.Rebar>()
+                    .Where(r => r.GetHostId() == beam.Id)
+                    .ToList();
+
+                var stirrupZones = new List<SDK_HD.KStruct.RevitPreview.BeamPreviewStirrupZone>();
+                var barMeta = new List<Tuple<bool, string, double, double?, int, double, double>>();
+                foreach (var r in rebars)
+                {
+                    BoundingBoxXYZ rb = r.get_BoundingBox(null);
+                    if (rb == null) continue;
+                    var cs = WorldCorners(rb);
+                    double minS = cs.Min(c => (c - startPt).DotProduct(dir));
+                    double maxS = cs.Max(c => (c - startPt).DotProduct(dir));
+                    bool isStir = IsStirrupRebar(doc, r);
+                    double dia = GetRebarDiameterMm(doc, r);
+                    double? sp = isStir ? GetStirrupSpacingMm(r, minS, maxS) : (double?)null;
+                    string layer = "S";
+                    if (!isStir)
+                    {
+                        double z = (rb.Min.Z + rb.Max.Z) * 0.5;
+                        try
+                        {
+                            var curves = r.GetCenterlineCurves(false, false, false, Autodesk.Revit.DB.Structure.MultiplanarOption.IncludeOnlyPlanarCurves, 0);
+                            double bestLen = -1.0;
+                            foreach (Curve c in curves)
+                            {
+                                if (c == null || c.Length < 1e-6) continue;
+                                XYZ cd = (c.GetEndPoint(1) - c.GetEndPoint(0)).Normalize();
+                                if (Math.Abs(cd.DotProduct(dir)) < 0.85) continue;
+                                if (c.Length > bestLen) { bestLen = c.Length; z = c.Evaluate(0.5, true).Z; }
+                            }
+                        }
+                        catch { }
+                        double relZ = (z - beamMinZ) / beamH;
+                        layer = relZ > 0.65 ? "T" : (relZ < 0.35 ? "B" : "M");
+                    }
+                    else
+                    {
+                        double sf = Math.Max(0.0, Math.Min(1.0, minS / beamLen));
+                        double ef = Math.Max(0.0, Math.Min(1.0, maxS / beamLen));
+                        string spTxt = sp.HasValue && sp.Value > 0 ? Math.Round(sp.Value).ToString("0") : "?";
+                        stirrupZones.Add(new SDK_HD.KStruct.RevitPreview.BeamPreviewStirrupZone
+                        {
+                            StartFraction = sf,
+                            EndFraction = ef,
+                            Label = $"\u00D8{Math.Round(dia):0}a{spTxt}"
+                        });
+                    }
+                    barMeta.Add(Tuple.Create(isStir, layer, dia, sp, r.Quantity, minS, maxS));
+                }
+                stirrupZones = stirrupZones.OrderBy(z => z.StartFraction).ToList();
+
+                var cuts = ComputeBeamCrossSectionCuts(doc, beam, axis, dir);
+                var previewCuts = new List<SDK_HD.KStruct.RevitPreview.BeamPreviewCutItem>();
+                var primarySections = new List<SDK_HD.KStruct.RevitPreview.BeamPreviewCutItem>();
+                foreach (var cut in cuts)
+                {
+                    var topGroups = barMeta.Where(b => !b.Item1 && b.Item2 == "T" && cut.StationFeet >= b.Item6 && cut.StationFeet <= b.Item7)
+                        .GroupBy(b => Math.Round(b.Item3))
+                        .OrderByDescending(g => g.Key)
+                        .Select(g => g.Sum(x => x.Item5) + "\u00D8" + g.Key.ToString("0"))
+                        .ToList();
+                    var botGroups = barMeta.Where(b => !b.Item1 && b.Item2 == "B" && cut.StationFeet >= b.Item6 && cut.StationFeet <= b.Item7)
+                        .GroupBy(b => Math.Round(b.Item3))
+                        .OrderByDescending(g => g.Key)
+                        .Select(g => g.Sum(x => x.Item5) + "\u00D8" + g.Key.ToString("0"))
+                        .ToList();
+                    var stir = barMeta.FirstOrDefault(b => b.Item1 && cut.StationFeet >= b.Item6 && cut.StationFeet <= b.Item7);
+                    string stirLbl = stir != null
+                        ? $"\u00D8{Math.Round(stir.Item3):0}" + (stir.Item4.HasValue ? $"a{Math.Round(stir.Item4.Value):0}" : "")
+                        : "-";
+                    int topCnt = barMeta.Where(b => !b.Item1 && b.Item2 == "T" && cut.StationFeet >= b.Item6 && cut.StationFeet <= b.Item7).Sum(b => b.Item5);
+                    int botCnt = barMeta.Where(b => !b.Item1 && b.Item2 == "B" && cut.StationFeet >= b.Item6 && cut.StationFeet <= b.Item7).Sum(b => b.Item5);
+
+                    var item = new SDK_HD.KStruct.RevitPreview.BeamPreviewCutItem
+                    {
+                        Label = cut.Label,
+                        ShortMark = cut.Index.ToString(),
+                        PositionLabel = cut.PositionLabel,
+                        StationFraction = Math.Max(0.0, Math.Min(1.0, cut.StationFeet / beamLen)),
+                        IsPrimary = cut.IsPrimary,
+                        TopBarsLabel = topGroups.Count > 0 ? string.Join("+", topGroups) : "-",
+                        BottomBarsLabel = botGroups.Count > 0 ? string.Join("+", botGroups) : "-",
+                        StirrupLabel = stirLbl,
+                        TopBarCount = topCnt,
+                        BottomBarCount = botCnt
+                    };
+                    previewCuts.Add(item);
+                    if (cut.IsPrimary) primarySections.Add(item);
+                }
+
+                var topMainBar = barMeta.Where(b => !b.Item1 && b.Item2 == "T").OrderByDescending(b => b.Item7 - b.Item6).FirstOrDefault();
+                var botMainBar = barMeta.Where(b => !b.Item1 && b.Item2 == "B").OrderByDescending(b => b.Item7 - b.Item6).FirstOrDefault();
+
+                return new SDK_HD.KStruct.RevitPreview.BeamPreviewModelSnapshot
+                {
+                    BeamMark = BeamMark(beam),
+                    SelectedBeamCount = Math.Max(1, selectedCount),
+                    WidthMm = widthMm,
+                    HeightMm = heightMm,
+                    LengthMm = lengthMm,
+                    SpanCount = Math.Max(1, supportNodes.Count - 1),
+                    SupportFractions = supportNodes.Select(s => Math.Max(0.0, Math.Min(1.0, s / beamLen))).ToList(),
+                    StirrupZones = stirrupZones,
+                    Cuts = previewCuts,
+                    PrimarySections = primarySections,
+                    TopMainLabel = topMainBar != null ? $"{topMainBar.Item5}\u00D8{Math.Round(topMainBar.Item3):0}" : null,
+                    BottomMainLabel = botMainBar != null ? $"{botMainBar.Item5}\u00D8{Math.Round(botMainBar.Item3):0}" : null
+                };
+            }
+            catch
+            {
+                return null;
             }
         }
 

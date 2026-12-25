@@ -31,6 +31,44 @@ namespace SDK_HD.KStruct.RevitPreview
         StressWide = 4
     }
 
+    public sealed class BeamPreviewCutItem
+    {
+        public string Label { get; set; }
+        public string ShortMark { get; set; }
+        public string PositionLabel { get; set; }
+        public double StationFraction { get; set; }
+        public bool IsPrimary { get; set; }
+        public string TopBarsLabel { get; set; }
+        public string BottomBarsLabel { get; set; }
+        public string StirrupLabel { get; set; }
+        public int TopBarCount { get; set; }
+        public int BottomBarCount { get; set; }
+        public bool HasSkinBars { get; set; }
+    }
+
+    public sealed class BeamPreviewStirrupZone
+    {
+        public double StartFraction { get; set; }
+        public double EndFraction { get; set; }
+        public string Label { get; set; }
+    }
+
+    public sealed class BeamPreviewModelSnapshot
+    {
+        public string BeamMark { get; set; }
+        public int SelectedBeamCount { get; set; } = 1;
+        public double WidthMm { get; set; }
+        public double HeightMm { get; set; }
+        public double LengthMm { get; set; }
+        public int SpanCount { get; set; } = 1;
+        public System.Collections.Generic.List<double> SupportFractions { get; set; } = new System.Collections.Generic.List<double>();
+        public System.Collections.Generic.List<BeamPreviewStirrupZone> StirrupZones { get; set; } = new System.Collections.Generic.List<BeamPreviewStirrupZone>();
+        public System.Collections.Generic.List<BeamPreviewCutItem> Cuts { get; set; } = new System.Collections.Generic.List<BeamPreviewCutItem>();
+        public System.Collections.Generic.List<BeamPreviewCutItem> PrimarySections { get; set; } = new System.Collections.Generic.List<BeamPreviewCutItem>();
+        public string TopMainLabel { get; set; }
+        public string BottomMainLabel { get; set; }
+    }
+
     public sealed class BeamDrawingPreviewInput
     {
         public string SheetNumber { get; set; }
@@ -42,6 +80,7 @@ namespace SDK_HD.KStruct.RevitPreview
         public bool Create3D { get; set; }
         public double ElevationOffsetMm { get; set; }
         public ProjectTagSnapshot ProjectTags { get; set; }
+        public BeamPreviewModelSnapshot Model { get; set; }
         public bool IsDark { get; set; }
 
         public BeamPreviewMode PreviewMode { get; set; } = BeamPreviewMode.Sheet;
@@ -147,13 +186,43 @@ namespace SDK_HD.KStruct.RevitPreview
             {
                 double topY = input.CreateLongitudinal ? pad + 14 + (tbY - pad - 14) * 0.52 : pad + 26;
                 double areaH = Math.Max(110, tbY - topY - 12);
-                double secW = Math.Min(230, (sw - 64) * 0.44);
-                double gap = Math.Max(28, (sw - 28 - secW * 2) * 0.5);
-                double x1 = pad + 14 + gap * 0.5;
-                double x2 = x1 + secW + gap;
+                var primaries = input.Model != null && input.Model.PrimarySections != null && input.Model.PrimarySections.Count > 0
+                    ? input.Model.PrimarySections
+                    : null;
+                double bw = input.Model != null && input.Model.WidthMm > 0 ? input.Model.WidthMm : 200;
+                double bh = input.Model != null && input.Model.HeightMm > 0 ? input.Model.HeightMm : 400;
 
-                DrawCrossSectionSchematic(canvas, x1, topY, secW, areaH, 200, 400, "3D16", "3D16", "D8", "MẶT CẮT 1-1", input, true);
-                DrawCrossSectionSchematic(canvas, x2, topY, secW, areaH, 300, 500, "3D18", "3D18", "D8", "MẶT CẮT 2-2", input, true);
+                if (primaries != null)
+                {
+                    int n = primaries.Count;
+                    int maxDraw = Math.Min(n, 4);
+                    double innerW = sw - 28;
+                    double gap = maxDraw > 1 ? Math.Max(12, Math.Min(28, innerW * 0.03)) : 0;
+                    double secW = Math.Min(230, (innerW - gap * (maxDraw - 1)) / maxDraw);
+                    double totalW = secW * maxDraw + gap * (maxDraw - 1);
+                    double startX = pad + 14 + (innerW - totalW) * 0.5;
+                    for (int i = 0; i < maxDraw; i++)
+                    {
+                        var sec = primaries[i];
+                        DrawCrossSectionSchematic(
+                            canvas, startX + i * (secW + gap), topY, secW, areaH, bw, bh,
+                            sec.TopBarsLabel ?? "-", sec.BottomBarsLabel ?? "-", sec.StirrupLabel ?? "-",
+                            sec.Label ?? ("MC-" + (i + 1)), input, true, sec.TopBarCount, sec.BottomBarCount);
+                    }
+                    if (n > maxDraw)
+                    {
+                        RevitDraftingPrimitives.DrawText(canvas, pad + sw - 90, topY + 2, $"+{n - maxDraw} MCN khác", 8.0, muted, true);
+                    }
+                }
+                else
+                {
+                    double secW = Math.Min(230, (sw - 64) * 0.44);
+                    double gap = Math.Max(28, (sw - 28 - secW * 2) * 0.5);
+                    double x1 = pad + 14 + gap * 0.5;
+                    double x2 = x1 + secW + gap;
+                    DrawCrossSectionSchematic(canvas, x1, topY, secW, areaH, bw, bh, "3D16", "3D16", "D8", "MẶT CẮT 1-1", input, true);
+                    DrawCrossSectionSchematic(canvas, x2, topY, secW, areaH, bw, bh, "3D18", "3D18", "D8", "MẶT CẮT 2-2", input, true);
+                }
             }
 
             if (input.Create3D)
@@ -172,20 +241,38 @@ namespace SDK_HD.KStruct.RevitPreview
         private static void RenderSectionFocus(Canvas canvas, double w, double h, BeamDrawingPreviewInput input)
         {
             double bw = 200, bh = 400;
-            string topLabel = "3D16", botLabel = "3D16", stirrupLabel = "D8";
+            string topLabel = "3D16", botLabel = "3D16", stirrupLabel = "D8", secTitle = "MẶT CẮT 1-1";
+            int topCount = 3, botCount = 3;
+            var primary = input.Model != null && input.Model.PrimarySections != null && input.Model.PrimarySections.Count > 0
+                ? input.Model.PrimarySections[0]
+                : null;
+            if (input.GeometryCase == BeamPreviewGeometryCase.Normal && input.Model != null && input.Model.WidthMm > 0)
+            {
+                bw = input.Model.WidthMm;
+                bh = input.Model.HeightMm > 0 ? input.Model.HeightMm : 400;
+                if (primary != null)
+                {
+                    topLabel = primary.TopBarsLabel ?? topLabel;
+                    botLabel = primary.BottomBarsLabel ?? botLabel;
+                    stirrupLabel = primary.StirrupLabel ?? stirrupLabel;
+                    secTitle = primary.Label ?? secTitle;
+                    topCount = primary.TopBarCount > 0 ? primary.TopBarCount : topCount;
+                    botCount = primary.BottomBarCount > 0 ? primary.BottomBarCount : botCount;
+                }
+            }
             switch (input.GeometryCase)
             {
                 case BeamPreviewGeometryCase.Wide:
-                    bw = 500; bh = 400; topLabel = "5D20"; botLabel = "5D20"; break;
+                    bw = 500; bh = 400; topLabel = "5D20"; botLabel = "5D20"; topCount = 5; botCount = 5; break;
                 case BeamPreviewGeometryCase.Deep:
-                    bw = 300; bh = 1200; topLabel = "4D22"; botLabel = "4D22"; break;
+                    bw = 300; bh = 1200; topLabel = "4D22"; botLabel = "4D22"; topCount = 4; botCount = 4; break;
                 case BeamPreviewGeometryCase.Layers:
-                    bw = 300; bh = 600; topLabel = "6D20"; botLabel = "6D20"; break;
+                    bw = 300; bh = 600; topLabel = "6D20"; botLabel = "6D20"; topCount = 6; botCount = 6; break;
                 case BeamPreviewGeometryCase.StressWide:
-                    bw = 800; bh = 500; topLabel = "8D25"; botLabel = "8D25"; break;
+                    bw = 800; bh = 500; topLabel = "8D25"; botLabel = "8D25"; topCount = 5; botCount = 5; break;
             }
             DrawCrossSectionSchematic(canvas, 20, 20, w - 40, Math.Max(260, h - 40), bw, bh,
-                topLabel, botLabel, stirrupLabel, "MẶT CẮT 1-1", input, false);
+                topLabel, botLabel, stirrupLabel, secTitle, input, false, topCount, botCount);
         }
 
         private static void DrawLongitudinalSchematic(Canvas canvas, double x, double y, double w, double h, BeamDrawingPreviewInput input, bool compact)
@@ -194,30 +281,56 @@ namespace SDK_HD.KStruct.RevitPreview
             Brush subtle = input.IsDark ? RevitDraftingPrimitives.Brush("#94A3B8") : RevitDraftingPrimitives.Brush("#475569");
             Brush concrete = input.IsDark ? RevitDraftingPrimitives.Brush("#1E293B") : RevitDraftingPrimitives.Brush("#FFFFFF");
 
-            string title = $"DẦM D1.Y5A-1 (SL: 02; L=6.800)  ·  1:{Math.Max(1, input.DetailScale)}";
-            RevitDraftingPrimitives.DrawText(canvas, x + w * 0.5 - (compact ? 78 : 98), y + (compact ? 4 : 18), title, compact ? 9.5 : 11, ink, true);
-            RevitDraftingPrimitives.DrawLine(canvas, x + w * 0.5 - (compact ? 78 : 98), y + (compact ? 17 : 33),
-                x + w * 0.5 + (compact ? 68 : 94), y + (compact ? 17 : 33), subtle, 0.7);
+            var model = input.Model;
+            string title;
+            if (model != null && !string.IsNullOrWhiteSpace(model.BeamMark))
+            {
+                int nPrimary = model.PrimarySections != null ? model.PrimarySections.Count : 0;
+                int nCuts = model.Cuts != null ? model.Cuts.Count : 0;
+                string sizeStr = model.WidthMm > 0 && model.HeightMm > 0 ? $"{model.WidthMm:0}×{model.HeightMm:0} · " : "";
+                string lenStr = model.LengthMm > 0 ? $"L={model.LengthMm:0} · " : "";
+                string cutStr = nPrimary > 0 ? $"{nPrimary} MCN ({nCuts} vị trí)" : $"{Math.Max(1, model.SpanCount)} nhịp";
+                title = $"DẦM {model.BeamMark} ({sizeStr}{lenStr}{model.SpanCount} nhịp · {cutStr})  ·  1:{Math.Max(1, input.DetailScale)}";
+            }
+            else
+            {
+                title = $"DẦM D1.Y5A-1 (SL: 02; L=6.800)  ·  1:{Math.Max(1, input.DetailScale)}";
+            }
+            double titleX = x + Math.Max(10, (w - title.Length * (compact ? 4.8 : 5.6)) * 0.5);
+            RevitDraftingPrimitives.DrawText(canvas, titleX, y + (compact ? 4 : 18), title, compact ? 9.2 : 11, ink, true);
+            RevitDraftingPrimitives.DrawLine(canvas, titleX, y + (compact ? 17 : 33),
+                titleX + Math.Min(w - 20, title.Length * (compact ? 4.8 : 5.6)), y + (compact ? 17 : 33), subtle, 0.7);
 
-            double colW = compact ? 18 : 26;
-            double sidePad = compact ? 42 : 70;
+            double colW = compact ? 16 : 24;
+            double sidePad = compact ? 38 : 66;
             double beamX = x + sidePad;
             double beamW = Math.Max(180, w - sidePad * 2);
-            double beamH = compact ? Math.Min(38, h * 0.28) : Math.Min(54, h * 0.22);
+            double beamH = compact ? Math.Min(36, h * 0.28) : Math.Min(52, h * 0.22);
             double beamY = y + (compact ? h * 0.44 : h * 0.45);
 
-            // Column supports
-            foreach (double cx in new[] { beamX - colW, beamX + beamW })
+            // Column supports from real model (or ends fallback)
+            if (model != null && model.SupportFractions != null && model.SupportFractions.Count >= 2)
             {
-                RevitDraftingPrimitives.DrawRect(canvas, cx, beamY - 12, colW, beamH + 28, concrete, ink, 0.9);
+                foreach (double frac in model.SupportFractions)
+                {
+                    double cx = beamX + beamW * Math.Max(0.0, Math.Min(1.0, frac)) - colW * 0.5;
+                    RevitDraftingPrimitives.DrawRect(canvas, cx, beamY - 12, colW, beamH + 28, concrete, ink, 0.85);
+                }
+            }
+            else
+            {
+                foreach (double cx in new[] { beamX - colW, beamX + beamW })
+                {
+                    RevitDraftingPrimitives.DrawRect(canvas, cx, beamY - 12, colW, beamH + 28, concrete, ink, 0.9);
+                }
             }
 
             // Beam body
             RevitDraftingPrimitives.DrawRect(canvas, beamX, beamY, beamW, beamH, concrete, ink, 1.1);
 
             // Main longitudinal bars
-            RevitDraftingPrimitives.DrawLine(canvas, beamX - colW + 4, beamY + 6, beamX + beamW + colW - 4, beamY + 6, ink, 1.4);
-            RevitDraftingPrimitives.DrawLine(canvas, beamX - colW + 4, beamY + beamH - 6, beamX + beamW + colW - 4, beamY + beamH - 6, ink, 1.4);
+            RevitDraftingPrimitives.DrawLine(canvas, beamX + 2, beamY + 6, beamX + beamW - 2, beamY + 6, ink, 1.4);
+            RevitDraftingPrimitives.DrawLine(canvas, beamX + 2, beamY + beamH - 6, beamX + beamW - 2, beamY + beamH - 6, ink, 1.4);
 
             // Extra top bars at supports & bottom at midspan
             RevitDraftingPrimitives.DrawLine(canvas, beamX + 2, beamY + 11, beamX + beamW * 0.28, beamY + 11, ink, 1.1);
@@ -230,17 +343,31 @@ namespace SDK_HD.KStruct.RevitPreview
                 DrawVerticalBreakLine(canvas, midX, beamY - 6, beamY + beamH + 6, ink, 0.85, 5);
             }
 
-            // Section cut markers 1-1 and 2-2
+            // Section cut markers (real 3 cuts per span with shared MC-x labels!)
             if (input.CreateCross)
             {
-                double[] cuts = { 0.14, 0.50, 0.86 };
-                string[] labels = { "1", "2", "1" };
-                for (int i = 0; i < cuts.Length; i++)
+                if (model != null && model.Cuts != null && model.Cuts.Count > 0)
                 {
-                    double sx = beamX + beamW * cuts[i];
-                    RevitDraftingPrimitives.DrawLine(canvas, sx, beamY - 12, sx, beamY + beamH + 12, subtle, 0.75);
-                    RevitDraftingPrimitives.DrawText(canvas, sx + 3, beamY - 16, labels[i], 8, ink, false);
-                    RevitDraftingPrimitives.DrawText(canvas, sx + 3, beamY + beamH + 3, labels[i], 8, ink, false);
+                    foreach (var cut in model.Cuts)
+                    {
+                        double sx = beamX + beamW * Math.Max(0.0, Math.Min(1.0, cut.StationFraction));
+                        RevitDraftingPrimitives.DrawLine(canvas, sx, beamY - 12, sx, beamY + beamH + 12, subtle, cut.IsPrimary ? 0.9 : 0.65);
+                        string lbl = !string.IsNullOrWhiteSpace(cut.ShortMark) ? cut.ShortMark : cut.Label;
+                        RevitDraftingPrimitives.DrawText(canvas, sx + 2, beamY - 16, lbl, 7.6, ink, cut.IsPrimary);
+                        RevitDraftingPrimitives.DrawText(canvas, sx + 2, beamY + beamH + 3, lbl, 7.6, ink, cut.IsPrimary);
+                    }
+                }
+                else
+                {
+                    double[] cuts = { 0.14, 0.50, 0.86 };
+                    string[] labels = { "1", "2", "1" };
+                    for (int i = 0; i < cuts.Length; i++)
+                    {
+                        double sx = beamX + beamW * cuts[i];
+                        RevitDraftingPrimitives.DrawLine(canvas, sx, beamY - 12, sx, beamY + beamH + 12, subtle, 0.75);
+                        RevitDraftingPrimitives.DrawText(canvas, sx + 3, beamY - 16, labels[i], 8, ink, false);
+                        RevitDraftingPrimitives.DrawText(canvas, sx + 3, beamY + beamH + 3, labels[i], 8, ink, false);
+                    }
                 }
             }
 
@@ -249,28 +376,57 @@ namespace SDK_HD.KStruct.RevitPreview
             RevitDraftingPrimitives.DrawText(canvas, beamX - colW - 34, elevY - 14, "-0.050", 8.5, ink, false);
             RevitDraftingPrimitives.DrawLine(canvas, beamX - colW - 34, elevY, beamX - colW, elevY, ink, 0.8);
 
-            // Top dimensions (stirrup zones 1550 | 3100 | 1550)
+            // Top dimensions & Bottom dimension chains
             if (input.AddDimensions)
             {
                 double dimGap = Math.Max(10, Math.Min(28, input.DetailDimSpacingPaperMm * 2.2));
                 double topDimY = beamY - (compact ? 38 : 48);
-                double z1 = beamX + beamW * 0.25;
-                double z2 = beamX + beamW * 0.75;
-                RevitDraftingPrimitives.DrawDimH(canvas, beamX, z1, topDimY, "1550", true);
-                RevitDraftingPrimitives.DrawDimH(canvas, z1, z2, topDimY, "3100", true);
-                RevitDraftingPrimitives.DrawDimH(canvas, z2, beamX + beamW, topDimY, "1550", true);
+                if (model != null && model.StirrupZones != null && model.StirrupZones.Count > 0)
+                {
+                    foreach (var z in model.StirrupZones)
+                    {
+                        double zx1 = beamX + beamW * Math.Max(0.0, Math.Min(1.0, z.StartFraction));
+                        double zx2 = beamX + beamW * Math.Max(0.0, Math.Min(1.0, z.EndFraction));
+                        if (zx2 - zx1 > 10)
+                        {
+                            double zLen = Math.Round((z.EndFraction - z.StartFraction) * Math.Max(1.0, model.LengthMm));
+                            RevitDraftingPrimitives.DrawDimH(canvas, zx1, zx2, topDimY, zLen.ToString("0"), true);
+                        }
+                    }
+                }
+                else
+                {
+                    double z1 = beamX + beamW * 0.25;
+                    double z2 = beamX + beamW * 0.75;
+                    RevitDraftingPrimitives.DrawDimH(canvas, beamX, z1, topDimY, "1550", true);
+                    RevitDraftingPrimitives.DrawDimH(canvas, z1, z2, topDimY, "3100", true);
+                    RevitDraftingPrimitives.DrawDimH(canvas, z2, beamX + beamW, topDimY, "1550", true);
+                }
 
                 // Bottom dimension chains
                 double bScale = Math.Max(0.4, Math.Min(1.5, input.DetailBottomDimOffsetMm / 550.0));
                 double botDim1 = beamY + beamH + (compact ? 26 : 36) * bScale;
                 double botDim2 = botDim1 + dimGap;
-                RevitDraftingPrimitives.DrawDimH(canvas, beamX - colW, beamX, botDim1, "300", false);
-                RevitDraftingPrimitives.DrawDimH(canvas, beamX, beamX + beamW, botDim1, "6200", false);
-                RevitDraftingPrimitives.DrawDimH(canvas, beamX + beamW, beamX + beamW + colW, botDim1, "300", false);
-                RevitDraftingPrimitives.DrawDimH(canvas, beamX - colW, beamX + beamW + colW, botDim2, "6800", false);
+                string totalLen = model != null && model.LengthMm > 0 ? Math.Round(model.LengthMm).ToString("0") : "6800";
+                RevitDraftingPrimitives.DrawDimH(canvas, beamX, beamX + beamW, botDim2, totalLen, false);
+                if (model != null && model.SupportFractions != null && model.SupportFractions.Count >= 2)
+                {
+                    for (int i = 0; i < model.SupportFractions.Count - 1; i++)
+                    {
+                        double sx1 = beamX + beamW * model.SupportFractions[i];
+                        double sx2 = beamX + beamW * model.SupportFractions[i + 1];
+                        double sLen = Math.Round((model.SupportFractions[i + 1] - model.SupportFractions[i]) * Math.Max(1.0, model.LengthMm));
+                        RevitDraftingPrimitives.DrawDimH(canvas, sx1, sx2, botDim1, sLen.ToString("0"), false);
+                    }
+                }
+                else
+                {
+                    RevitDraftingPrimitives.DrawDimH(canvas, beamX, beamX + beamW, botDim1, "6200", false);
+                }
 
                 // Beam height dim
-                RevitDraftingPrimitives.DrawDimV(canvas, beamX - colW - 14, beamY, beamY + beamH, "500", true);
+                string hLabel = model != null && model.HeightMm > 0 ? Math.Round(model.HeightMm).ToString("0") : "500";
+                RevitDraftingPrimitives.DrawDimV(canvas, beamX - colW - 14, beamY, beamY + beamH, hLabel, true);
             }
 
             // Rebar tags
@@ -278,26 +434,40 @@ namespace SDK_HD.KStruct.RevitPreview
             {
                 double aboveShift = input.DetailTagOffsetAboveMm > 0 ? Math.Min(26, input.DetailTagOffsetAboveMm * 0.08) : 14;
                 double belowShift = Math.Max(10, Math.Min(30, input.DetailTagOffsetBelowMm * 0.08));
+                string topLbl = model != null && !string.IsNullOrWhiteSpace(model.TopMainLabel) ? model.TopMainLabel : "4D20";
+                string botLbl = model != null && !string.IsNullOrWhiteSpace(model.BottomMainLabel) ? model.BottomMainLabel : "4D20";
 
-                DrawCircleCallout(canvas, beamX + beamW * 0.05, beamY - aboveShift - 10, "4D20", "1", ink, concrete);
+                DrawCircleCallout(canvas, beamX + beamW * 0.05, beamY - aboveShift - 10, topLbl, "1", ink, concrete);
                 RevitDraftingPrimitives.DrawLine(canvas, beamX + beamW * 0.05, beamY - aboveShift - 2, beamX + beamW * 0.05, beamY + 6, subtle, 0.7);
+                DrawCircleCallout(canvas, beamX + beamW * 0.45, beamY + beamH + belowShift, botLbl, "2", ink, concrete);
 
-                DrawCircleCallout(canvas, beamX + beamW * 0.25, beamY - aboveShift - 4, "2D20", "1A", ink, concrete);
-                RevitDraftingPrimitives.DrawLine(canvas, beamX + beamW * 0.25, beamY - aboveShift + 4, beamX + beamW * 0.25, beamY + 11, subtle, 0.7);
-
-                DrawCircleCallout(canvas, beamX + beamW * 0.35, beamY + beamH + belowShift, "2D20", "2A", ink, concrete);
-                DrawCircleCallout(canvas, beamX + beamW * 0.75, beamY + beamH + belowShift, "4D20", "2", ink, concrete);
-
-                // Stirrup zone tags
-                RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.08, beamY - (compact ? 29 : 36), "D8a100", 8.5, ink, false);
-                RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.46, beamY - (compact ? 29 : 36), "D8a200", 8.5, ink, false);
-                RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.82, beamY - (compact ? 29 : 36), "D8a100", 8.5, ink, false);
+                // Stirrup zone tags (all aligned on one clean row above beam!)
+                if (model != null && model.StirrupZones != null && model.StirrupZones.Count > 0)
+                {
+                    double sy = beamY - (compact ? 29 : 36);
+                    double lastX = -100;
+                    foreach (var z in model.StirrupZones)
+                    {
+                        double zx = beamX + beamW * ((z.StartFraction + z.EndFraction) * 0.5);
+                        if (zx - lastX >= (compact ? 30 : 38))
+                        {
+                            RevitDraftingPrimitives.DrawText(canvas, zx - 14, sy, z.Label ?? "Ø8a100", compact ? 7.2 : 8.2, ink, false);
+                            lastX = zx;
+                        }
+                    }
+                }
+                else
+                {
+                    RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.08, beamY - (compact ? 29 : 36), "D8a100", 8.5, ink, false);
+                    RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.46, beamY - (compact ? 29 : 36), "D8a200", 8.5, ink, false);
+                    RevitDraftingPrimitives.DrawText(canvas, beamX + beamW * 0.82, beamY - (compact ? 29 : 36), "D8a100", 8.5, ink, false);
+                }
             }
         }
 
         private static void DrawCrossSectionSchematic(Canvas canvas, double x, double y, double w, double h,
             double modelB, double modelH, string topText, string botText, string stirrupText, string title,
-            BeamDrawingPreviewInput input, bool compact)
+            BeamDrawingPreviewInput input, bool compact, int topBarCount = 3, int botBarCount = 3)
         {
             Brush ink = input.IsDark ? RevitDraftingPrimitives.Brush("#E2E8F0") : RevitDraftingPrimitives.Brush("#1F2937");
             Brush subtle = input.IsDark ? RevitDraftingPrimitives.Brush("#94A3B8") : RevitDraftingPrimitives.Brush("#475569");
@@ -338,12 +508,17 @@ namespace SDK_HD.KStruct.RevitPreview
             double cov = compact ? 4 : 7;
             RevitDraftingPrimitives.DrawRect(canvas, bx + cov, by + cov, bw - cov * 2, bh - cov * 2, Brushes.Transparent, ink, 0.9);
 
-            // Bars
-            int barCount = input.GeometryCase == BeamPreviewGeometryCase.StressWide ? 5 : 3;
-            for (int i = 0; i < barCount; i++)
+            // Bars (real top/bottom bar counts when available)
+            int tBars = Math.Max(2, Math.Min(6, input.GeometryCase == BeamPreviewGeometryCase.StressWide ? 5 : topBarCount));
+            int bBars = Math.Max(2, Math.Min(6, input.GeometryCase == BeamPreviewGeometryCase.StressWide ? 5 : botBarCount));
+            for (int i = 0; i < tBars; i++)
             {
-                double dx = bx + cov + 3 + i * (bw - (cov + 3) * 2) / Math.Max(1, barCount - 1);
+                double dx = bx + cov + 3 + i * (bw - (cov + 3) * 2) / Math.Max(1, tBars - 1);
                 RevitDraftingPrimitives.DrawCircle(canvas, dx, by + cov + 3, compact ? 1.8 : 2.6, ink, ink, 0.4);
+            }
+            for (int i = 0; i < bBars; i++)
+            {
+                double dx = bx + cov + 3 + i * (bw - (cov + 3) * 2) / Math.Max(1, bBars - 1);
                 RevitDraftingPrimitives.DrawCircle(canvas, dx, by + bh - cov - 3, compact ? 1.8 : 2.6, ink, ink, 0.4);
             }
 

@@ -31,6 +31,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         public IList<FamilySymbol> BreakLineFamilies { get; set; } = new List<FamilySymbol>();
         public IList<FamilySymbol> RebarTagSymbols { get; set; } = new List<FamilySymbol>();
         public IList<MultiReferenceAnnotationType> MultiRebarTagTypes { get; set; } = new List<MultiReferenceAnnotationType>();
+        public BeamPreviewModelSnapshot SelectedBeamPreview { get; set; }
     }
 
     internal sealed class BeamDocumentationOptions
@@ -571,6 +572,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     Create3D = create3D.IsChecked == true,
                     ElevationOffsetMm = elOff,
                     ProjectTags = beamProjectTags,
+                    Model = catalog.SelectedBeamPreview,
                     IsDark = isDark,
                     PreviewMode = mode,
                     SectionLayoutMode = currentLayoutMode,
