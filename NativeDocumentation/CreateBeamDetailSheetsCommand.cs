@@ -959,7 +959,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (stirrupLeftTag != null && !stirrupLeftTag.IsActive) { stirrupLeftTag.Activate(); doc.Regenerate(); }
                 if (stirrupRightTag != null && !stirrupRightTag.IsActive) { stirrupRightTag.Activate(); doc.Regenerate(); }
 
-                double vLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
+                double vLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
                 double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
                 foreach (var target in plan.Targets)
@@ -977,7 +977,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         int symSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(sym.FamilyName, sym.Name, isLeft ? -1 : 1);
                         double vSign = target.PlaceAbove ? 1.0 : -1.0;
-                        // Exact 6 mm vertical + 10 mm horizontal 90° L-leader (T -> left, P -> right).
+                        // Exact 10 mm vertical (UP for top bars, DOWN for bottom bars) + 10 mm horizontal 90° L-leader (T -> left, P -> right).
                         double extraV = target.Row * rowGapFt;
                         XYZ elbow = anchor + up * (vSign * (vLegFt + extraV));
                         head = elbow + right * (symSide * hLegFt);
