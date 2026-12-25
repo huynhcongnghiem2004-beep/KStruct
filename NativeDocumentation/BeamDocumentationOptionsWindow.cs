@@ -765,6 +765,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             var lastUsed = ReadLastUsed();
             if (lastUsed != null) applyTemplate(lastUsed);
+            EnsureValidDefaultTagSelection(detailMainTagLeft, -1, false, "A3_T_RT_SL&DK_BOT", "RT_SL&DK", "(SL)");
+            EnsureValidDefaultTagSelection(detailMainTagRight, 1, false, "A3_P_RT_SL&DK_BOT", "RT_SL&DK", "(SL)");
+            EnsureValidDefaultTagSelection(detailStirrupTagLeft, -1, true, "A3_T_RT_DK&KC_MID", "RT_DK&KC_MID", "DK&KC", "(KC)", "Stirrup", "Đai", "Dai");
+            EnsureValidDefaultTagSelection(secSingleTagLeft, -1, false, "A3_T_RT_SL&DK_BOT", "RT_SL&DK", "(SL)");
+            EnsureValidDefaultTagSelection(secSingleTagRight, 1, false, "A3_P_RT_SL&DK_BOT", "RT_SL&DK", "(SL)");
+            EnsureValidDefaultTagSelection(secStirrupTagLeft, -1, true, "A3_T_RT_DK&KC_BOT", "RT_DK&KC_BOT", "DK&KC", "(KC)", "Stirrup", "Đai", "Dai");
+            EnsureValidDefaultTagSelection(secStirrupTagRight, 1, true, "A3_P_RT_DK&KC_BOT", "RT_DK&KC_BOT", "DK&KC", "(KC)", "Stirrup", "Đai", "Dai");
             window.Loaded += (s, e) => draw();
             window.SizeChanged += (s, e) => draw();
             tabControl.SelectionChanged += (s, e) => draw();
@@ -1235,6 +1242,38 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var list = combo.ItemsSource.Cast<TypeChoice>().ToList();
             int idx = list.FindIndex(x => string.Equals(x.Label, label, StringComparison.OrdinalIgnoreCase));
             if (idx >= 0) combo.SelectedIndex = idx;
+        }
+
+        private static void EnsureValidDefaultTagSelection(ComboBox combo, int desiredSide, bool isStirrup, params string[] keywords)
+        {
+            if (combo?.ItemsSource == null) return;
+            var cur = combo.SelectedItem as TypeChoice;
+            if (cur?.Value is FamilySymbol sym)
+            {
+                int actualSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(sym.FamilyName, sym.Name, desiredSide);
+                bool labelLooksLikeMainBar = (sym.Name ?? "").IndexOf("SL&DK", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool sideMatches = actualSide == desiredSide;
+                bool kindMatches = !isStirrup || !labelLooksLikeMainBar;
+                if (sideMatches && kindMatches) return;
+            }
+            var list = combo.ItemsSource.Cast<TypeChoice>().ToList();
+            foreach (string kw in keywords)
+            {
+                int idx = list.FindIndex(x =>
+                {
+                    if (x?.Label == null || x.Label.IndexOf(kw, StringComparison.OrdinalIgnoreCase) < 0) return false;
+                    if (x.Value is FamilySymbol s)
+                    {
+                        if (global::KStruct.Core.RebarTagPlacement.ResolveSide(s.FamilyName, s.Name, desiredSide) != desiredSide)
+                            return false;
+                        if (isStirrup && (s.Name ?? "").IndexOf("SL&DK", StringComparison.OrdinalIgnoreCase) >= 0)
+                            return false;
+                    }
+                    return true;
+                });
+                if (idx >= 0) { combo.SelectedIndex = idx; return; }
+            }
+            SelectPreferredLabel(combo, keywords);
         }
 
         private static void SelectPreferredLabel(ComboBox combo, params string[] keywords)
