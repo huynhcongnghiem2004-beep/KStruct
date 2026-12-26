@@ -142,11 +142,19 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     {
                                         FamilySymbol longMainLeft = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagLeft, options.DetailMainBarTagRight, rebarTagSymbol, -1);
                                         FamilySymbol longMainRight = PickSideTagSymbol(rebarTagSymbols, options.DetailMainBarTagRight, options.DetailMainBarTagLeft, rebarTagSymbol, 1);
-                                        FamilySymbol longStirrupLeft = PickSideTagSymbol(rebarTagSymbols, options.DetailStirrupTagLeft, options.SectionStirrupTagRight, options.DetailStirrupTagLeft ?? longMainLeft, -1);
-                                        FamilySymbol longStirrupRight = PickSideTagSymbol(rebarTagSymbols, options.SectionStirrupTagRight, options.DetailStirrupTagLeft, options.DetailStirrupTagLeft ?? longMainRight, 1);
-                                        double longBelowMm = options.DetailTagOffsetBelowMm > 0 ? options.DetailTagOffsetBelowMm : 200;
-                                        double longAboveMm = options.DetailTagOffsetAboveMm > 0 ? options.DetailTagOffsetAboveMm : 220;
-                                        createdTagsCount += TryTagBeamLongitudinalRebar(doc, created.LongitudinalView, beam, longMainLeft, longMainRight, longStirrupLeft, longStirrupRight, longAboveMm, longBelowMm, tagWarnings);
+                                        // Rule 7: Strictly honor the stirrup tag selected in the longitudinal dialog (e.g., A3_T_RT_DK&KC_MID).
+                                        // Do not replace it with SectionStirrupTagRight or a _BOT sibling.
+                                        FamilySymbol longStirrupLeft = options.DetailStirrupTagLeft ?? longMainLeft;
+                                        FamilySymbol longStirrupRight = options.DetailStirrupTagLeft ?? longMainRight;
+                                        // Respect exact dialog values; do not inflate DetailTagOffsetAboveMm=0 to 220mm.
+                                        double longBelowMm = options.DetailTagOffsetBelowMm;
+                                        double longAboveMm = options.DetailTagOffsetAboveMm;
+                                        createdTagsCount += TryTagBeamLongitudinalRebar(
+                                            doc, created.LongitudinalView, beam,
+                                            longMainLeft, longMainRight, longStirrupLeft, longStirrupRight,
+                                            longAboveMm, longBelowMm,
+                                            options.TagRowAOffsetMm, options.TagRowBOffsetMm, options.TagRowCOffsetMm, options.TagRowDOffsetMm,
+                                            tagWarnings);
                                     }
                                     if (options.SectionTagReinforcement)
                                     {
@@ -175,6 +183,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         foreach (ViewSection crossView in created.CrossViews)
                                             TryPlaceBeamSpotElevation(doc, crossView, beam, options.SpotElevationStyle, dimWarnings);
                                     }
+                                }
+                                if (created.LongitudinalView != null)
+                                {
+                                    // Rule 1: Auto-crop longitudinal view 10mm on paper from beam faces, and snap grid heads to crop boundary.
+                                    AutoCropAndSnapGridsToCrop(doc, created.LongitudinalView, beam, 10.0);
                                 }
                                 createdCrossCount += created.CrossViews.Count;
                                 created3DCount += created.View3D != null ? 1 : 0;
@@ -502,6 +515,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         primaryByLabel[cut.Label] = crossView;
                         created.CrossViews.Add(crossView);
                         created.AllViews.Add(crossView);
+
+                        // Equalize section cut marker height on the longitudinal view by hiding the oversized primary
+                        // viewer line and placing a ReferenceSection matching cutLinePad.
+                        if (created.LongitudinalView != null)
+                        {
+                            try
+                            {
+                                doc.Regenerate();
+                                var primaryViewer = new FilteredElementCollector(doc, created.LongitudinalView.Id)
+                                    .OfCategory(BuiltInCategory.OST_Viewers)
+                                    .WhereElementIsNotElementType()
+                                    .FirstOrDefault(v => string.Equals(v.Name, crossView.Name, StringComparison.OrdinalIgnoreCase));
+                                XYZ headPt = new XYZ(cutOrigin.X, cutOrigin.Y, beamMaxZ + cutLinePad);
+                                XYZ tailPt = new XYZ(cutOrigin.X, cutOrigin.Y, beamMinZ - cutLinePad);
+                                ViewSection.CreateReferenceSection(doc, created.LongitudinalView.Id, crossView.Id, headPt, tailPt);
+                                if (primaryViewer != null)
+                                    created.LongitudinalView.HideElements(new[] { primaryViewer.Id });
+                            }
+                            catch { }
+                        }
                     }
                     else if (created.LongitudinalView != null)
                     {
@@ -585,8 +618,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 rebarEntries.Add(Tuple.Create(isStirrup, layer, r.GetTypeId().Value, r.Quantity, minS, maxS));
             }
 
-            // Detect intermediate column/foundation support stations to match multi-span review cuts.
+            // Detect intermediate column/foundation support stations AND keep their full [minS, maxS] intervals
+            // so section cut markers are NEVER placed inside a column-beam intersection.
             var supportNodes = new List<double> { 0.0, beamLength };
+            var columnIntervals = new List<Tuple<double, double>>();
             if (beamBox != null)
             {
                 double minSupportGap = UnitUtils.ConvertToInternalUnits(400, UnitTypeId.Millimeters);
@@ -598,6 +633,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     BoundingBoxXYZ sb = sup.get_BoundingBox(null);
                     if (sb == null) continue;
+                    var sc = WorldCorners(sb);
+                    double sMin = sc.Min(p => (p - startPt).DotProduct(direction));
+                    double sMax = sc.Max(p => (p - startPt).DotProduct(direction));
+                    if (sMax > sMin + 1e-4)
+                        columnIntervals.Add(Tuple.Create(sMin, sMax));
                     XYZ center = (sb.Min + sb.Max) * 0.5;
                     double s = (center - startPt).DotProduct(direction);
                     if (s > minSupportGap && s < beamLength - minSupportGap &&
@@ -621,13 +661,32 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var labelsByKey = new Dictionary<string, Tuple<int, string>>(StringComparer.Ordinal);
             double[] fractions = { 0.12, 0.50, 0.88 };
             string[] posLabels = { "Gối trái", "Bụng", "Gối phải" };
+            double colPadFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
             for (int i = 0; i < supportNodes.Count - 1; i++)
             {
                 double s0 = supportNodes[i];
                 double s1 = supportNodes[i + 1];
+                // Narrow span to clear face-to-face span outside intersecting columns/foundations.
+                double clearStart = s0;
+                double clearEnd = s1;
+                foreach (var ci in columnIntervals)
+                {
+                    if (ci.Item1 <= s0 + colPadFt && ci.Item2 > clearStart && ci.Item2 < s1)
+                        clearStart = ci.Item2 + colPadFt;
+                    if (ci.Item2 >= s1 - colPadFt && ci.Item1 < clearEnd && ci.Item1 > s0)
+                        clearEnd = ci.Item1 - colPadFt;
+                }
+                if (clearEnd <= clearStart + colPadFt)
+                {
+                    clearStart = s0;
+                    clearEnd = s1;
+                }
+                var spanKeys = new string[fractions.Length];
+                var spanStations = new double[fractions.Length];
                 for (int f = 0; f < fractions.Length; f++)
                 {
-                    double station = s0 + (s1 - s0) * fractions[f];
+                    double station = clearStart + (clearEnd - clearStart) * fractions[f];
+                    spanStations[f] = station;
                     var longCounts = new Dictionary<string, int>(StringComparer.Ordinal);
                     var stirrupTypes = new HashSet<long>();
                     foreach (var e in rebarEntries)
@@ -643,8 +702,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             longCounts[k] = (longCounts.ContainsKey(k) ? longCounts[k] : 0) + e.Item4;
                         }
                     }
-                    string qtyKey = string.Join("|", longCounts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value))
-                                    + ";S:" + string.Join(",", stirrupTypes.OrderBy(x => x));
+                    spanKeys[f] = string.Join("|", longCounts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value))
+                                  + ";S:" + string.Join(",", stirrupTypes.OrderBy(x => x));
+                }
+
+                // Rule 8: If a span has identical steel at left/mid/right, emit only ONE cut at mid-span (0.50).
+                bool uniformSpan = spanKeys.Distinct(StringComparer.Ordinal).Count() == 1;
+                int[] emitIndices = uniformSpan ? new[] { 1 } : new[] { 0, 1, 2 };
+                foreach (int f in emitIndices)
+                {
+                    double st = spanStations[f];
+                    // Never emit a section cut inside a column/beam intersection zone.
+                    bool insideCol = columnIntervals.Any(ci => st >= ci.Item1 - colPadFt && st <= ci.Item2 + colPadFt);
+                    if (insideCol && !uniformSpan) continue;
+                    string qtyKey = spanKeys[f];
                     bool isPrimary = !labelsByKey.ContainsKey(qtyKey);
                     Tuple<int, string> meta;
                     if (isPrimary)
@@ -657,12 +728,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     {
                         meta = labelsByKey[qtyKey];
                     }
+                    string posLabel = uniformSpan ? "Giữa nhịp" : posLabels[f];
                     result.Add(new BeamCrossCutSpec
                     {
                         Index = meta.Item1,
                         Label = meta.Item2,
-                        PositionLabel = "Nhịp " + (i + 1) + " " + posLabels[f],
-                        StationFeet = station,
+                        PositionLabel = "Nhịp " + (i + 1) + " " + posLabel,
+                        StationFeet = spanStations[f],
                         IsPrimary = isPrimary
                     });
                 }
@@ -790,7 +862,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static int TryTagBeamLongitudinalRebar(Document doc, ViewSection view, FamilyInstance beam,
             FamilySymbol mainLeftTag, FamilySymbol mainRightTag, FamilySymbol stirrupLeftTag, FamilySymbol stirrupRightTag,
-            double aboveModelMm, double belowModelMm, List<string> warnings)
+            double aboveModelMm, double belowModelMm,
+            double rowAModelMm, double rowBModelMm, double rowCModelMm, double rowDModelMm,
+            List<string> warnings)
         {
             int count = 0;
             try
@@ -919,17 +993,24 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 if (candidates.Count == 0) return 0;
 
-                // Master Layout V1.1 Paper-Space rule: PaperDistanceMM * ViewScale / 304.8.
-                double abovePaperMm = aboveModelMm > 0 ? Math.Max(4.0, Math.Min(16.0, aboveModelMm / Math.Max(1, view.Scale))) : 6.0;
-                double belowPaperMm = belowModelMm > 0 ? Math.Max(4.0, Math.Min(16.0, belowModelMm / Math.Max(1, view.Scale))) : 6.0;
-                double aboveFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, abovePaperMm);
-                double belowFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, belowPaperMm);
+                // Respect dialog offsets in paper-space without inflating 0 to 6mm.
+                double scaleVal = Math.Max(1, view.Scale);
+                double abovePaperMm = rowBModelMm > 0
+                    ? rowBModelMm / scaleVal
+                    : (aboveModelMm > 0 ? aboveModelMm / scaleVal : 2.5);
+                double belowPaperMm = rowCModelMm > 0
+                    ? rowCModelMm / scaleVal
+                    : (belowModelMm > 0 ? belowModelMm / scaleVal : 4.0);
+                double aboveFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, Math.Max(1.0, Math.Min(16.0, abovePaperMm)));
+                double belowFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, Math.Max(1.0, Math.Min(16.0, belowPaperMm)));
                 double rowGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.5);
                 double tagWidthFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 16.0);
                 double tagHeightFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
                 double horizGapFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 2.0);
                 double freeEndOutsetFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 8.0);
-                double bottomDimClearanceFt = belowFt;
+                double bottomDimClearanceFt = rowDModelMm > 0
+                    ? UnitUtils.ConvertToInternalUnits(rowDModelMm, UnitTypeId.Millimeters)
+                    : belowFt;
                 double stirrupMergeTolFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
 
                 var obstacles = CollectLongitudinalTagObstacles(doc, view, right, up);
@@ -963,13 +1044,100 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 double vLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
                 double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
+                double paper5Ft = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
+
+                // Build clear spans strictly outside intersecting column/foundation support intervals
+                // so TopMain & BottomMain tags are placed in EVERY clear span (never inside a column joint).
+                var clearSpans = BuildClearSpansU(beamMinU, beamMaxU, supportIntervals);
+                var effectiveTargets = new List<global::KStruct.Core.BeamLongitudinalTagTarget>();
                 foreach (var target in plan.Targets)
+                {
+                    if ((target.Role == global::KStruct.Core.BeamRebarRole.TopMain ||
+                         target.Role == global::KStruct.Core.BeamRebarRole.BottomMain) &&
+                        clearSpans.Count > 0)
+                    {
+                        var coveredSpans = clearSpans
+                            .Where(sp => sp.Item2 > target.ZoneMinU + 0.2 && sp.Item1 < target.ZoneMaxU - 0.2)
+                            .ToList();
+                        if (coveredSpans.Count == 0)
+                        {
+                            effectiveTargets.Add(target);
+                        }
+                        else
+                        {
+                            for (int si = 0; si < coveredSpans.Count; si++)
+                            {
+                                double spMin = coveredSpans[si].Item1;
+                                double spMax = coveredSpans[si].Item2;
+                                double spMid = (spMin + spMax) * 0.5;
+                                double spanLen = spMax - spMin;
+                                double anchorU;
+                                if (target.Role == global::KStruct.Core.BeamRebarRole.TopMain)
+                                {
+                                    // Offset 5mm on paper from mid-span cut; stay inside clear span.
+                                    bool placeRight = (spMax - spMid) > (paper5Ft + hLegFt);
+                                    anchorU = placeRight ? spMid + paper5Ft : spMid - paper5Ft;
+                                }
+                                else
+                                {
+                                    // BottomMain: 5mm on paper to the LEFT of mid-span cut.
+                                    anchorU = Math.Max(spMin + Math.Min(paper5Ft, spanLen * 0.25), spMid - paper5Ft);
+                                }
+                                anchorU = Math.Max(target.ZoneMinU, Math.Min(target.ZoneMaxU, anchorU));
+                                effectiveTargets.Add(new global::KStruct.Core.BeamLongitudinalTagTarget
+                                {
+                                    GroupKey = si == 0 ? target.GroupKey : target.GroupKey + "|S" + si,
+                                    RebarId = target.RebarId,
+                                    CoveredRebarIds = target.CoveredRebarIds,
+                                    Role = target.Role,
+                                    DiameterMm = target.DiameterMm,
+                                    SpacingMm = target.SpacingMm,
+                                    Quantity = target.Quantity,
+                                    Label = target.Label,
+                                    ZoneMinU = spMin,
+                                    ZoneMaxU = spMax,
+                                    AnchorU = anchorU,
+                                    AnchorV = target.AnchorV,
+                                    HeadU = anchorU,
+                                    HeadV = target.HeadV,
+                                    Tier = target.Tier,
+                                    Row = target.Row,
+                                    PlaceAbove = target.PlaceAbove,
+                                    NeedsLeader = target.NeedsLeader,
+                                    FreeEndSide = 0
+                                });
+                            }
+                        }
+                    }
+                    else
+                    {
+                        effectiveTargets.Add(target);
+                    }
+                }
+
+                // If user explicitly configured TagRowAOffsetMm (stirrup row height above beam top), honor it.
+                double? explicitStirrupV = rowAModelMm > 0
+                    ? (double?)(beamMaxV + UnitUtils.ConvertToInternalUnits(rowAModelMm, UnitTypeId.Millimeters))
+                    : null;
+
+                foreach (var target in effectiveTargets)
                 {
                     if (!rebarById.TryGetValue(target.RebarId, out var rebar))
                         continue;
                     bool isLeft = target.HeadU < beamMidU;
                     bool isStirrup = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup;
+                    if (!isStirrup && target.Role == global::KStruct.Core.BeamRebarRole.TopMain)
+                    {
+                        // Near the right edge of the beam, point left (_T_) so tag stays inside clear span.
+                        bool nearRightEnd = (target.ZoneMaxU - target.AnchorU) < (hLegFt * 1.5);
+                        if (nearRightEnd) isLeft = true;
+                        else isLeft = false;
+                    }
+                    else if (!isStirrup && target.Role == global::KStruct.Core.BeamRebarRole.BottomMain)
+                    {
+                        isLeft = true;
+                    }
                     FamilySymbol sym = isStirrup
                         ? (isLeft ? (stirrupLeftTag ?? stirrupRightTag ?? mainLeftTag) : (stirrupRightTag ?? stirrupLeftTag ?? mainRightTag))
                         : (isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
@@ -986,7 +1154,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                     else
                     {
-                        head = right * target.HeadU + up * target.HeadV + viewNormal * viewPlaneD;
+                        double stirrupV = isStirrup && explicitStirrupV.HasValue ? explicitStirrupV.Value : target.HeadV;
+                        head = right * target.HeadU + up * stirrupV + viewNormal * viewPlaneD;
                     }
                     IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
                         doc, view, rebar, sym, anchor, head, warnings, target.NeedsLeader);
@@ -1003,6 +1172,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     doc.Regenerate();
                     RefinePlacedTagPositions(view, placedTagEntries, obstacles, right, up, rowGapFt, horizGapFt * 0.5);
+                }
+
+                // Rule 6: If any rebar tag overlaps a section cut marker symbol, shift it backward or forward by 5mm on paper.
+                if (placedTagEntries.Count > 0)
+                {
+                    var cutMarkers = CollectSectionCutMarkerRects(doc, view, right, up);
+                    if (cutMarkers.Count > 0)
+                    {
+                        doc.Regenerate();
+                        ShiftTagsOffSectionMarkers(view, placedTagEntries, cutMarkers, right, up, 5.0);
+                    }
                 }
 
                 // Post-placement audit required by section E of the beam longitudinal tag standard.
@@ -1222,6 +1402,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 while (shift < 12 && occupied.Any(o => o.Overlaps(box, paddingFt)))
                 {
                     XYZ delta = up * (sign * rowGapFt);
+                    try
+                    {
+                        var refs = tag.GetTaggedReferences();
+                        if (tag.HasLeader && refs.Count > 0 && tag.HasLeaderElbow(refs[0]))
+                            tag.SetLeaderElbow(refs[0], tag.GetLeaderElbow(refs[0]) + delta);
+                    }
+                    catch { }
                     tag.TagHeadPosition = tag.TagHeadPosition + delta;
                     box.MinV += sign * rowGapFt;
                     box.MaxV += sign * rowGapFt;
@@ -1243,6 +1430,171 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 foreach (var b in sBoxes.Where(b => b != null)) occupied.Add(b);
             }
+        }
+
+        private static List<global::KStruct.Core.BeamTagRect2D> CollectSectionCutMarkerRects(
+            Document doc, ViewSection view, XYZ right, XYZ up)
+        {
+            var rects = new List<global::KStruct.Core.BeamTagRect2D>();
+            try
+            {
+                double halfPad = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 1.5);
+                var viewers = new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_Viewers)
+                    .WhereElementIsNotElementType()
+                    .ToList();
+                foreach (var el in viewers)
+                {
+                    BoundingBoxXYZ bb = el.get_BoundingBox(view);
+                    if (bb == null) continue;
+                    var pts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                    double minU = pts.Min(p => p.DotProduct(right));
+                    double maxU = pts.Max(p => p.DotProduct(right));
+                    double minV = pts.Min(p => p.DotProduct(up));
+                    double maxV = pts.Max(p => p.DotProduct(up));
+                    rects.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = minU - halfPad,
+                        MaxU = maxU + halfPad,
+                        MinV = minV,
+                        MaxV = maxV,
+                        Kind = "SectionMarker:" + el.Id.Value
+                    });
+                }
+            }
+            catch { }
+            return rects;
+        }
+
+        private static void ShiftTagsOffSectionMarkers(
+            ViewSection view,
+            List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>> entries,
+            List<global::KStruct.Core.BeamTagRect2D> sectionMarkers,
+            XYZ right, XYZ up, double shiftPaperMm)
+        {
+            if (entries == null || sectionMarkers == null || sectionMarkers.Count == 0) return;
+            double shiftFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, shiftPaperMm);
+            if (shiftFt <= 1e-6) return;
+
+            global::KStruct.Core.BeamTagRect2D MeasureBox(IndependentTag tag)
+            {
+                BoundingBoxXYZ bb = tag.get_BoundingBox(view);
+                if (bb == null) return null;
+                var pts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                return new global::KStruct.Core.BeamTagRect2D
+                {
+                    MinU = pts.Min(p => p.DotProduct(right)),
+                    MaxU = pts.Max(p => p.DotProduct(right)),
+                    MinV = pts.Min(p => p.DotProduct(up)),
+                    MaxV = pts.Max(p => p.DotProduct(up)),
+                    Kind = "Tag:" + tag.Id.Value
+                };
+            }
+
+            var otherBoxes = new List<global::KStruct.Core.BeamTagRect2D>();
+            foreach (var entry in entries)
+            {
+                var b = MeasureBox(entry.Item1);
+                if (b != null) otherBoxes.Add(b);
+            }
+
+            foreach (var entry in entries)
+            {
+                var tag = entry.Item1;
+                var box = MeasureBox(tag);
+                if (box == null) continue;
+                if (!sectionMarkers.Any(m => m.Overlaps(box, 0.0))) continue;
+
+                // Remove this tag's own box when testing candidate shifts against sibling tags.
+                string selfKind = "Tag:" + tag.Id.Value;
+                var siblings = otherBoxes.Where(o => o.Kind != selfKind).ToList();
+
+                double chosenDeltaU = 0.0;
+                bool found = false;
+                for (int step = 1; step <= 6 && !found; step++)
+                {
+                    double mag = step * shiftFt;
+                    foreach (double dir in new[] { -1.0, 1.0 })
+                    {
+                        double dU = dir * mag;
+                        var candidate = new global::KStruct.Core.BeamTagRect2D
+                        {
+                            MinU = box.MinU + dU,
+                            MaxU = box.MaxU + dU,
+                            MinV = box.MinV,
+                            MaxV = box.MaxV,
+                            Kind = selfKind
+                        };
+                        bool hitsMarker = sectionMarkers.Any(m => m.Overlaps(candidate, 0.0));
+                        bool hitsSibling = siblings.Any(s => s.Overlaps(candidate, 0.0));
+                        if (!hitsMarker && !hitsSibling)
+                        {
+                            chosenDeltaU = dU;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (!found)
+                {
+                    // Fallback: shift backward 5mm on paper to clear the section marker line.
+                    chosenDeltaU = -shiftFt;
+                }
+                try
+                {
+                    // Shift end, elbow, AND head together so the exact 90° L-leader shape (10mm x 10mm) is never stretched.
+                    XYZ delta = right * chosenDeltaU;
+                    var refs = tag.GetTaggedReferences();
+                    if (tag.HasLeader && refs.Count > 0)
+                    {
+                        Reference r = refs[0];
+                        try
+                        {
+                            if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                                tag.LeaderEndCondition = LeaderEndCondition.Free;
+                            tag.SetLeaderEnd(r, tag.GetLeaderEnd(r) + delta);
+                        }
+                        catch { }
+                        try
+                        {
+                            if (tag.HasLeaderElbow(r))
+                                tag.SetLeaderElbow(r, tag.GetLeaderElbow(r) + delta);
+                        }
+                        catch { }
+                    }
+                    tag.TagHeadPosition = tag.TagHeadPosition + delta;
+                    var selfBox = otherBoxes.FirstOrDefault(o => o.Kind == selfKind);
+                    if (selfBox != null)
+                    {
+                        selfBox.MinU += chosenDeltaU;
+                        selfBox.MaxU += chosenDeltaU;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static List<Tuple<double, double>> BuildClearSpansU(
+            double beamMinU, double beamMaxU, List<global::KStruct.Core.BeamRebarInterval1D> supports)
+        {
+            var spans = new List<Tuple<double, double>>();
+            if (beamMaxU <= beamMinU + 1e-4) return spans;
+            var merged = (supports ?? new List<global::KStruct.Core.BeamRebarInterval1D>())
+                .Where(s => s != null && s.MaxU > beamMinU && s.MinU < beamMaxU)
+                .OrderBy(s => s.MinU)
+                .ToList();
+
+            double cur = beamMinU;
+            foreach (var sup in merged)
+            {
+                if (sup.MinU > cur + 0.5) // skip tiny slivers < ~150mm
+                    spans.Add(Tuple.Create(cur, sup.MinU));
+                if (sup.MaxU > cur)
+                    cur = sup.MaxU;
+            }
+            if (beamMaxU > cur + 0.5)
+                spans.Add(Tuple.Create(cur, beamMaxU));
+            return spans;
         }
 
         private static IndependentTag TryCreateRebarTagWithSubelementFallback(Document doc, ViewSection view,
@@ -1325,45 +1677,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double padH = UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
                     double beamH = Math.Max(UnitUtils.ConvertToInternalUnits(200, UnitTypeId.Millimeters), maxV - minV);
 
-                    // Place vertical break-line detail components at both outer beam ends,
-                    // auto-orienting the masking region strictly OUTWARD away from the beam.
+                    // Rule 2: Do NOT place vertical break lines at the two outer ends of the beam.
+                    // Keep only horizontal break lines on intersecting columns, foundations, and walls extending past beam top/bottom.
                     bool isCurveBased = breakSymbol.Family != null &&
                         breakSymbol.Family.FamilyPlacementType == FamilyPlacementType.CurveBasedDetail;
                     double beamMinVWorld = WorldCorners(bb).Min(p => p.DotProduct(up));
                     double beamMaxVWorld = WorldCorners(bb).Max(p => p.DotProduct(up));
-                    foreach (double u in new[] { minU, maxU })
-                    {
-                        if (isCurveBased)
-                        {
-                            XYZ outward = Math.Abs(u - minU) < 1e-6 ? -right : right;
-                            XYZ pA = right * u + up * (minV - padH) + normal * planeD;
-                            XYZ pB = right * u + up * (maxV + padH) + normal * planeD;
-                            PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pA, pB, outward);
-                        }
-                        else
-                        {
-                            XYZ pt = right * u + up * midV + normal * planeD;
-                            FamilyInstance inst = doc.Create.NewFamilyInstance(pt, breakSymbol, view);
-                            if (inst != null)
-                            {
-                                try
-                                {
-                                    Line rotAxis = Line.CreateBound(pt, pt + normal);
-                                    ElementTransformUtils.RotateElement(doc, inst.Id, rotAxis, Math.PI * 0.5);
-                                }
-                                catch { }
-                                try
-                                {
-                                    Parameter lenP = inst.LookupParameter("Length") ?? inst.LookupParameter("Chiều dài");
-                                    if (lenP != null && !lenP.IsReadOnly)
-                                        lenP.Set(beamH + padH * 2);
-                                }
-                                catch { }
-                            }
-                        }
-                    }
 
-                    // Also place horizontal break lines on intersecting columns, foundations, and walls extending past beam top/bottom.
                     if (isCurveBased)
                     {
                         double searchPad = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
@@ -1493,8 +1813,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         if (proj != null && proj.XYZPoint != null)
                             origin = proj.XYZPoint;
                     }
-                    double lift = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
-                    XYZ bend = origin + up * lift - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 4.0);
+                    // Rule 3: Spot elevation leader pulls straight horizontally to the left of the origin (no vertical lift).
+                    XYZ bend = origin - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 8.0);
                     XYZ end = bend - right * global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 6.0);
                     SpotDimension sd = doc.Create.NewSpotElevation(view, topFace.Reference, origin, bend, end, origin, true);
                     if (sd != null) sd.ChangeTypeId(spotType.Id);
@@ -1506,6 +1826,87 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (warnings.Count < 8) warnings.Add(view.Name + " (Spot Elevation): " + ex.Message);
                 }
             }
+        }
+
+        private static void AutoCropAndSnapGridsToCrop(Document doc, ViewSection view, FamilyInstance beam, double paperPadMm)
+        {
+            if (view == null || beam == null) return;
+            try
+            {
+                doc.Regenerate();
+                BoundingBoxXYZ currentCrop = view.CropBox;
+                if (currentCrop == null) return;
+                Transform tr = currentCrop.Transform;
+                Transform inv = tr.Inverse;
+
+                double minX = double.MaxValue, maxX = double.MinValue;
+                double minY = double.MaxValue, maxY = double.MinValue;
+
+                void Expand(BoundingBoxXYZ bb)
+                {
+                    if (bb == null) return;
+                    foreach (XYZ corner in WorldCorners(bb))
+                    {
+                        XYZ local = inv.OfPoint(corner);
+                        if (local.X < minX) minX = local.X;
+                        if (local.X > maxX) maxX = local.X;
+                        if (local.Y < minY) minY = local.Y;
+                        if (local.Y > maxY) maxY = local.Y;
+                    }
+                }
+
+                Expand(beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null));
+
+                if (minX >= maxX || minY >= maxY) return;
+
+                double padFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, paperPadMm);
+                var newCrop = new BoundingBoxXYZ
+                {
+                    Transform = tr,
+                    Min = new XYZ(minX - padFt, minY - padFt, currentCrop.Min.Z),
+                    Max = new XYZ(maxX + padFt, maxY + padFt, currentCrop.Max.Z)
+                };
+                try
+                {
+                    view.CropBox = newCrop;
+                    view.CropBoxActive = true;
+                    view.CropBoxVisible = false;
+                }
+                catch (Autodesk.Revit.Exceptions.InvalidOperationException) { }
+
+                doc.Regenerate();
+
+                // Place grid datum ends 5mm on paper outside the crop view vertical boundaries.
+                double gridExtFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                double targetMinY = newCrop.Min.Y - gridExtFt;
+                double targetMaxY = newCrop.Max.Y + gridExtFt;
+                foreach (Grid grid in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>())
+                {
+                    try
+                    {
+                        var curves = grid.GetCurvesInView(DatumExtentType.ViewSpecific, view);
+                        if (curves == null || curves.Count == 0)
+                            curves = grid.GetCurvesInView(DatumExtentType.Model, view);
+                        if (curves == null || curves.Count == 0) continue;
+                        Curve c = curves[0];
+                        XYZ p0 = inv.OfPoint(c.GetEndPoint(0));
+                        XYZ p1 = inv.OfPoint(c.GetEndPoint(1));
+                        // Only snap roughly vertical grid lines in longitudinal elevation/section views.
+                        if (Math.Abs(p1.Y - p0.Y) < Math.Abs(p1.X - p0.X) * 2.0) continue;
+
+                        double xLocal = (p0.X + p1.X) * 0.5;
+                        double zLocal = (p0.Z + p1.Z) * 0.5;
+                        bool p0IsBottom = p0.Y <= p1.Y;
+                        XYZ newP0 = tr.OfPoint(new XYZ(xLocal, p0IsBottom ? targetMinY : targetMaxY, zLocal));
+                        XYZ newP1 = tr.OfPoint(new XYZ(xLocal, p0IsBottom ? targetMaxY : targetMinY, zLocal));
+                        grid.SetDatumExtentType(DatumEnds.End0, view, DatumExtentType.ViewSpecific);
+                        grid.SetDatumExtentType(DatumEnds.End1, view, DatumExtentType.ViewSpecific);
+                        grid.SetCurveInView(DatumExtentType.ViewSpecific, view, Line.CreateBound(newP0, newP1));
+                    }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         private static int TryTagBeamRebar(Document doc, ViewSection view, FamilyInstance beam,
