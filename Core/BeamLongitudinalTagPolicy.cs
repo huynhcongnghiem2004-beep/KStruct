@@ -409,10 +409,28 @@ namespace KStruct.Core
                 string label = FormatLabel(role, c.DiameterMm, null, c.Quantity);
                 string key = role + "|" + dKey.ToString(CultureInfo.InvariantCulture) + "|" +
                              c.Quantity.ToString(CultureInfo.InvariantCulture) + "|" + targets.Count;
-                double anchorU = c.FreeEndSide != 0 ? c.FreeEndU : Clamp(c.AnchorU, c.MinU, c.MaxU);
-                double headU = c.FreeEndSide < 0
+                double beamSpan = options.BeamMaxU - options.BeamMinU;
+                double anchorU;
+                int effectiveFreeEndSide = c.FreeEndSide;
+                if (role == BeamRebarRole.TopMain && beamSpan > 1e-9)
+                {
+                    // Rule 4: Tag top main longitudinal rebar at mid-span of the beam.
+                    anchorU = Clamp(options.BeamMinU + beamSpan * 0.5, c.MinU, c.MaxU);
+                    effectiveFreeEndSide = 0;
+                }
+                else if (role == BeamRebarRole.BottomMain && beamSpan > 1e-9)
+                {
+                    // Rule 5: Tag bottom main longitudinal rebar at 1/3 of the beam span.
+                    anchorU = Clamp(options.BeamMinU + beamSpan / 3.0, c.MinU, c.MaxU);
+                    effectiveFreeEndSide = 0;
+                }
+                else
+                {
+                    anchorU = c.FreeEndSide != 0 ? c.FreeEndU : Clamp(c.AnchorU, c.MinU, c.MaxU);
+                }
+                double headU = effectiveFreeEndSide < 0
                     ? anchorU - Math.Max(0.0, options.FreeEndOutset)
-                    : (c.FreeEndSide > 0 ? anchorU + Math.Max(0.0, options.FreeEndOutset) : anchorU);
+                    : (effectiveFreeEndSide > 0 ? anchorU + Math.Max(0.0, options.FreeEndOutset) : anchorU);
                 targets.Add(new BeamLongitudinalTagTarget
                 {
                     GroupKey = key,
@@ -428,7 +446,7 @@ namespace KStruct.Core
                     AnchorU = anchorU,
                     AnchorV = c.AnchorV,
                     HeadU = headU,
-                    FreeEndSide = c.FreeEndSide,
+                    FreeEndSide = effectiveFreeEndSide,
                     FreeEndReason = c.FreeEndReason
                 });
             }

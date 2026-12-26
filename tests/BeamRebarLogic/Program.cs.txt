@@ -326,10 +326,23 @@ internal static class Program
         var missingAudit = BeamLongitudinalTagPolicy.Validate(plan, plan.Targets.Skip(1).Select(t => t.GroupKey));
         Check(!missingAudit.IsClean && missingAudit.MissingGroups.Count == 1, "Audit catches missing group");
 
-        // Vertical row shifting on horizontal collision (bottom main & bottom extra share AnchorU = 3000)
+        // Rule 4 & 5: TopMain at mid-span (3000), BottomMain at 1/3 span (2000)
+        var topMain = plan.Targets.First(t => t.Role == BeamRebarRole.TopMain);
         var botMain = plan.Targets.First(t => t.Role == BeamRebarRole.BottomMain);
         var botExtra = plan.Targets.First(t => t.Role == BeamRebarRole.BottomExtraMidSpan);
-        Check(botMain.Row != botExtra.Row && Math.Abs(botMain.HeadV - botExtra.HeadV) >= opts.RowGap - 1e-6,
+        Check(Math.Abs(topMain.AnchorU - 3000.0) < 1e-6, "Rule 4: TopMain anchored at mid-span (3000)");
+        Check(Math.Abs(botMain.AnchorU - 2000.0) < 1e-6, "Rule 5: BottomMain anchored at 1/3 span (2000)");
+
+        // Vertical row shifting on horizontal collision (two bottom extra bars sharing AnchorU = 3000)
+        var collideBars = new List<BeamRebarCandidate2D>
+        {
+            new BeamRebarCandidate2D { RebarId = 201, DiameterMm = 18, Quantity = 2, MinU = 1500, MaxU = 4500, MinV = 50, MaxV = 68, AnchorU = 3000, AnchorV = 59 },
+            new BeamRebarCandidate2D { RebarId = 202, DiameterMm = 20, Quantity = 2, MinU = 1500, MaxU = 4500, MinV = 80, MaxV = 100, AnchorU = 3000, AnchorV = 90 }
+        };
+        var collidePlan = BeamLongitudinalTagPolicy.PlanLayout(collideBars, opts);
+        var c1 = collidePlan.Targets[0];
+        var c2 = collidePlan.Targets[1];
+        Check(c1.Row != c2.Row && Math.Abs(c1.HeadV - c2.HeadV) >= opts.RowGap - 1e-6,
             "Colliding longitudinal tags shifted vertically to separate rows");
     }
 
