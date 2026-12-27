@@ -1280,10 +1280,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
 
-                // Standardized horizontal Y rays across the beam (or explicit dialog offset for stirrups).
-                double? explicitStirrupV = rowAModelMm > 0
-                    ? (double?)(beamMaxV + UnitUtils.ConvertToInternalUnits(rowAModelMm, UnitTypeId.Millimeters))
-                    : null;
+                // Link "Tag cách dầm - phía trên (mm, 0 = tự động)" (aboveModelMm) strictly to longitudinal stirrup tags.
+                // All other longitudinal tags remain on their standardized Y rays.
+                double? explicitStirrupV = aboveModelMm > 0
+                    ? (double?)(beamMaxV + UnitUtils.ConvertToInternalUnits(aboveModelMm, UnitTypeId.Millimeters))
+                    : (rowAModelMm > 0
+                        ? (double?)(beamMaxV + UnitUtils.ConvertToInternalUnits(rowAModelMm, UnitTypeId.Millimeters))
+                        : null);
 
                 foreach (var target in effectiveTargets)
                 {
