@@ -2481,12 +2481,17 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (activeSymbol == null) continue;
 
                     XYZ anchor = right * anchorU + up * anchorV + normal * viewPlaneD;
-                    XYZ head = right * headU + up * headV + normal * viewPlaneD;
-                    // For stirrups keep elbow.Y == anchor.Y == head.Y (dead-flat horizontal leader).
+                    // For cross-section stirrups: pull tag head out 100mm REAL MODEL distance from beam edge
+                    // and use LeaderEndCondition.Attached (not Free End).
+                    double stirrupOutsetModelFt = UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters);
+                    double effectiveHeadU = isStirrup
+                        ? (isLeft ? (beamMinU - stirrupOutsetModelFt) : (beamMaxU + stirrupOutsetModelFt))
+                        : headU;
+                    XYZ head = right * effectiveHeadU + up * headV + normal * viewPlaneD;
                     XYZ elbow = isStirrup
                         ? (right * elbowU + up * anchorV + normal * viewPlaneD)
                         : (right * anchorU + up * headV + normal * viewPlaneD);
-                    bool needsElbow = isStirrup || Math.Abs(headV - anchorV) > UnitUtils.ConvertToInternalUnits(0.5, UnitTypeId.Millimeters);
+                    bool needsElbow = !isStirrup && Math.Abs(headV - anchorV) > UnitUtils.ConvertToInternalUnits(0.5, UnitTypeId.Millimeters);
 
                     var referenceCandidates = new List<Reference>();
                     try
@@ -2510,11 +2515,20 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             try
                             {
                                 IndependentTag tag = IndependentTag.Create(
-                                    doc, activeSymbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, anchor);
+                                    doc, activeSymbol.Id, view.Id, candidateRef, true, TagOrientation.Horizontal, head);
                                 if (tag == null)
                                     throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
                                 Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
-                                if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
+                                if (isStirrup)
+                                {
+                                    tag.HasLeader = true;
+                                    if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Attached))
+                                        tag.LeaderEndCondition = LeaderEndCondition.Attached;
+                                    tag.TagHeadPosition = head;
+                                    doc.Regenerate();
+                                    tag.TagHeadPosition = head;
+                                }
+                                else if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
                                 {
                                     tag.HasLeader = true;
                                     tag.LeaderEndCondition = LeaderEndCondition.Free;
