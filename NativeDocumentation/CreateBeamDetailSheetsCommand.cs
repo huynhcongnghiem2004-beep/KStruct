@@ -2126,8 +2126,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         {
                             double xU = bMinU - outsetFt;
                             // Top -> Bottom points masking region LEFT (outward away from beam).
-                            XYZ pTop = right * xU + up * (fMaxV + overhangFt) + normal * planeD;
-                            XYZ pBot = right * xU + up * (fMinV - overhangFt) + normal * planeD;
+                            XYZ pTop = origin + right * xU + up * (fMaxV + overhangFt);
+                            XYZ pBot = origin + right * xU + up * (fMinV - overhangFt);
                             PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pTop, pBot, -right);
                             placedLeft = true;
                         }
@@ -2135,8 +2135,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         {
                             double xU = bMaxU + outsetFt;
                             // Bottom -> Top points masking region RIGHT (outward away from beam).
-                            XYZ pBot = right * xU + up * (fMinV - overhangFt) + normal * planeD;
-                            XYZ pTop = right * xU + up * (fMaxV + overhangFt) + normal * planeD;
+                            XYZ pBot = origin + right * xU + up * (fMinV - overhangFt);
+                            XYZ pTop = origin + right * xU + up * (fMaxV + overhangFt);
                             PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pBot, pTop, right);
                             placedRight = true;
                         }
