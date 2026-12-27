@@ -132,84 +132,183 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // Collect intersecting column/foundation support faces BEFORE checking ends.Count < 2:
             // joined beams often omit one or both end faces from their own Solid geometry.
             var supportFaces = CollectIntersectingColumnFaces(doc, view, beam, right);
+            var gridRefs = CollectVerticalGridReferences(doc, view, beam, right);
+
             var allHorizontalFaces = new List<FaceEnd>();
             allHorizontalFaces.AddRange(ends);
             allHorizontalFaces.AddRange(supportFaces);
-            if (allHorizontalFaces.Count < 2) return 0;
 
             XYZ origin = view.Origin;
             double scale = Math.Max(1, view.Scale);
-            var dedupAll = allHorizontalFaces
-                .OrderBy(x => (x.Point - origin).DotProduct(right))
-                .Aggregate(new List<FaceEnd>(), (acc, item) =>
-                {
-                    double u = (item.Point - origin).DotProduct(right);
-                    if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > doc.Application.ShortCurveTolerance * 5)
-                        acc.Add(item);
-                    return acc;
-                });
-            if (dedupAll.Count < 2) return 0;
+            double dedupTol = Math.Max(doc.Application.ShortCurveTolerance * 5, UnitUtils.ConvertToInternalUnits(10.0, UnitTypeId.Millimeters));
 
-            FaceEnd first = dedupAll[0];
-            FaceEnd last = dedupAll[dedupAll.Count - 1];
-            double min = (first.Point - origin).DotProduct(right);
-            double max = (last.Point - origin).DotProduct(right);
+            List<FaceEnd> Deduplicate(IEnumerable<FaceEnd> items)
+            {
+                return items
+                    .Where(x => x != null && x.Reference != null && x.Point != null)
+                    .OrderBy(x => (x.Point - origin).DotProduct(right))
+                    .Aggregate(new List<FaceEnd>(), (acc, item) =>
+                    {
+                        double u = (item.Point - origin).DotProduct(right);
+                        if (acc.Count == 0 || Math.Abs(u - (acc[acc.Count - 1].Point - origin).DotProduct(right)) > dedupTol)
+                            acc.Add(item);
+                        return acc;
+                    });
+            }
+
+            var dedupAll = Deduplicate(allHorizontalFaces);
+            var dedupGrids = Deduplicate(gridRefs);
+
+            // Prefer reliable vertical Grid references when fewer than 2 solid faces are found.
+            if (dedupAll.Count < 2 && dedupGrids.Count < 2) return 0;
+
+            double min = dedupAll.Count >= 2
+                ? (dedupAll[0].Point - origin).DotProduct(right)
+                : (dedupGrids[0].Point - origin).DotProduct(right);
+            double max = dedupAll.Count >= 2
+                ? (dedupAll[dedupAll.Count - 1].Point - origin).DotProduct(right)
+                : (dedupGrids[dedupGrids.Count - 1].Point - origin).DotProduct(right);
+            if (dedupGrids.Count >= 2)
+            {
+                min = Math.Min(min, (dedupGrids[0].Point - origin).DotProduct(right));
+                max = Math.Max(max, (dedupGrids[dedupGrids.Count - 1].Point - origin).DotProduct(right));
+            }
             if (max - min < doc.Application.ShortCurveTolerance) return 0;
 
-            double low = vFaces.Count >= 2 ? vFaces.Min(x => (x.Point - origin).DotProduct(up)) : ends.Min(x => (x.Point - origin).DotProduct(up));
+            double low = vFaces.Count >= 2
+                ? vFaces.Min(x => (x.Point - origin).DotProduct(up))
+                : (ends.Count > 0 ? ends.Min(x => (x.Point - origin).DotProduct(up)) : 0.0);
             double high = vFaces.Count >= 2 ? vFaces.Max(x => (x.Point - origin).DotProduct(up)) : low;
+            if (vFaces.Count < 2)
+            {
+                BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+                if (bb != null)
+                {
+                    low = (bb.Min - origin).DotProduct(up);
+                    high = (bb.Max - origin).DotProduct(up);
+                }
+            }
+
             double baseOffset = bottomOffsetModelMm.HasValue && bottomOffsetModelMm.Value > 0
                 ? UnitUtils.ConvertToInternalUnits(bottomOffsetModelMm.Value, UnitTypeId.Millimeters)
                 : UnitUtils.ConvertToInternalUnits(10.0 * scale, UnitTypeId.Millimeters);
             double dimGap = UnitUtils.ConvertToInternalUnits(Math.Max(5.0, dimSpacingPaperMm ?? 6.0) * scale, UnitTypeId.Millimeters);
 
+            // Disable Annotation Crop so bottom dimension chains placed below the tight crop box remain visible.
+            try
+            {
+                Parameter ac = view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE);
+                if (ac != null && !ac.IsReadOnly && ac.AsInteger() != 0)
+                    ac.Set(0);
+            }
+            catch { }
+
             int created = 0;
             var errors = new List<string>();
-            void TryCreateDim(Line dimLine, ReferenceArray refs, string label)
+            Dimension TryCreateDim(Line dimLine, ReferenceArray refs, string label)
             {
+                if (refs == null || refs.Size < 2) return null;
+                Dimension dim = null;
                 if (dimType != null)
                 {
                     try
                     {
-                        doc.Create.NewDimension(view, dimLine, refs, dimType);
-                        created++;
-                        return;
+                        dim = doc.Create.NewDimension(view, dimLine, refs, dimType);
                     }
                     catch (Exception ex)
                     {
                         errors.Add(label + " (style '" + dimType.Name + "'): " + ex.Message);
                     }
                 }
-                try
+                if (dim == null)
                 {
-                    doc.Create.NewDimension(view, dimLine, refs);
-                    created++;
+                    try
+                    {
+                        dim = doc.Create.NewDimension(view, dimLine, refs);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(label + ": " + ex.Message);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    errors.Add(label + ": " + ex.Message);
-                }
+                if (dim != null) created++;
+                return dim;
             }
+
+            // Build clean chain candidates: prefer vertical Grid references (most stable in Revit 2024 sections),
+            // otherwise fall back to solid support/end faces.
+            List<FaceEnd> chainSource = dedupGrids.Count >= 2 ? dedupGrids : dedupAll;
+            FaceEnd first = dedupAll.Count >= 2 ? dedupAll[0] : chainSource[0];
+            FaceEnd last = dedupAll.Count >= 2 ? dedupAll[dedupAll.Count - 1] : chainSource[chainSource.Count - 1];
 
             // 1. Overall length dimension (outer bottom chain)
             XYZ startOuter = origin + right * min + up * (low - baseOffset - dimGap);
             XYZ endOuter = origin + right * max + up * (low - baseOffset - dimGap);
+            Line outerLine = Line.CreateBound(startOuter, endOuter);
             var totalRefs = new ReferenceArray();
             totalRefs.Append(first.Reference);
             totalRefs.Append(last.Reference);
-            TryCreateDim(Line.CreateBound(startOuter, endOuter), totalRefs, "Tổng dài");
-
-            // 2. Support / clear-span dimension chain (inner bottom chain, matching DLX-1..3)
-            if (dedupAll.Count >= 3)
+            Dimension outerDim = TryCreateDim(outerLine, totalRefs, "Tổng dài");
+            // If solid face references failed to produce a visible dimension, retry with Grid references.
+            if (outerDim == null && dedupGrids.Count >= 2 && chainSource != dedupAll)
             {
-                var chainRefs = new ReferenceArray();
-                foreach (var fe in dedupAll) chainRefs.Append(fe.Reference);
-                XYZ startInner = origin + right * min + up * (low - baseOffset);
-                XYZ endInner = origin + right * max + up * (low - baseOffset);
-                TryCreateDim(Line.CreateBound(startInner, endInner), chainRefs, "Chuỗi gối/nhịp");
+                var gridTotalRefs = new ReferenceArray();
+                gridTotalRefs.Append(dedupGrids[0].Reference);
+                gridTotalRefs.Append(dedupGrids[dedupGrids.Count - 1].Reference);
+                outerDim = TryCreateDim(outerLine, gridTotalRefs, "Tổng dài (trục)");
+            }
+            if (outerDim != null && dedupGrids.Count >= 2)
+            {
+                try
+                {
+                    doc.Regenerate();
+                    if (outerDim.get_BoundingBox(view) == null)
+                    {
+                        doc.Delete(outerDim.Id);
+                        created--;
+                        var gridTotalRefs = new ReferenceArray();
+                        gridTotalRefs.Append(dedupGrids[0].Reference);
+                        gridTotalRefs.Append(dedupGrids[dedupGrids.Count - 1].Reference);
+                        TryCreateDim(outerLine, gridTotalRefs, "Tổng dài (fallback trục)");
+                    }
+                }
+                catch { }
             }
 
-            // 3. Beam height dimension on the left side (matching DLX-1..3)
+            // 2. Support / grid span dimension chain (inner bottom chain)
+            if (chainSource.Count >= 3)
+            {
+                var chainRefs = new ReferenceArray();
+                foreach (var fe in chainSource) chainRefs.Append(fe.Reference);
+                XYZ startInner = origin + right * min + up * (low - baseOffset);
+                XYZ endInner = origin + right * max + up * (low - baseOffset);
+                Line innerLine = Line.CreateBound(startInner, endInner);
+                Dimension innerDim = TryCreateDim(innerLine, chainRefs, "Chuỗi gối/nhịp");
+                if (innerDim == null && dedupGrids.Count >= 3)
+                {
+                    var gridChainRefs = new ReferenceArray();
+                    foreach (var ge in dedupGrids) gridChainRefs.Append(ge.Reference);
+                    TryCreateDim(innerLine, gridChainRefs, "Chuỗi trục");
+                }
+                else if (innerDim != null && dedupGrids.Count >= 3 && chainSource != dedupGrids)
+                {
+                    try
+                    {
+                        doc.Regenerate();
+                        if (innerDim.get_BoundingBox(view) == null)
+                        {
+                            doc.Delete(innerDim.Id);
+                            created--;
+                            var gridChainRefs = new ReferenceArray();
+                            foreach (var ge in dedupGrids) gridChainRefs.Append(ge.Reference);
+                            TryCreateDim(innerLine, gridChainRefs, "Chuỗi trục (fallback)");
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            // 3. Beam height dimension on the left side
             if (vFaces.Count >= 2 && high - low > doc.Application.ShortCurveTolerance)
             {
                 FaceEnd bot = vFaces.OrderBy(x => (x.Point - origin).DotProduct(up)).First();
@@ -226,6 +325,39 @@ namespace SDK_HD.KStruct.NativeDocumentation
             if (created == 0 && errors.Count > 0)
                 throw new InvalidOperationException(string.Join(" | ", errors.Take(2)));
             return created;
+        }
+
+        private static List<FaceEnd> CollectVerticalGridReferences(Document doc, View view, FamilyInstance beam, XYZ right)
+        {
+            var result = new List<FaceEnd>();
+            BoundingBoxXYZ bb = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
+            if (bb == null) return result;
+            XYZ origin = view.Origin;
+            double pad = UnitUtils.ConvertToInternalUnits(500.0, UnitTypeId.Millimeters);
+            double beamMinU = Math.Min((bb.Min - origin).DotProduct(right), (bb.Max - origin).DotProduct(right)) - pad;
+            double beamMaxU = Math.Max((bb.Min - origin).DotProduct(right), (bb.Max - origin).DotProduct(right)) + pad;
+            XYZ viewUp = view.UpDirection.Normalize();
+
+            foreach (Grid grid in new FilteredElementCollector(doc, view.Id)
+                .OfCategory(BuiltInCategory.OST_Grids)
+                .WhereElementIsNotElementType()
+                .Cast<Grid>())
+            {
+                try
+                {
+                    Curve c = grid.Curve;
+                    if (c == null) continue;
+                    XYZ dir = (c.GetEndPoint(1) - c.GetEndPoint(0)).Normalize();
+                    // Only vertical grid planes perpendicular to the longitudinal beam axis.
+                    if (Math.Abs(dir.DotProduct(right)) > 0.25 && Math.Abs(dir.DotProduct(viewUp)) < 0.75) continue;
+                    XYZ mid = c.Evaluate(0.5, true);
+                    double u = (mid - origin).DotProduct(right);
+                    if (u < beamMinU || u > beamMaxU) continue;
+                    result.Add(new FaceEnd { Reference = new Reference(grid), Point = mid });
+                }
+                catch { }
+            }
+            return result;
         }
 
         private static List<FaceEnd> CollectIntersectingColumnFaces(Document doc, View view, FamilyInstance beam, XYZ right)
