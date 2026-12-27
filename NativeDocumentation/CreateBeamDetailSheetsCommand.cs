@@ -475,8 +475,33 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double elevShift = UnitUtils.ConvertToInternalUnits(options.ElevationOffsetMm, UnitTypeId.Millimeters);
             XYZ startPt = axis.GetEndPoint(0);
             XYZ center = axis.Evaluate(0.5, true) + XYZ.BasisZ * elevShift;
-            List<XYZ> corners = BeamSolidVertices(beam);
+            var chainBeamIds = CollectContinuousBeamIds(doc, beam);
+            List<XYZ> corners = new List<XYZ>();
+            foreach (ElementId cid in chainBeamIds)
+            {
+                if (doc.GetElement(cid) is FamilyInstance seg)
+                {
+                    var segVerts = BeamSolidVertices(seg);
+                    if (segVerts.Count > 0) corners.AddRange(segVerts);
+                    else
+                    {
+                        BoundingBoxXYZ sb = seg.get_BoundingBox(null);
+                        if (sb != null) corners.AddRange(WorldCorners(sb));
+                    }
+                }
+            }
             if (corners.Count == 0) corners = WorldCorners(box);
+            // Expand center and axis along the full continuous beam span.
+            double minProj = corners.Min(p => (p - startPt).DotProduct(direction));
+            double maxProj = corners.Max(p => (p - startPt).DotProduct(direction));
+            XYZ fullStart = startPt + direction * minProj;
+            XYZ fullEnd = startPt + direction * maxProj;
+            if (fullEnd.DistanceTo(fullStart) > doc.Application.ShortCurveTolerance)
+            {
+                axis = Line.CreateBound(fullStart, fullEnd);
+                startPt = fullStart;
+                center = axis.Evaluate(0.5, true) + XYZ.BasisZ * elevShift;
+            }
             double margin = UnitUtils.ConvertToInternalUnits(300, UnitTypeId.Millimeters);
             var created = new CreatedBeamViews();
             string beamMark = BeamMark(beam);
@@ -2148,7 +2173,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
 
-                Expand(beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null));
+                foreach (ElementId cid in CollectContinuousBeamIds(doc, beam))
+                {
+                    Element seg = doc.GetElement(cid);
+                    if (seg != null)
+                        Expand(seg.get_BoundingBox(view) ?? seg.get_BoundingBox(null));
+                }
 
                 if (minX >= maxX || minY >= maxY) return;
 
