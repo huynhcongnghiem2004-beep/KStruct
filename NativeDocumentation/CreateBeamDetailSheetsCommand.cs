@@ -2537,7 +2537,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             Line baseLine = (beam.Location as LocationCurve)?.Curve as Line;
             XYZ baseDir = baseLine != null ? baseLine.Direction.Normalize() : null;
             XYZ baseMid = baseLine != null ? baseLine.Evaluate(0.5, true) : null;
-            double perpTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
+            double perpTolFt = UnitUtils.ConvertToInternalUnits(350.0, UnitTypeId.Millimeters);
             double zTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
 
             var allBeams = new FilteredElementCollector(doc)
