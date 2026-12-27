@@ -468,9 +468,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             boundaries.Add(beamU0);
             for (int i = 0; i < merged.Count - 1; i++)
             {
-                // Transition boundary is the midpoint between adjacent zone ends.
-                double boundary = (merged[i].Item2 + merged[i + 1].Item1) * 0.5;
-                boundaries.Add(boundary);
+                // Snap directly to the actual end of the stirrup zone where spacing/diameter changes.
+                boundaries.Add(merged[i].Item2);
             }
             boundaries.Add(beamU1);
             return boundaries;
