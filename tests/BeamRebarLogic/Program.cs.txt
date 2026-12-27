@@ -419,6 +419,42 @@ internal static class Program
         Check(tLeft.HeadU < tLeft.AnchorU, "V1.1: Left free end tag placed strictly outside left end");
         Check(tRight.Row != tLeft.Row && Math.Abs(tRight.HeadV - tLeft.HeadV) >= opts.RowGap - 1e-6,
             "V1.1: Colliding opposing free end tags shift vertically without flipping side");
+
+        // 7. Standardized L-leader (10 * ViewScale), Y rays, bar-end clamping, interior support side, no-go resolution
+        const double scale = 25.0; // 1 paper mm = 25 model mm
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.TopExtraSupport, 650, 250, scale) - 900.0) < 1e-6,
+            "TopExtra ray = Ref_Y_top + 10*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.TopMain, 650, 250, scale) - 1050.0) < 1e-6,
+            "TopMain ray = Ref_Y_top + 16*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.BottomExtraMidSpan, 650, 250, scale) - 0.0) < 1e-6,
+            "BottomExtra ray = Ref_Y_bot - 10*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.BottomMain, 650, 250, scale) - 0.0) < 1e-6,
+            "BottomMain ray = Ref_Y_bot - 10*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.Stirrup, 650, 250, scale, stirrupAbove: true) - 1200.0) < 1e-6,
+            "Stirrup ray above = Ref_Y_top + 22*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.Stirrup, 650, 250, scale, stirrupAbove: false) - (-300.0)) < 1e-6,
+            "Stirrup ray below = Ref_Y_bot - 22*ViewScale");
+
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardLeaderHeadU(1020.0, 1, scale) - 1270.0) < 1e-6,
+            "L-leader RIGHT adds 10*ViewScale (250mm)");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardLeaderHeadU(4240.0, -1, scale) - 3990.0) < 1e-6,
+            "L-leader LEFT subtracts 10*ViewScale (250mm)");
+
+        Check(Math.Abs(BeamLongitudinalTagPolicy.ClampAnchorToBar(1500.0, 179.9, 1305.0, 100.0) - 1205.0) < 1e-6,
+            "Anchor clamped inside Bar_X_max - 100mm");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.ClampAnchorToBar(100.0, 179.9, 1305.0, 100.0) - 279.9) < 1e-6,
+            "Anchor clamped inside Bar_X_min + 100mm");
+        Check(BeamLongitudinalTagPolicy.ChooseInteriorSupportSide(3635.0, 5567.5, 4600.0, 5000.0) == -1,
+            "Interior support picks LEFT when left extension is longer");
+        Check(BeamLongitudinalTagPolicy.ChooseInteriorSupportSide(7102.5, 9179.9, 7719.9, 8019.9) == 1,
+            "Interior support picks RIGHT when right extension is longer");
+
+        var noGo = new List<BeamTagRect2D>
+        {
+            new BeamTagRect2D { MinU = 679.4, MaxU = 839.4, Kind = "SectionMark" }
+        };
+        double safeU = BeamLongitudinalTagPolicy.ResolveSafeAnchorU(759.4, 500.0, 1205.0, noGo);
+        Check(safeU > 839.4 && safeU < 1205.0, "No-go anchor shifted into widest valid gap");
     }
 
     private static void WriteMinimalXlsx(string path, string relTarget, string zipEntryPath)
