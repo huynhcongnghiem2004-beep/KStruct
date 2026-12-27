@@ -1058,12 +1058,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (stirrupRightTag != null && !stirrupRightTag.IsActive) { stirrupRightTag.Activate(); doc.Regenerate(); }
 
                 double onePaperMmFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 1.0);
+                double paper10Ft = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0); // 10mm on paper
                 double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(
                     view, global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHorizontalPaperMm); // 10 * ViewScale
                 double barEndInsetFt = UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters);
-                double colClearanceFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
-                double gridHalfNoGoFt = UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters);
-                double colHalfNoGoFt = UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters);
+                double colClearanceFt = paper10Ft; // stay at least 10mm on paper away from column faces
+                double gridHalfNoGoFt = paper10Ft; // stay at least 10mm on paper away from grid lines
+                double colHalfNoGoFt = paper10Ft;  // avoid column + 10mm on paper on either side
                 double secHalfNoGoFt = UnitUtils.ConvertToInternalUnits(80.0, UnitTypeId.Millimeters);
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
 
@@ -1107,13 +1108,107 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 // Continuous TopMain & BottomMain bars are tagged ONCE (at 0.35 * L_span in the first valid clear span).
                 var clearSpans = BuildClearSpansU(beamMinU, beamMaxU, supportIntervals);
                 var effectiveTargets = new List<global::KStruct.Core.BeamLongitudinalTagTarget>();
+                // Resolve TopExtraSupport FIRST so TopMain can keep >= 10mm paper clearance from TopExtra tags (no #1 over #4).
                 var supportSideByRebar = new Dictionary<long, int>();
-                foreach (var target in plan.Targets)
+                var extraNoGoForTopMain = new List<global::KStruct.Core.BeamTagRect2D>(noGoIntervals);
+                foreach (var target in plan.Targets.Where(t => t.Role == global::KStruct.Core.BeamRebarRole.TopExtraSupport))
+                {
+                    if (supportIntervals.Count > 0)
+                    {
+                        var crossedCol = supportIntervals.FirstOrDefault(s =>
+                            target.ZoneMinU <= s.MaxU + colHalfNoGoFt && target.ZoneMaxU >= s.MinU - colHalfNoGoFt);
+                        double safeMin = target.ZoneMinU + barEndInsetFt;
+                        double safeMax = target.ZoneMaxU - barEndInsetFt;
+                        int side = 1; // prefer RIGHT of support by default
+                        if (crossedCol != null)
+                        {
+                            bool isLeftEdge = (crossedCol.MinU - beamMinU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
+                            bool isRightEdge = (beamMaxU - crossedCol.MaxU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
+                            if (isLeftEdge && !isRightEdge)
+                            {
+                                side = 1; // Left edge support -> RIGHT of column
+                                safeMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
+                            }
+                            else if (isRightEdge && !isLeftEdge)
+                            {
+                                side = -1; // Right edge support / cantilever -> LEFT of column
+                                safeMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
+                            }
+                            else
+                            {
+                                // Interior support: prefer RIGHT of column (10mm paper clearance) when room exists,
+                                // otherwise fall back to LEFT of column (10mm paper clearance).
+                                double rightMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
+                                double leftMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
+                                double rightAvail = safeMax - rightMin;
+                                double leftAvail = leftMax - safeMin;
+                                if (rightAvail >= UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters))
+                                {
+                                    side = 1;
+                                    safeMin = rightMin;
+                                }
+                                else if (leftAvail >= UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters))
+                                {
+                                    side = -1;
+                                    safeMax = leftMax;
+                                }
+                                else
+                                {
+                                    side = global::KStruct.Core.BeamLongitudinalTagPolicy.ChooseInteriorSupportSide(
+                                        target.ZoneMinU, target.ZoneMaxU, crossedCol.MinU, crossedCol.MaxU);
+                                    if (side < 0) safeMax = leftMax;
+                                    else safeMin = rightMin;
+                                }
+                            }
+                        }
+                        if (safeMax < safeMin)
+                        {
+                            // Keep outside column face even if bar extension is tight.
+                            if (crossedCol != null && target.ZoneMaxU - crossedCol.MaxU >= crossedCol.MinU - target.ZoneMinU)
+                            {
+                                side = 1;
+                                safeMin = Math.Min(target.ZoneMaxU - barEndInsetFt, crossedCol.MaxU + colClearanceFt);
+                                safeMax = target.ZoneMaxU - barEndInsetFt;
+                            }
+                            else
+                            {
+                                safeMin = target.ZoneMinU + barEndInsetFt;
+                                safeMax = target.ZoneMaxU - barEndInsetFt;
+                            }
+                        }
+                        double desiredU = crossedCol != null
+                            ? (side >= 0 ? safeMin : safeMax)
+                            : target.AnchorU;
+                        double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
+                            desiredU, safeMin, safeMax, noGoIntervals);
+                        anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
+                            anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
+                        target.AnchorU = anchorU;
+                        target.HeadU = anchorU;
+                        supportSideByRebar[target.RebarId] = side;
+                        // Reserve the tag leader + text span + 10mm paper gap so TopMain never crosses over TopExtra.
+                        double tagMinU = side >= 0 ? anchorU - paper10Ft : anchorU - hLegFt - paper10Ft;
+                        double tagMaxU = side >= 0 ? anchorU + hLegFt + paper10Ft : anchorU + paper10Ft;
+                        extraNoGoForTopMain.Add(new global::KStruct.Core.BeamTagRect2D
+                        {
+                            MinU = tagMinU,
+                            MaxU = tagMaxU,
+                            Kind = "TopExtraTag"
+                        });
+                    }
+                    effectiveTargets.Add(target);
+                }
+
+                // Now resolve TopMain / BottomMain / BottomExtra / Skin / Stirrup.
+                foreach (var target in plan.Targets.Where(t => t.Role != global::KStruct.Core.BeamRebarRole.TopExtraSupport))
                 {
                     if ((target.Role == global::KStruct.Core.BeamRebarRole.TopMain ||
                          target.Role == global::KStruct.Core.BeamRebarRole.BottomMain) &&
                         clearSpans.Count > 0)
                     {
+                        var activeNoGo = target.Role == global::KStruct.Core.BeamRebarRole.TopMain
+                            ? extraNoGoForTopMain
+                            : noGoIntervals;
                         var coveredSpans = clearSpans
                             .Where(sp => sp.Item2 > target.ZoneMinU + barEndInsetFt && sp.Item1 < target.ZoneMaxU - barEndInsetFt)
                             .ToList();
@@ -1129,58 +1224,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 safeMax = target.ZoneMaxU - barEndInsetFt;
                             }
                             double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
-                                desiredU, safeMin, safeMax, noGoIntervals);
+                                desiredU, safeMin, safeMax, activeNoGo);
                             anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
                                 anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
                             target.AnchorU = anchorU;
                             target.HeadU = anchorU;
                         }
-                        effectiveTargets.Add(target);
-                    }
-                    else if (target.Role == global::KStruct.Core.BeamRebarRole.TopExtraSupport && supportIntervals.Count > 0)
-                    {
-                        // Determine whether this extra bar sits at left end, right end, or interior column support.
-                        var crossedCol = supportIntervals.FirstOrDefault(s =>
-                            target.ZoneMinU <= s.MaxU + colHalfNoGoFt && target.ZoneMaxU >= s.MinU - colHalfNoGoFt);
-                        double safeMin = target.ZoneMinU + barEndInsetFt;
-                        double safeMax = target.ZoneMaxU - barEndInsetFt;
-                        int side = target.AnchorU < beamMidU ? 1 : -1;
-                        if (crossedCol != null)
-                        {
-                            bool isLeftEdge = (crossedCol.MinU - beamMinU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
-                            bool isRightEdge = (beamMaxU - crossedCol.MaxU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
-                            if (isLeftEdge && !isRightEdge)
-                            {
-                                side = 1; // Left edge support -> RIGHT
-                                safeMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
-                            }
-                            else if (isRightEdge && !isLeftEdge)
-                            {
-                                side = -1; // Right edge support / cantilever -> LEFT
-                                safeMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
-                            }
-                            else
-                            {
-                                side = global::KStruct.Core.BeamLongitudinalTagPolicy.ChooseInteriorSupportSide(
-                                    target.ZoneMinU, target.ZoneMaxU, crossedCol.MinU, crossedCol.MaxU);
-                                if (side < 0)
-                                    safeMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
-                                else
-                                    safeMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
-                            }
-                        }
-                        if (safeMax < safeMin)
-                        {
-                            safeMin = target.ZoneMinU + barEndInsetFt;
-                            safeMax = target.ZoneMaxU - barEndInsetFt;
-                        }
-                        double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
-                            target.AnchorU, safeMin, safeMax, noGoIntervals);
-                        anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
-                            anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
-                        target.AnchorU = anchorU;
-                        target.HeadU = anchorU;
-                        supportSideByRebar[target.RebarId] = side;
                         effectiveTargets.Add(target);
                     }
                     else if (target.Role != global::KStruct.Core.BeamRebarRole.Stirrup)
@@ -2008,6 +2057,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         .OfCategory(BuiltInCategory.OST_Floors)
                         .WhereElementIsNotElementType()
                         .ToElements();
+                    if (floors.Count == 0)
+                    {
+                        double padFt = UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
+                        var outline = new Outline(
+                            beamBox.Min - new XYZ(padFt, padFt, padFt),
+                            beamBox.Max + new XYZ(padFt, padFt, padFt));
+                        floors = new FilteredElementCollector(doc)
+                            .OfCategory(BuiltInCategory.OST_Floors)
+                            .WherePasses(new BoundingBoxIntersectsFilter(outline))
+                            .WhereElementIsNotElementType()
+                            .ToElements();
+                    }
 
                     bool placedLeft = false, placedRight = false;
                     foreach (Element floor in floors)
@@ -2547,6 +2608,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Viewport vp = Viewport.Create(doc, sheet.Id, views[i].Id, center);
                 bool isLong = views[i].Id == created.LongitudinalView?.Id;
                 ElementType vpType = isLong ? options.DetailViewportType : options.SectionViewportType;
+                if (isLong && vpType == null)
+                {
+                    vpType = new FilteredElementCollector(doc)
+                        .OfClass(typeof(ElementType))
+                        .Cast<ElementType>()
+                        .FirstOrDefault(t => string.Equals(t.FamilyName, "Viewport", StringComparison.OrdinalIgnoreCase) &&
+                            t.Name.IndexOf("BS - Tên view MB, MĐ", StringComparison.OrdinalIgnoreCase) >= 0);
+                }
                 if (vpType != null)
                 {
                     try { vp.ChangeTypeId(vpType.Id); }
