@@ -295,10 +295,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 supportNodes.Sort();
 
+                var chainBeamIds = CollectContinuousBeamIds(doc, beam);
                 var rebars = new FilteredElementCollector(doc)
                     .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                     .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                    .Where(r => r.GetHostId() == beam.Id)
+                    .Where(r => chainBeamIds.Contains(r.GetHostId()))
                     .ToList();
 
                 var stirrupZones = new List<SDK_HD.KStruct.RevitPreview.BeamPreviewStirrupZone>();
@@ -583,10 +584,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double beamMaxZ = beamBox != null ? beamBox.Max.Z : 1.0;
             double beamH = Math.Max(0.01, beamMaxZ - beamMinZ);
 
+            var chainBeamIds = CollectContinuousBeamIds(doc, beam);
             var rebars = new FilteredElementCollector(doc)
                 .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                 .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                .Where(r => r.GetHostId() == beam.Id)
+                .Where(r => chainBeamIds.Contains(r.GetHostId()))
                 .ToList();
 
             // Capture each rebar's span along the beam axis, role (stirrup vs longitudinal layer), type, quantity, and rounded stirrup spacing.
@@ -884,10 +886,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             int count = 0;
             try
             {
+                var chainBeamIds = CollectContinuousBeamIds(doc, beam);
                 var rebars = new FilteredElementCollector(doc, view.Id)
                     .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                     .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                    .Where(r => r.GetHostId() == beam.Id)
+                    .Where(r => chainBeamIds.Contains(r.GetHostId()))
                     .ToList();
                 if (rebars.Count == 0) return 0;
 
@@ -2216,10 +2219,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             int count = 0;
             try
             {
+                var chainBeamIds = CollectContinuousBeamIds(doc, beam);
                 var rebars = new FilteredElementCollector(doc, view.Id)
                     .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                     .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                    .Where(r => r.GetHostId() == beam.Id)
+                    .Where(r => chainBeamIds.Contains(r.GetHostId()))
                     .Take(20)
                     .ToList();
                 if (rebars.Count == 0) return 0;
@@ -2516,6 +2520,68 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 warnings.Add(view.Name + ": " + ex.Message);
             }
             return count;
+        }
+
+        /// <summary>
+        /// Collects all structural framing segments belonging to the same continuous beam as <paramref name="beam"/>
+        /// (same non-empty Mark OR collinear/same-elevation segments), so continuous rebar hosted on one segment
+        /// is included when documenting, tagging, or dimensioning any segment in that chain (e.g. dx2-1a).
+        /// </summary>
+        internal static HashSet<ElementId> CollectContinuousBeamIds(Document doc, FamilyInstance beam)
+        {
+            var ids = new HashSet<ElementId>();
+            if (doc == null || beam == null) return ids;
+            ids.Add(beam.Id);
+
+            string targetMark = (beam.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "").Trim();
+            Line baseLine = (beam.Location as LocationCurve)?.Curve as Line;
+            XYZ baseDir = baseLine != null ? baseLine.Direction.Normalize() : null;
+            XYZ baseMid = baseLine != null ? baseLine.Evaluate(0.5, true) : null;
+            double perpTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
+            double zTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
+
+            var allBeams = new FilteredElementCollector(doc)
+                .OfCategory(BuiltInCategory.OST_StructuralFraming)
+                .WhereElementIsNotElementType()
+                .Cast<FamilyInstance>()
+                .ToList();
+
+            foreach (var other in allBeams)
+            {
+                if (other == null || other.Id == beam.Id) continue;
+                bool matchedByMark = false;
+                if (!string.IsNullOrEmpty(targetMark))
+                {
+                    string otherMark = (other.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? "").Trim();
+                    matchedByMark = string.Equals(targetMark, otherMark, StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (matchedByMark)
+                {
+                    if (baseLine == null)
+                    {
+                        ids.Add(other.Id);
+                        continue;
+                    }
+                    Line oLine = (other.Location as LocationCurve)?.Curve as Line;
+                    if (oLine == null) continue;
+                    XYZ oDir = oLine.Direction.Normalize();
+                    XYZ oMid = oLine.Evaluate(0.5, true);
+                    if (Math.Abs(baseDir.DotProduct(oDir)) < 0.95) continue;
+                    if (Math.Abs(oMid.Z - baseMid.Z) > zTolFt) continue;
+                    XYZ diff = oMid - baseMid;
+                    XYZ horizDiff = new XYZ(diff.X, diff.Y, 0);
+                    XYZ horizDir = new XYZ(baseDir.X, baseDir.Y, 0);
+                    if (horizDir.GetLength() > 1e-6)
+                    {
+                        horizDir = horizDir.Normalize();
+                        double perp = Math.Abs(horizDiff.CrossProduct(horizDir).Z);
+                        if (perp <= perpTolFt)
+                            ids.Add(other.Id);
+                    }
+                }
+            }
+            return ids;
         }
 
         private static MultiReferenceAnnotationType FindCrossSectionMraType(Document doc, bool isLeft)

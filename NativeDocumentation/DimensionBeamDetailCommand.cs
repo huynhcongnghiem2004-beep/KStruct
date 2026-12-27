@@ -417,10 +417,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             var boundaries = new List<double>();
             var zones = new List<Tuple<double, double, string>>();
+            var chainBeamIds = CreateBeamDetailSheetsCommand.CollectContinuousBeamIds(doc, beam);
             var rebars = new FilteredElementCollector(doc, view.Id)
                 .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                 .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                .Where(r => r.GetHostId() == beam.Id)
+                .Where(r => chainBeamIds.Contains(r.GetHostId()))
                 .ToList();
 
             foreach (var r in rebars)
@@ -488,10 +489,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             if (beamLen < 1e-4) return result;
 
+            var chainBeamIds = CreateBeamDetailSheetsCommand.CollectContinuousBeamIds(doc, beam);
             var rebars = new FilteredElementCollector(doc, view.Id)
                 .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                 .Cast<Autodesk.Revit.DB.Structure.Rebar>()
-                .Where(r => r.GetHostId() == beam.Id)
+                .Where(r => chainBeamIds.Contains(r.GetHostId()))
                 .ToList();
 
             foreach (var r in rebars)
