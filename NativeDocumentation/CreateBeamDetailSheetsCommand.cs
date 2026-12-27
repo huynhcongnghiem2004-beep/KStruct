@@ -1965,10 +1965,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 doc.Regenerate();
 
-                // Place grid datum ends 5mm on paper outside the crop view vertical boundaries.
-                double gridExtFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
-                double targetMinY = newCrop.Min.Y - gridExtFt;
-                double targetMaxY = newCrop.Max.Y + gridExtFt;
+                // Place grid datum ends outside the crop view vertical boundaries:
+                // 20mm (2cm) on paper for the end with the visible bubble/number, 5mm otherwise.
+                double gridExtPlainFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                double gridExtBubbleFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 20.0);
                 foreach (Grid grid in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Grid)).Cast<Grid>())
                 {
                     try
@@ -1983,11 +1983,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         // Only snap roughly vertical grid lines in longitudinal elevation/section views.
                         if (Math.Abs(p1.Y - p0.Y) < Math.Abs(p1.X - p0.X) * 2.0) continue;
 
+                        bool end0HasBubble = false;
+                        bool end1HasBubble = false;
+                        try { end0HasBubble = grid.IsBubbleVisibleInView(DatumEnds.End0, view); } catch { }
+                        try { end1HasBubble = grid.IsBubbleVisibleInView(DatumEnds.End1, view); } catch { }
+
+                        double ext0 = end0HasBubble ? gridExtBubbleFt : gridExtPlainFt;
+                        double ext1 = end1HasBubble ? gridExtBubbleFt : gridExtPlainFt;
+
                         double xLocal = (p0.X + p1.X) * 0.5;
                         double zLocal = (p0.Z + p1.Z) * 0.5;
                         bool p0IsBottom = p0.Y <= p1.Y;
-                        XYZ newP0 = tr.OfPoint(new XYZ(xLocal, p0IsBottom ? targetMinY : targetMaxY, zLocal));
-                        XYZ newP1 = tr.OfPoint(new XYZ(xLocal, p0IsBottom ? targetMaxY : targetMinY, zLocal));
+                        double y0 = p0IsBottom ? (newCrop.Min.Y - ext0) : (newCrop.Max.Y + ext0);
+                        double y1 = p0IsBottom ? (newCrop.Max.Y + ext1) : (newCrop.Min.Y - ext1);
+                        XYZ newP0 = tr.OfPoint(new XYZ(xLocal, y0, zLocal));
+                        XYZ newP1 = tr.OfPoint(new XYZ(xLocal, y1, zLocal));
                         grid.SetDatumExtentType(DatumEnds.End0, view, DatumExtentType.ViewSpecific);
                         grid.SetDatumExtentType(DatumEnds.End1, view, DatumExtentType.ViewSpecific);
                         grid.SetCurveInView(DatumExtentType.ViewSpecific, view, Line.CreateBound(newP0, newP1));
