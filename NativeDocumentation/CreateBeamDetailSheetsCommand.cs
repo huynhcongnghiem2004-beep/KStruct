@@ -2608,9 +2608,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Viewport vp = Viewport.Create(doc, sheet.Id, views[i].Id, center);
                 bool isLong = views[i].Id == created.LongitudinalView?.Id;
                 ElementType vpType = isLong ? options.DetailViewportType : options.SectionViewportType;
-                if (isLong)
+                if (isLong && vpType == null)
                 {
-                    // Always enforce Viewport Type "BS - Tên view MB, MĐ" for longitudinal beam views when loaded.
                     var validIds = vp.GetValidTypes();
                     ElementId preferredId = validIds
                         .Select(id => doc.GetElement(id) as ElementType)
@@ -2651,9 +2650,29 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var viewTemplates = new FilteredElementCollector(doc).OfClass(typeof(ViewSection))
                 .Cast<ViewSection>().Where(x => x.IsTemplate)
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-            var viewportTypes = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Viewports)
-                .WhereElementIsElementType().Cast<ElementType>()
-                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            // In Revit API, Viewport types do NOT have Category == OST_Viewports.
+            // Prefer Viewport.GetValidTypes() from an existing Viewport, falling back to ElementType family "Viewport".
+            var viewportTypeMap = new Dictionary<long, ElementType>();
+            Viewport sampleVp = new FilteredElementCollector(doc).OfClass(typeof(Viewport)).Cast<Viewport>().FirstOrDefault();
+            if (sampleVp != null)
+            {
+                foreach (ElementId tid in sampleVp.GetValidTypes())
+                {
+                    if (doc.GetElement(tid) is ElementType et)
+                        viewportTypeMap[et.Id.Value] = et;
+                }
+            }
+            if (viewportTypeMap.Count == 0)
+            {
+                foreach (ElementType et in new FilteredElementCollector(doc).OfClass(typeof(ElementType)).Cast<ElementType>())
+                {
+                    if (string.Equals(et.FamilyName, "Viewport", StringComparison.OrdinalIgnoreCase))
+                        viewportTypeMap[et.Id.Value] = et;
+                }
+            }
+            var viewportTypes = viewportTypeMap.Values
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
             var allDetails = new FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_DetailComponents)
                 .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
                 .OrderBy(x => x.FamilyName).ThenBy(x => x.Name).ToList();
