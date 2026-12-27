@@ -2030,75 +2030,166 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                     .Cast<Autodesk.Revit.DB.Structure.Rebar>()
                     .Where(r => r.GetHostId() == beam.Id)
-                    .Take(12)
+                    .Take(20)
                     .ToList();
                 if (rebars.Count == 0) return 0;
 
-                // Reuse the exact same Free-End 90° L-leader layout policy as Columns & Footings.
                 XYZ right = view.RightDirection.Normalize();
                 XYZ up = view.UpDirection.Normalize();
+                XYZ normal = view.ViewDirection.Normalize();
                 BoundingBoxXYZ beamBox = beam.get_BoundingBox(view) ?? beam.get_BoundingBox(null);
-                double minU = double.MaxValue, maxU = double.MinValue;
-                if (beamBox != null)
+                if (beamBox == null) return 0;
+
+                double beamMinU = double.MaxValue, beamMaxU = double.MinValue;
+                double beamMinV = double.MaxValue, beamMaxV = double.MinValue;
+                foreach (XYZ corner in WorldCorners(beamBox))
                 {
-                    foreach (XYZ corner in WorldCorners(beamBox))
+                    XYZ p = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, corner);
+                    double cu = p.DotProduct(right);
+                    double cv = p.DotProduct(up);
+                    if (cu < beamMinU) beamMinU = cu;
+                    if (cu > beamMaxU) beamMaxU = cu;
+                    if (cv < beamMinV) beamMinV = cv;
+                    if (cv > beamMaxV) beamMaxV = cv;
+                }
+                if (beamMaxU <= beamMinU) beamMaxU = beamMinU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
+                if (beamMaxV <= beamMinV) beamMaxV = beamMinV + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
+                double beamCenterU = (beamMinU + beamMaxU) * 0.5;
+                double beamMidV = (beamMinV + beamMaxV) * 0.5;
+
+                // Rule 1: Detect vertical height Dimension (Dim_H) / SpotElevation side,
+                // and ALWAYS place ALL cross-section tags on the OPPOSITE side.
+                int side = 1; // default RIGHT (A3_P_RT_SL&DK_BOT)
+                try
+                {
+                    foreach (Dimension dim in new FilteredElementCollector(doc, view.Id)
+                        .OfClass(typeof(Dimension))
+                        .Cast<Dimension>())
                     {
-                        double cu = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, corner).DotProduct(right);
-                        minU = Math.Min(minU, cu);
-                        maxU = Math.Max(maxU, cu);
+                        if (dim == null || dim.OwnerViewId != view.Id) continue;
+                        BoundingBoxXYZ db = dim.get_BoundingBox(view);
+                        if (db == null) continue;
+                        XYZ mid = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (db.Min + db.Max) * 0.5);
+                        double dimU = mid.DotProduct(right);
+                        // Pick the height dimension sitting outside either left or right beam face.
+                        if (dimU < beamMinU) { side = 1; break; }
+                        if (dimU > beamMaxU) { side = -1; break; }
+                        if (dimU < beamCenterU) side = 1;
+                        else side = -1;
                     }
                 }
+                catch { }
+                bool isLeft = side < 0;
 
-                var items = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, XYZ, global::KStruct.Core.RebarTagAnchor2D>>();
+                // Rule 2: Lock ALL tag heads on one vertical alignment line outside the beam edge.
+                double headOutsetFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
+                double elbowOutsetFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 3.0);
+                double headU = isLeft ? (beamMinU - headOutsetFt) : (beamMaxU + headOutsetFt);
+                double elbowU = isLeft ? (beamMinU - elbowOutsetFt) : (beamMaxU + elbowOutsetFt);
+                double viewPlaneD = view.Origin.DotProduct(normal);
+
+                // Collect unique cross-section bar anchors, choosing outermost bar/leg nearest to the tag side.
+                var entries = new List<Tuple<Autodesk.Revit.DB.Structure.Rebar, bool, double, double>>();
                 foreach (var rebar in rebars)
                 {
+                    bool isStirrup = IsStirrupRebar(doc, rebar);
                     BoundingBoxXYZ rb = rebar.get_BoundingBox(view) ?? rebar.get_BoundingBox(null);
                     if (rb == null) continue;
-                    XYZ anchor = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, (rb.Min + rb.Max) * 0.5);
-                    double au = anchor.DotProduct(right);
-                    double av = anchor.DotProduct(up);
-                    if (au < minU) minU = au;
-                    if (au > maxU) maxU = au;
-                    items.Add(Tuple.Create(rebar, anchor, new global::KStruct.Core.RebarTagAnchor2D
-                    {
-                        Key = rebar.Id.Value.ToString(),
-                        U = au,
-                        V = av
-                    }));
-                }
-                if (items.Count == 0) return 0;
-                if (maxU <= minU) maxU = minU + UnitUtils.ConvertToInternalUnits(100, UnitTypeId.Millimeters);
 
-                // Match Column/Footing paper-space spacing: enforce minimum gap so tags never overlap (< 4 mm).
-                double paperOffset = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, offsetPaperMm);
-                double paperSpacing = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, Math.Max(5.0, minGapPaperMm));
-                var layouts = global::KStruct.Core.RebarTagLayoutPolicy.Create(
-                    items.Select(x => x.Item3), minU, maxU, paperOffset, paperSpacing, global::KStruct.Core.RebarTagSideMode.Auto);
-
-                for (int i = 0; i < items.Count; i++)
-                {
-                    var rebar = items[i].Item1;
-                    var layout = layouts[i];
-                    bool isLeft = layout.Side < 0;
-                    FamilySymbol mainForSide = isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag);
-                    FamilySymbol stirrupForSide = isLeft ? (stirrupLeftTag ?? stirrupRightTag) : (stirrupRightTag ?? stirrupLeftTag);
-                    bool isStirrup = rebar.LayoutRule != Autodesk.Revit.DB.Structure.RebarLayoutRule.Single &&
-                                     rebar.GetTypeId() != ElementId.InvalidElementId;
-                    FamilySymbol activeSymbol = mainForSide;
-                    try
+                    double rMinU = double.MaxValue, rMaxU = double.MinValue;
+                    double rMinV = double.MaxValue, rMaxV = double.MinValue;
+                    foreach (XYZ corner in WorldCorners(rb))
                     {
-                        var shape = doc.GetElement(rebar.GetShapeId()) as Autodesk.Revit.DB.Structure.RebarShape;
-                        if (shape != null && shape.RebarStyle == Autodesk.Revit.DB.Structure.RebarStyle.StirrupTie && stirrupForSide != null)
-                            activeSymbol = stirrupForSide;
-                        else if (isStirrup && stirrupForSide != null &&
-                                 rebar.get_Parameter(BuiltInParameter.REBAR_ELEM_BAR_SPACING) != null &&
-                                 rebar.LayoutRule == Autodesk.Revit.DB.Structure.RebarLayoutRule.MaximumSpacing)
-                            activeSymbol = stirrupForSide;
+                        XYZ p = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, corner);
+                        double cu = p.DotProduct(right);
+                        double cv = p.DotProduct(up);
+                        if (cu < rMinU) rMinU = cu;
+                        if (cu > rMaxU) rMaxU = cu;
+                        if (cv < rMinV) rMinV = cv;
+                        if (cv > rMaxV) rMaxV = cv;
                     }
-                    catch { }
-                    if (activeSymbol != null && !activeSymbol.IsActive) { activeSymbol.Activate(); doc.Regenerate(); }
-                    XYZ anchor = items[i].Item2;
-                    XYZ head = anchor + right * (layout.HeadU - layout.AnchorU) + up * (layout.HeadV - layout.AnchorV);
+
+                    double anchorU;
+                    double anchorV;
+                    if (isStirrup)
+                    {
+                        // Stirrup: vertical leg on the tag side, mid-height of beam.
+                        anchorU = isLeft ? rMinU : rMaxU;
+                        anchorV = beamMidV;
+                    }
+                    else
+                    {
+                        // Longitudinal bars: outermost bar closest to the tag side, at its actual elevation.
+                        anchorU = isLeft ? rMinU : rMaxU;
+                        anchorV = (rMinV + rMaxV) * 0.5;
+                        try
+                        {
+                            // If a multi-bar set is cut in cross-section, pick the exact bar center closest to tag side.
+                            var barCenters = new List<XYZ>();
+                            int qty = Math.Max(1, rebar.NumberOfBarPositions);
+                            for (int bi = 0; bi < qty; bi++)
+                            {
+                                var curves = rebar.GetCenterlineCurves(false, false, false,
+                                    Autodesk.Revit.DB.Structure.MultiplanarOption.IncludeOnlyPlanarCurves, bi);
+                                if (curves != null && curves.Count > 0)
+                                    barCenters.Add(global::KStruct.Core.RebarTagPlacement.ProjectToView(view, curves[0].Evaluate(0.5, true)));
+                            }
+                            if (barCenters.Count > 0)
+                            {
+                                XYZ chosen = isLeft
+                                    ? barCenters.OrderBy(p => p.DotProduct(right)).First()
+                                    : barCenters.OrderByDescending(p => p.DotProduct(right)).First();
+                                anchorU = chosen.DotProduct(right);
+                                anchorV = chosen.DotProduct(up);
+                            }
+                        }
+                        catch { }
+                    }
+                    entries.Add(Tuple.Create(rebar, isStirrup, anchorU, anchorV));
+                }
+                if (entries.Count == 0) return 0;
+
+                // Rule 3: Sort strictly TOP -> BOTTOM by actual Bar_Y (anchorV descending).
+                entries = entries
+                    .OrderByDescending(e => e.Item4)
+                    .ThenBy(e => e.Item2 ? 1 : 0)
+                    .ToList();
+
+                // Vertical spreading with Min_Gap_Y = 7 * ViewScale (and 10 * ViewScale below a Stirrup tag).
+                double gapDefaultFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 7.0);
+                double gapBelowStirrupFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
+                var headVs = entries.Select(e => e.Item4).ToArray();
+                for (int i = 1; i < headVs.Length; i++)
+                {
+                    double minGap = entries[i - 1].Item2 ? gapBelowStirrupFt : gapDefaultFt;
+                    if (headVs[i - 1] - headVs[i] < minGap)
+                        headVs[i] = headVs[i - 1] - minGap;
+                }
+
+                // Prefer @BSA3-RT_BOT : A3_P_RT_SL&DK_BOT (right) / A3_T_RT_SL&DK_BOT (left) for longitudinal tags.
+                FamilySymbol mainSym = isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag);
+                FamilySymbol stirrupSym = isLeft
+                    ? (stirrupLeftTag ?? stirrupRightTag ?? mainSym)
+                    : (stirrupRightTag ?? stirrupLeftTag ?? mainSym);
+                if (mainSym != null && !mainSym.IsActive) { mainSym.Activate(); doc.Regenerate(); }
+                if (stirrupSym != null && !stirrupSym.IsActive) { stirrupSym.Activate(); doc.Regenerate(); }
+
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    var rebar = entries[i].Item1;
+                    bool isStirrup = entries[i].Item2;
+                    double anchorU = entries[i].Item3;
+                    double anchorV = entries[i].Item4;
+                    double headV = headVs[i];
+
+                    FamilySymbol activeSymbol = isStirrup ? stirrupSym : mainSym;
+                    if (activeSymbol == null) continue;
+
+                    XYZ anchor = right * anchorU + up * anchorV + normal * viewPlaneD;
+                    XYZ head = right * headU + up * headV + normal * viewPlaneD;
+                    XYZ elbow = right * elbowU + up * headV + normal * viewPlaneD;
+                    bool needsElbow = Math.Abs(headV - anchorV) > UnitUtils.ConvertToInternalUnits(0.5, UnitTypeId.Millimeters);
+
                     var referenceCandidates = new List<Reference>();
                     try
                     {
@@ -2126,9 +2217,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                     throw new InvalidOperationException("Revit không tạo được Rebar Tag.");
                                 Reference taggedRef = tag.GetTaggedReferences().FirstOrDefault() ?? candidateRef;
                                 if (tag.CanLeaderEndConditionBeAssigned(LeaderEndCondition.Free))
-                                    global::KStruct.Core.RebarTagPlacement.ApplyHorizontalFreeEnd(doc, view, tag, taggedRef, anchor, head);
-                                else
+                                {
+                                    tag.HasLeader = true;
+                                    tag.LeaderEndCondition = LeaderEndCondition.Free;
+                                    tag.SetLeaderEnd(taggedRef, anchor);
                                     tag.TagHeadPosition = head;
+                                    doc.Regenerate();
+                                    if (needsElbow)
+                                        tag.SetLeaderElbow(taggedRef, elbow);
+                                    tag.SetLeaderEnd(taggedRef, anchor);
+                                    tag.TagHeadPosition = head;
+                                }
+                                else
+                                {
+                                    tag.TagHeadPosition = head;
+                                }
                                 if (tagAttempt.Commit() == TransactionStatus.Committed)
                                 {
                                     count++;
