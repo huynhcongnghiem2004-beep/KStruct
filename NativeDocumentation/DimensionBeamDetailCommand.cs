@@ -277,12 +277,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
 
             double mergeTolFt = UnitUtils.ConvertToInternalUnits(25.0, UnitTypeId.Millimeters);
+            double beamMidV = (low + high) * 0.5;
             double bottomInnerV = low - baseOffset;
             double bottomOuterV = low - baseOffset - dimGap;
             // Top stirrup-zone dim sits cleanly between TopMain (+16*Scale) and Stirrup tags (+22..25*Scale).
             double topStirrupDimV = high + UnitUtils.ConvertToInternalUnits(20.0 * scale, UnitTypeId.Millimeters);
 
             // 1. TOP CHAIN: Stirrup-zone dimensions wherever spacing/diameter changes.
+            // Anchor DetailLines MUST sit INSIDE the beam crop box (beamMidV) so Revit renders the dimension graphics.
             var stirrupTransitions = CollectStirrupZoneBoundariesU(doc, view, beam, origin, right, beamU0, beamU1);
             if (stirrupTransitions.Count >= 2)
             {
@@ -293,7 +295,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     foreach (double u in topStations)
                     {
                         Reference rf = MatchGridReference(dedupGrids, origin, right, u, mergeTolFt)
-                            ?? MakeVerticalAnchorRef(u, topStirrupDimV);
+                            ?? MakeVerticalAnchorRef(u, beamMidV);
                         if (rf != null) topRefs.Append(rf);
                     }
                     if (topRefs.Size >= 2)
@@ -330,7 +332,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 foreach (double u in innerStations)
                 {
                     Reference rf = MatchGridReference(dedupGrids, origin, right, u, mergeTolFt)
-                        ?? MakeVerticalAnchorRef(u, bottomInnerV);
+                        ?? MakeVerticalAnchorRef(u, beamMidV);
                     if (rf != null) innerRefs.Append(rf);
                 }
                 if (innerRefs.Size >= 2)
@@ -355,8 +357,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
             else
             {
-                Reference r0 = MakeVerticalAnchorRef(beamU0, bottomOuterV);
-                Reference r1 = MakeVerticalAnchorRef(beamU1, bottomOuterV);
+                Reference r0 = MakeVerticalAnchorRef(beamU0, beamMidV);
+                Reference r1 = MakeVerticalAnchorRef(beamU1, beamMidV);
                 if (r0 != null && r1 != null)
                 {
                     var totalRefs = new ReferenceArray();
