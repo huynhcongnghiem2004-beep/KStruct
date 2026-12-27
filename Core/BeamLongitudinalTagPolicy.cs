@@ -664,7 +664,7 @@ namespace KStruct.Core
                 case BeamRebarRole.BottomExtraMidSpan:
                     return refBotV - 10.0 * onePaperMmUnit;
                 case BeamRebarRole.BottomMain:
-                    return refBotV - 16.0 * onePaperMmUnit;
+                    return refBotV - 10.0 * onePaperMmUnit;
                 case BeamRebarRole.Stirrup:
                     return stirrupAbove
                         ? refTopV + 22.0 * onePaperMmUnit

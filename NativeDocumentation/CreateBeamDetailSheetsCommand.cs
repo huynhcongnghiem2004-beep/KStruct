@@ -2608,13 +2608,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Viewport vp = Viewport.Create(doc, sheet.Id, views[i].Id, center);
                 bool isLong = views[i].Id == created.LongitudinalView?.Id;
                 ElementType vpType = isLong ? options.DetailViewportType : options.SectionViewportType;
-                if (isLong && vpType == null)
+                if (isLong)
                 {
-                    vpType = new FilteredElementCollector(doc)
-                        .OfClass(typeof(ElementType))
-                        .Cast<ElementType>()
-                        .FirstOrDefault(t => string.Equals(t.FamilyName, "Viewport", StringComparison.OrdinalIgnoreCase) &&
-                            t.Name.IndexOf("BS - Tên view MB, MĐ", StringComparison.OrdinalIgnoreCase) >= 0);
+                    // Always enforce Viewport Type "BS - Tên view MB, MĐ" for longitudinal beam views when loaded.
+                    var validIds = vp.GetValidTypes();
+                    ElementId preferredId = validIds
+                        .Select(id => doc.GetElement(id) as ElementType)
+                        .FirstOrDefault(t => t != null &&
+                            t.Name.IndexOf("BS - Tên view MB, MĐ", StringComparison.OrdinalIgnoreCase) >= 0)?.Id;
+                    if (preferredId != null)
+                        vpType = doc.GetElement(preferredId) as ElementType;
                 }
                 if (vpType != null)
                 {

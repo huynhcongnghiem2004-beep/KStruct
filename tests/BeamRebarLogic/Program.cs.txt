@@ -428,8 +428,8 @@ internal static class Program
             "TopMain ray = Ref_Y_top + 16*ViewScale");
         Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.BottomExtraMidSpan, 650, 250, scale) - 0.0) < 1e-6,
             "BottomExtra ray = Ref_Y_bot - 10*ViewScale");
-        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.BottomMain, 650, 250, scale) - (-150.0)) < 1e-6,
-            "BottomMain ray = Ref_Y_bot - 16*ViewScale");
+        Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.BottomMain, 650, 250, scale) - 0.0) < 1e-6,
+            "BottomMain ray = Ref_Y_bot - 10*ViewScale");
         Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.Stirrup, 650, 250, scale, stirrupAbove: true) - 1200.0) < 1e-6,
             "Stirrup ray above = Ref_Y_top + 22*ViewScale");
         Check(Math.Abs(BeamLongitudinalTagPolicy.StandardTagRayV(BeamRebarRole.Stirrup, 650, 250, scale, stirrupAbove: false) - (-300.0)) < 1e-6,
