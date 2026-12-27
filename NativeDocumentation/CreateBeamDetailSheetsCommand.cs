@@ -540,8 +540,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         string crossBase = FormatViewName(options.SectionViewName, beamMark, cut.Index, beam.Id.Value, fallbackName);
                         if (cuts.Count > 1 && string.Equals(options.SectionViewName?.Contains("{Index}"), false))
                             crossBase += " (" + cut.Label + ")";
+                        double crossMargin = UnitUtils.ConvertToInternalUnits(150, UnitTypeId.Millimeters);
                         ViewSection crossView = MakeSection(doc, detailCrossType, cutOrigin, sectionRight, sectionUp,
-                            corners, names, crossBase, margin, sliceHalfDepth);
+                            corners, names, crossBase, crossMargin, sliceHalfDepth);
                         ApplyViewSettings(crossView, options.SectionViewTemplate, options.SectionScale, warnings);
                         primaryByLabel[cut.Label] = crossView;
                         created.CrossViews.Add(crossView);
@@ -2481,13 +2482,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (activeSymbol == null) continue;
 
                     XYZ anchor = right * anchorU + up * anchorV + normal * viewPlaneD;
-                    // For cross-section stirrups: pull tag head out 100mm REAL MODEL distance from beam edge
-                    // and use LeaderEndCondition.Attached (not Free End).
-                    double stirrupOutsetModelFt = UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters);
-                    double effectiveHeadU = isStirrup
-                        ? (isLeft ? (beamMinU - stirrupOutsetModelFt) : (beamMaxU + stirrupOutsetModelFt))
-                        : headU;
-                    XYZ head = right * effectiveHeadU + up * headV + normal * viewPlaneD;
+                    // For cross-section stirrups: pull tag head out 10mm on paper from beam edge
+                    // and keep LeaderEndCondition.Attached.
+                    XYZ head = right * headU + up * headV + normal * viewPlaneD;
                     XYZ elbow = isStirrup
                         ? (right * elbowU + up * anchorV + normal * viewPlaneD)
                         : (right * anchorU + up * headV + normal * viewPlaneD);
