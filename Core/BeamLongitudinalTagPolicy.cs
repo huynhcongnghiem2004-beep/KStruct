@@ -638,5 +638,126 @@ namespace KStruct.Core
             if (value > max) return max;
             return value;
         }
+
+        /// <summary>
+        /// Standard horizontal paper offset (in ViewScale multiples) for L-shaped rebar tag leaders.
+        /// Default 10 * ViewScale avoids T-shaped crossing on @BSA3-RT_BOT families.
+        /// </summary>
+        public const double StandardLeaderHorizontalPaperMm = 10.0;
+
+        /// <summary>
+        /// Standard paper-space vertical ray offsets (in mm on paper) relative to beam top/bottom edges.
+        /// </summary>
+        public static double StandardTagRayV(
+            BeamRebarRole role,
+            double refTopV,
+            double refBotV,
+            double onePaperMmUnit,
+            bool stirrupAbove = true)
+        {
+            switch (role)
+            {
+                case BeamRebarRole.TopExtraSupport:
+                    return refTopV + 10.0 * onePaperMmUnit;
+                case BeamRebarRole.TopMain:
+                    return refTopV + 16.0 * onePaperMmUnit;
+                case BeamRebarRole.BottomExtraMidSpan:
+                    return refBotV - 10.0 * onePaperMmUnit;
+                case BeamRebarRole.BottomMain:
+                    return refBotV - 16.0 * onePaperMmUnit;
+                case BeamRebarRole.Stirrup:
+                    return stirrupAbove
+                        ? refTopV + 22.0 * onePaperMmUnit
+                        : refBotV - 22.0 * onePaperMmUnit;
+                default:
+                    return refBotV - 16.0 * onePaperMmUnit;
+            }
+        }
+
+        /// <summary>
+        /// Computes TagHead.U from LeaderEnd.U for an exact 90-degree L-leader:
+        /// right (side >= 0) adds dxOffset; left (side < 0) subtracts dxOffset.
+        /// </summary>
+        public static double StandardLeaderHeadU(double leaderEndU, int side, double onePaperMmUnit,
+            double paperFactor = StandardLeaderHorizontalPaperMm)
+        {
+            double dx = Math.Max(0.0, paperFactor) * onePaperMmUnit;
+            return side < 0 ? leaderEndU - dx : leaderEndU + dx;
+        }
+
+        /// <summary>
+        /// Locks LeaderEnd.U strictly inside [barMinU + endInset, barMaxU - endInset].
+        /// When the bar is shorter than 2 * endInset, returns the bar midpoint.
+        /// </summary>
+        public static double ClampAnchorToBar(double anchorU, double barMinU, double barMaxU, double endInset)
+        {
+            double lo = barMinU + Math.Max(0.0, endInset);
+            double hi = barMaxU - Math.Max(0.0, endInset);
+            if (hi < lo)
+                return (barMinU + barMaxU) * 0.5;
+            return Clamp(anchorU, lo, hi);
+        }
+
+        /// <summary>
+        /// Chooses which side of an interior column support to place a TopExtraSupport tag:
+        /// -1 (LEFT) if the left extension beyond the column is strictly longer,
+        /// +1 (RIGHT) otherwise (including ties).
+        /// </summary>
+        public static int ChooseInteriorSupportSide(double barMinU, double barMaxU, double colMinU, double colMaxU)
+        {
+            double leftExt = Math.Max(0.0, colMinU - barMinU);
+            double rightExt = Math.Max(0.0, barMaxU - colMaxU);
+            return leftExt > rightExt + 1e-6 ? -1 : 1;
+        }
+
+        /// <summary>
+        /// Ensures an anchor U lies inside [minValidU, maxValidU] and outside all [MinU, MaxU] no-go intervals.
+        /// If desiredU falls inside a no-go interval, picks the center of the widest valid free gap
+        /// (breaking ties by proximity to desiredU).
+        /// </summary>
+        public static double ResolveSafeAnchorU(
+            double desiredU,
+            double minValidU,
+            double maxValidU,
+            IEnumerable<BeamTagRect2D> noGoIntervals)
+        {
+            if (maxValidU <= minValidU + 1e-9)
+                return (minValidU + maxValidU) * 0.5;
+
+            double clamped = Clamp(desiredU, minValidU, maxValidU);
+            var blocked = (noGoIntervals ?? Enumerable.Empty<BeamTagRect2D>())
+                .Where(r => r != null && r.MaxU > minValidU && r.MinU < maxValidU)
+                .OrderBy(r => r.MinU)
+                .ThenBy(r => r.MaxU)
+                .ToList();
+
+            if (blocked.Count == 0)
+                return clamped;
+
+            bool isBlocked = blocked.Any(r => clamped >= r.MinU && clamped <= r.MaxU);
+            if (!isBlocked)
+                return clamped;
+
+            var gaps = new List<Tuple<double, double>>();
+            double cur = minValidU;
+            foreach (var b in blocked)
+            {
+                if (b.MinU > cur + 1e-6)
+                    gaps.Add(Tuple.Create(cur, Math.Min(b.MinU, maxValidU)));
+                if (b.MaxU > cur)
+                    cur = b.MaxU;
+            }
+            if (maxValidU > cur + 1e-6)
+                gaps.Add(Tuple.Create(cur, maxValidU));
+
+            if (gaps.Count == 0)
+                return clamped;
+
+            var best = gaps
+                .OrderByDescending(g => g.Item2 - g.Item1)
+                .ThenBy(g => Math.Abs((g.Item1 + g.Item2) * 0.5 - clamped))
+                .First();
+            return (best.Item1 + best.Item2) * 0.5;
+        }
     }
 }

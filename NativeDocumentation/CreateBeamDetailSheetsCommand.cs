@@ -1042,15 +1042,57 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 if (stirrupLeftTag != null && !stirrupLeftTag.IsActive) { stirrupLeftTag.Activate(); doc.Regenerate(); }
                 if (stirrupRightTag != null && !stirrupRightTag.IsActive) { stirrupRightTag.Activate(); doc.Regenerate(); }
 
-                double vLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
-                double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 10.0);
-                double paper5Ft = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                double onePaperMmFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 1.0);
+                double hLegFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(
+                    view, global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHorizontalPaperMm); // 10 * ViewScale
+                double barEndInsetFt = UnitUtils.ConvertToInternalUnits(100.0, UnitTypeId.Millimeters);
+                double colClearanceFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
+                double gridHalfNoGoFt = UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters);
+                double colHalfNoGoFt = UnitUtils.ConvertToInternalUnits(50.0, UnitTypeId.Millimeters);
+                double secHalfNoGoFt = UnitUtils.ConvertToInternalUnits(80.0, UnitTypeId.Millimeters);
                 double beamMidU = (beamMinU + beamMaxU) * 0.5;
 
-                // Build clear spans strictly outside intersecting column/foundation support intervals
-                // so TopMain & BottomMain tags are placed in EVERY clear span (never inside a column joint).
+                // Collect no-go U intervals (Grids +-50mm, Columns +-50mm, Section marks +-80mm) for LeaderEnd.X
+                var noGoIntervals = new List<global::KStruct.Core.BeamTagRect2D>();
+                foreach (var sup in supportIntervals)
+                {
+                    noGoIntervals.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = sup.MinU - colHalfNoGoFt,
+                        MaxU = sup.MaxU + colHalfNoGoFt,
+                        Kind = "Column"
+                    });
+                }
+                foreach (Grid g in new FilteredElementCollector(doc, view.Id)
+                    .OfCategory(BuiltInCategory.OST_Grids)
+                    .WhereElementIsNotElementType()
+                    .Cast<Grid>())
+                {
+                    if (g.Curve == null) continue;
+                    double gu = g.Curve.Evaluate(0.5, true).DotProduct(right);
+                    noGoIntervals.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = gu - gridHalfNoGoFt,
+                        MaxU = gu + gridHalfNoGoFt,
+                        Kind = "Grid"
+                    });
+                }
+                foreach (var cm in CollectSectionCutMarkerRects(doc, view, right, up))
+                {
+                    double cMid = (cm.MinU + cm.MaxU) * 0.5;
+                    noGoIntervals.Add(new global::KStruct.Core.BeamTagRect2D
+                    {
+                        MinU = cMid - secHalfNoGoFt,
+                        MaxU = cMid + secHalfNoGoFt,
+                        Kind = "SectionMark"
+                    });
+                }
+
+                // Build clear spans strictly outside intersecting column/foundation support intervals.
+                // Continuous TopMain & BottomMain bars are tagged ONCE (at 0.35 * L_span in the first valid clear span).
                 var clearSpans = BuildClearSpansU(beamMinU, beamMaxU, supportIntervals);
                 var effectiveTargets = new List<global::KStruct.Core.BeamLongitudinalTagTarget>();
+                var supportSideByRebar = new Dictionary<long, int>();
                 foreach (var target in plan.Targets)
                 {
                     if ((target.Role == global::KStruct.Core.BeamRebarRole.TopMain ||
@@ -1058,57 +1100,86 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         clearSpans.Count > 0)
                     {
                         var coveredSpans = clearSpans
-                            .Where(sp => sp.Item2 > target.ZoneMinU + 0.2 && sp.Item1 < target.ZoneMaxU - 0.2)
+                            .Where(sp => sp.Item2 > target.ZoneMinU + barEndInsetFt && sp.Item1 < target.ZoneMaxU - barEndInsetFt)
                             .ToList();
-                        if (coveredSpans.Count == 0)
+                        if (coveredSpans.Count > 0)
                         {
-                            effectiveTargets.Add(target);
-                        }
-                        else
-                        {
-                            for (int si = 0; si < coveredSpans.Count; si++)
+                            var sp = coveredSpans[0];
+                            double desiredU = sp.Item1 + 0.35 * (sp.Item2 - sp.Item1);
+                            double safeMin = Math.Max(sp.Item1 + colClearanceFt, target.ZoneMinU + barEndInsetFt);
+                            double safeMax = Math.Min(sp.Item2 - colClearanceFt, target.ZoneMaxU - barEndInsetFt);
+                            if (safeMax < safeMin)
                             {
-                                double spMin = coveredSpans[si].Item1;
-                                double spMax = coveredSpans[si].Item2;
-                                double spMid = (spMin + spMax) * 0.5;
-                                double spanLen = spMax - spMin;
-                                double anchorU;
-                                if (target.Role == global::KStruct.Core.BeamRebarRole.TopMain)
-                                {
-                                    // Offset 5mm on paper from mid-span cut; stay inside clear span.
-                                    bool placeRight = (spMax - spMid) > (paper5Ft + hLegFt);
-                                    anchorU = placeRight ? spMid + paper5Ft : spMid - paper5Ft;
-                                }
+                                safeMin = target.ZoneMinU + barEndInsetFt;
+                                safeMax = target.ZoneMaxU - barEndInsetFt;
+                            }
+                            double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
+                                desiredU, safeMin, safeMax, noGoIntervals);
+                            anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
+                                anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
+                            target.AnchorU = anchorU;
+                            target.HeadU = anchorU;
+                        }
+                        effectiveTargets.Add(target);
+                    }
+                    else if (target.Role == global::KStruct.Core.BeamRebarRole.TopExtraSupport && supportIntervals.Count > 0)
+                    {
+                        // Determine whether this extra bar sits at left end, right end, or interior column support.
+                        var crossedCol = supportIntervals.FirstOrDefault(s =>
+                            target.ZoneMinU <= s.MaxU + colHalfNoGoFt && target.ZoneMaxU >= s.MinU - colHalfNoGoFt);
+                        double safeMin = target.ZoneMinU + barEndInsetFt;
+                        double safeMax = target.ZoneMaxU - barEndInsetFt;
+                        int side = target.AnchorU < beamMidU ? 1 : -1;
+                        if (crossedCol != null)
+                        {
+                            bool isLeftEdge = (crossedCol.MinU - beamMinU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
+                            bool isRightEdge = (beamMaxU - crossedCol.MaxU) < UnitUtils.ConvertToInternalUnits(300.0, UnitTypeId.Millimeters);
+                            if (isLeftEdge && !isRightEdge)
+                            {
+                                side = 1; // Left edge support -> RIGHT
+                                safeMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
+                            }
+                            else if (isRightEdge && !isLeftEdge)
+                            {
+                                side = -1; // Right edge support / cantilever -> LEFT
+                                safeMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
+                            }
+                            else
+                            {
+                                side = global::KStruct.Core.BeamLongitudinalTagPolicy.ChooseInteriorSupportSide(
+                                    target.ZoneMinU, target.ZoneMaxU, crossedCol.MinU, crossedCol.MaxU);
+                                if (side < 0)
+                                    safeMax = Math.Min(safeMax, crossedCol.MinU - colClearanceFt);
                                 else
-                                {
-                                    // BottomMain: 5mm on paper to the LEFT of mid-span cut.
-                                    anchorU = Math.Max(spMin + Math.Min(paper5Ft, spanLen * 0.25), spMid - paper5Ft);
-                                }
-                                anchorU = Math.Max(target.ZoneMinU, Math.Min(target.ZoneMaxU, anchorU));
-                                effectiveTargets.Add(new global::KStruct.Core.BeamLongitudinalTagTarget
-                                {
-                                    GroupKey = si == 0 ? target.GroupKey : target.GroupKey + "|S" + si,
-                                    RebarId = target.RebarId,
-                                    CoveredRebarIds = target.CoveredRebarIds,
-                                    Role = target.Role,
-                                    DiameterMm = target.DiameterMm,
-                                    SpacingMm = target.SpacingMm,
-                                    Quantity = target.Quantity,
-                                    Label = target.Label,
-                                    ZoneMinU = spMin,
-                                    ZoneMaxU = spMax,
-                                    AnchorU = anchorU,
-                                    AnchorV = target.AnchorV,
-                                    HeadU = anchorU,
-                                    HeadV = target.HeadV,
-                                    Tier = target.Tier,
-                                    Row = target.Row,
-                                    PlaceAbove = target.PlaceAbove,
-                                    NeedsLeader = target.NeedsLeader,
-                                    FreeEndSide = 0
-                                });
+                                    safeMin = Math.Max(safeMin, crossedCol.MaxU + colClearanceFt);
                             }
                         }
+                        if (safeMax < safeMin)
+                        {
+                            safeMin = target.ZoneMinU + barEndInsetFt;
+                            safeMax = target.ZoneMaxU - barEndInsetFt;
+                        }
+                        double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
+                            target.AnchorU, safeMin, safeMax, noGoIntervals);
+                        anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
+                            anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
+                        target.AnchorU = anchorU;
+                        target.HeadU = anchorU;
+                        supportSideByRebar[target.RebarId] = side;
+                        effectiveTargets.Add(target);
+                    }
+                    else if (target.Role != global::KStruct.Core.BeamRebarRole.Stirrup)
+                    {
+                        double anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ResolveSafeAnchorU(
+                            target.AnchorU,
+                            target.ZoneMinU + barEndInsetFt,
+                            target.ZoneMaxU - barEndInsetFt,
+                            noGoIntervals);
+                        anchorU = global::KStruct.Core.BeamLongitudinalTagPolicy.ClampAnchorToBar(
+                            anchorU, target.ZoneMinU, target.ZoneMaxU, barEndInsetFt);
+                        target.AnchorU = anchorU;
+                        target.HeadU = anchorU;
+                        effectiveTargets.Add(target);
                     }
                     else
                     {
@@ -1116,7 +1187,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
 
-                // If user explicitly configured TagRowAOffsetMm (stirrup row height above beam top), honor it.
+                // Standardized horizontal Y rays across the beam (or explicit dialog offset for stirrups).
                 double? explicitStirrupV = rowAModelMm > 0
                     ? (double?)(beamMaxV + UnitUtils.ConvertToInternalUnits(rowAModelMm, UnitTypeId.Millimeters))
                     : null;
@@ -1125,37 +1196,44 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 {
                     if (!rebarById.TryGetValue(target.RebarId, out var rebar))
                         continue;
-                    bool isLeft = target.HeadU < beamMidU;
                     bool isStirrup = target.Role == global::KStruct.Core.BeamRebarRole.Stirrup;
-                    if (!isStirrup && target.Role == global::KStruct.Core.BeamRebarRole.TopMain)
+                    bool isLeft = false; // Default mid-span direction: RIGHT (_P_)
+                    if (!isStirrup && target.Role == global::KStruct.Core.BeamRebarRole.TopExtraSupport &&
+                        supportSideByRebar.TryGetValue(target.RebarId, out int supSide))
                     {
-                        // Near the right edge of the beam, point left (_T_) so tag stays inside clear span.
-                        bool nearRightEnd = (target.ZoneMaxU - target.AnchorU) < (hLegFt * 1.5);
-                        if (nearRightEnd) isLeft = true;
-                        else isLeft = false;
+                        isLeft = supSide < 0;
                     }
-                    else if (!isStirrup && target.Role == global::KStruct.Core.BeamRebarRole.BottomMain)
+                    else if (!isStirrup && target.FreeEndSide != 0)
+                    {
+                        isLeft = target.FreeEndSide < 0;
+                    }
+                    else if (!isStirrup && (target.ZoneMaxU - target.AnchorU) < (hLegFt * 1.5))
                     {
                         isLeft = true;
                     }
+
                     FamilySymbol sym = isStirrup
                         ? (isLeft ? (stirrupLeftTag ?? stirrupRightTag ?? mainLeftTag) : (stirrupRightTag ?? stirrupLeftTag ?? mainRightTag))
                         : (isLeft ? (mainLeftTag ?? mainRightTag) : (mainRightTag ?? mainLeftTag));
                     XYZ anchor = right * target.AnchorU + up * target.AnchorV + viewNormal * viewPlaneD;
+                    double rayV = isStirrup && explicitStirrupV.HasValue
+                        ? explicitStirrupV.Value
+                        : global::KStruct.Core.BeamLongitudinalTagPolicy.StandardTagRayV(
+                            target.Role, beamMaxV, beamMinV, onePaperMmFt, stirrupAbove: true);
                     XYZ head;
                     if (!isStirrup && target.NeedsLeader && sym != null)
                     {
                         int symSide = global::KStruct.Core.RebarTagPlacement.ResolveSide(sym.FamilyName, sym.Name, isLeft ? -1 : 1);
-                        double vSign = target.PlaceAbove ? 1.0 : -1.0;
-                        // Exact 10 mm vertical (UP for top bars, DOWN for bottom bars) + 10 mm horizontal 90° L-leader (T -> left, P -> right).
-                        double extraV = target.Row * rowGapFt;
-                        XYZ elbow = anchor + up * (vSign * (vLegFt + extraV));
-                        head = elbow + right * (symSide * hLegFt);
+                        double headU = global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHeadU(
+                            target.AnchorU, symSide, onePaperMmFt, global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHorizontalPaperMm);
+                        // Exact 90-degree L-leader:
+                        //   LeaderEnd.Y = Bar_Y, LeaderElbow.X = LeaderEnd.X,
+                        //   LeaderElbow.Y = TagHead.Y = rayV, TagHead.X = LeaderEnd.X +/- 10 * ViewScale.
+                        head = right * headU + up * rayV + viewNormal * viewPlaneD;
                     }
                     else
                     {
-                        double stirrupV = isStirrup && explicitStirrupV.HasValue ? explicitStirrupV.Value : target.HeadV;
-                        head = right * target.HeadU + up * stirrupV + viewNormal * viewPlaneD;
+                        head = right * target.HeadU + up * rayV + viewNormal * viewPlaneD;
                     }
                     IndependentTag createdTag = TryCreateRebarTagWithSubelementFallback(
                         doc, view, rebar, sym, anchor, head, warnings, target.NeedsLeader);
