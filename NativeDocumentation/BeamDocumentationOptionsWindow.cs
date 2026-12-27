@@ -57,6 +57,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         // Detail tab
         public double DetailDimSpacingPaperMm { get; set; } = 6;
         public double DetailBottomDimOffsetMm { get; set; } = 550;
+        public double DetailTopDimOffsetMm { get; set; } = 500;
         public double DetailTagOffsetBelowMm { get; set; } = 200;
         public double DetailTagOffsetAboveMm { get; set; }
         public DimensionType DetailDimensionStyle { get; set; }
@@ -129,6 +130,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         // Detail
         public double DetailDimSpacingPaperMm { get; set; } = 6;
         public double DetailBottomDimOffsetMm { get; set; } = 550;
+        public double DetailTopDimOffsetMm { get; set; } = 500;
         public double DetailTagOffsetBelowMm { get; set; } = 200;
         public double DetailTagOffsetAboveMm { get; set; }
         public string DetailDimensionStyleName { get; set; }
@@ -341,6 +343,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             // ---------------- DETAIL TAB CONTROLS ----------------
             var detailDimSpacing = MakeTextBox("6");
             var detailBottomDimOffset = MakeTextBox("550");
+            var detailTopDimOffset = MakeTextBox("500");
             var detailTagBelow = MakeTextBox("200");
             var detailTagAbove = MakeTextBox("");
             var detailDimStyle = MakeCombo(dimChoices);
@@ -453,7 +456,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var detailTab = new TabItem
             {
                 Header = "Detail",
-                Content = MakeDetailTab(detailDimSpacing, detailBottomDimOffset, detailTagBelow, detailTagAbove, detailDimStyle, detailBreakLine, detailViewType, detailScale, detailViewTemplate, detailViewportType, detailMainTagLeft, detailMainTagRight, detailStirrupTagLeft, detailTagRebar, detailRebarBreak, detailViewName)
+                Content = MakeDetailTab(detailDimSpacing, detailBottomDimOffset, detailTopDimOffset, detailTagBelow, detailTagAbove, detailDimStyle, detailBreakLine, detailViewType, detailScale, detailViewTemplate, detailViewportType, detailMainTagLeft, detailMainTagRight, detailStirrupTagLeft, detailTagRebar, detailRebarBreak, detailViewName)
             };
             var sectionTab = new TabItem
             {
@@ -463,7 +466,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             Func<string, Template> captureTemplate = name => CaptureTemplate(name,
                 sheetNumber, sheetName, titleBlock, spotStyle, cross, longitudinal, dimensions, rebarSchedule, multipleCross, pickSupports, create3D, elevOffset,
-                detailDimSpacing, detailBottomDimOffset, detailTagBelow, detailTagAbove, detailDimStyle, detailBreakLine, detailViewType, detailScale, detailViewTemplate, detailViewportType, detailMainTagLeft, detailMainTagRight, detailStirrupTagLeft, detailTagRebar, detailRebarBreak, detailViewName,
+                detailDimSpacing, detailBottomDimOffset, detailTopDimOffset, detailTagBelow, detailTagAbove, detailDimStyle, detailBreakLine, detailViewType, detailScale, detailViewTemplate, detailViewportType, detailMainTagLeft, detailMainTagRight, detailStirrupTagLeft, detailTagRebar, detailRebarBreak, detailViewName,
                 currentLayoutMode, secAutoDeep, secDeepThreshold, secAutoSeparate, secTagRowGap, secDimSpacing, secTagOffset, secRowA, secRowB, secRowC, secRowD, secBreakOffset, secSideDimOffset, secBottomDimOffset, secDimStyle, secViewType, secScale, secViewTemplate, secViewportType, secSingleTagLeft, secGroupTagLeft, secStirrupTagLeft, secGroupTagRight, secSingleTagRight, secStirrupTagRight, secDrawBreak, secTagRebar, secSpotElev, secSlabDim, secViewName);
 
             Action<Template> applyTemplate = tpl =>
@@ -485,6 +488,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 detailDimSpacing.Text = FmtAlways(tpl.DetailDimSpacingPaperMm > 0 ? tpl.DetailDimSpacingPaperMm : 6);
                 detailBottomDimOffset.Text = FmtAlways(tpl.DetailBottomDimOffsetMm > 0 ? tpl.DetailBottomDimOffsetMm : 550);
+                detailTopDimOffset.Text = FmtAlways(tpl.DetailTopDimOffsetMm > 0 ? tpl.DetailTopDimOffsetMm : 500);
                 detailTagBelow.Text = FmtAlways(tpl.DetailTagOffsetBelowMm > 0 ? tpl.DetailTagOffsetBelowMm : 200);
                 detailTagAbove.Text = Fmt(tpl.DetailTagOffsetAboveMm);
                 SelectByLabel(detailDimStyle, tpl.DetailDimensionStyleName);
@@ -783,7 +787,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 cb.Checked += (s, e) => draw();
                 cb.Unchecked += (s, e) => draw();
             }
-            foreach (var tb in new[] { detailDimSpacing, detailBottomDimOffset, detailTagBelow, detailTagAbove, detailScale, secDeepThreshold, secTagRowGap, secDimSpacing, secTagOffset, secRowA, secRowB, secRowC, secRowD, secBreakOffset, secSideDimOffset, secBottomDimOffset, secScale })
+            foreach (var tb in new[] { detailDimSpacing, detailBottomDimOffset, detailTopDimOffset, detailTagBelow, detailTagAbove, detailScale, secDeepThreshold, secTagRowGap, secDimSpacing, secTagOffset, secRowA, secRowB, secRowC, secRowD, secBreakOffset, secSideDimOffset, secBottomDimOffset, secScale })
             {
                 tb.TextChanged += (s, e) => draw();
             }
@@ -821,6 +825,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     return;
                 }
                 if (!TryParseNumber(detailBottomDimOffset.Text, out double dBotDim, true) ||
+                    !TryParseNumber(detailTopDimOffset.Text, out double dTopDim, true) ||
                     !TryParseNumber(detailTagBelow.Text, out double dTagBelow, true) ||
                     !TryParseNumber(detailTagAbove.Text, out double dTagAbove, true) ||
                     !TryParseNumber(secTagOffset.Text, out double sTagOff, true) ||
@@ -871,6 +876,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                     DetailDimSpacingPaperMm = dDimSp,
                     DetailBottomDimOffsetMm = dBotDim,
+                    DetailTopDimOffsetMm = dTopDim > 0 ? dTopDim : 500,
                     DetailTagOffsetBelowMm = dTagBelow,
                     DetailTagOffsetAboveMm = dTagAbove,
                     DetailDimensionStyle = (detailDimStyle.SelectedItem as TypeChoice)?.Value as DimensionType,
@@ -944,13 +950,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
             return new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
-        private static UIElement MakeDetailTab(TextBox dimSpacing, TextBox bottomDimOffset, TextBox tagBelow, TextBox tagAbove,
+        private static UIElement MakeDetailTab(TextBox dimSpacing, TextBox bottomDimOffset, TextBox topDimOffset, TextBox tagBelow, TextBox tagAbove,
             ComboBox dimStyle, ComboBox breakLine, ComboBox viewType, TextBox scale, ComboBox viewTemplate, ComboBox viewportType,
             ComboBox mainTagLeft, ComboBox mainTagRight, ComboBox stirrupTagLeft, CheckBox tagRebar, CheckBox rebarBreak, TextBox viewName)
         {
             var panel = new StackPanel { Margin = new Thickness(12) };
             panel.Children.Add(Label("Khoảng cách hai dim (mm giấy)")); panel.Children.Add(dimSpacing);
             panel.Children.Add(Label("Dim dưới cách dầm (mm)")); panel.Children.Add(bottomDimOffset);
+            panel.Children.Add(Label("Dim trên cách dầm (mm)")); panel.Children.Add(topDimOffset);
             panel.Children.Add(Label("Tag cách dầm - phía dưới (mm)")); panel.Children.Add(tagBelow);
             panel.Children.Add(Label("Tag cách dầm - phía trên (mm, 0 = tự động)")); panel.Children.Add(tagAbove);
             panel.Children.Add(Label("Kiểu dim")); panel.Children.Add(dimStyle);
@@ -1158,7 +1165,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private static Template CaptureTemplate(string name,
             TextBox sheetNumber, TextBox sheetName, ComboBox titleBlock, ComboBox spotStyle, CheckBox cross, CheckBox longitudinal, CheckBox dimensions, CheckBox rebarSchedule, CheckBox multipleCross, CheckBox pickSupports, CheckBox create3D, TextBox elevOffset,
-            TextBox detailDimSpacing, TextBox detailBottomDimOffset, TextBox detailTagBelow, TextBox detailTagAbove, ComboBox detailDimStyle, ComboBox detailBreakLine, ComboBox detailViewType, TextBox detailScale, ComboBox detailViewTemplate, ComboBox detailViewportType, ComboBox detailMainTagLeft, ComboBox detailMainTagRight, ComboBox detailStirrupTagLeft, CheckBox detailTagRebar, CheckBox detailRebarBreak, TextBox detailViewName,
+            TextBox detailDimSpacing, TextBox detailBottomDimOffset, TextBox detailTopDimOffset, TextBox detailTagBelow, TextBox detailTagAbove, ComboBox detailDimStyle, ComboBox detailBreakLine, ComboBox detailViewType, TextBox detailScale, ComboBox detailViewTemplate, ComboBox detailViewportType, ComboBox detailMainTagLeft, ComboBox detailMainTagRight, ComboBox detailStirrupTagLeft, CheckBox detailTagRebar, CheckBox detailRebarBreak, TextBox detailViewName,
             BeamSectionLayoutMode layoutMode, CheckBox secAutoDeep, TextBox secDeepThreshold, CheckBox secAutoSeparate, TextBox secTagRowGap, TextBox secDimSpacing, TextBox secTagOffset, TextBox secRowA, TextBox secRowB, TextBox secRowC, TextBox secRowD, TextBox secBreakOffset, TextBox secSideDimOffset, TextBox secBottomDimOffset, ComboBox secDimStyle, ComboBox secViewType, TextBox secScale, ComboBox secViewTemplate, ComboBox secViewportType, ComboBox secSingleTagLeft, ComboBox secGroupTagLeft, ComboBox secStirrupTagLeft, ComboBox secGroupTagRight, ComboBox secSingleTagRight, ComboBox secStirrupTagRight, CheckBox secDrawBreak, CheckBox secTagRebar, CheckBox secSpotElev, CheckBox secSlabDim, TextBox secViewName)
         {
             double Parse(TextBox tb, double fallback = 0) => TryParseNumber(tb.Text, out double v, false) ? v : fallback;
@@ -1182,6 +1189,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
                 DetailDimSpacingPaperMm = Parse(detailDimSpacing, 6),
                 DetailBottomDimOffsetMm = Parse(detailBottomDimOffset, 550),
+                DetailTopDimOffsetMm = Parse(detailTopDimOffset, 500),
                 DetailTagOffsetBelowMm = Parse(detailTagBelow, 200),
                 DetailTagOffsetAboveMm = Parse(detailTagAbove, 0),
                 DetailDimensionStyleName = (detailDimStyle.SelectedItem as TypeChoice)?.Label,

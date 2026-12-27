@@ -97,7 +97,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
         }
 
         internal static int CreateLengthDimension(Document doc, View view, FamilyInstance beam,
-            DimensionType dimType = null, double? bottomOffsetModelMm = null, double? dimSpacingPaperMm = null)
+            DimensionType dimType = null, double? bottomOffsetModelMm = null, double? dimSpacingPaperMm = null,
+            double? topOffsetModelMm = null)
         {
             LocationCurve location = beam.Location as LocationCurve;
             Line axis = location?.Curve as Line;
@@ -280,8 +281,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             double beamMidV = (low + high) * 0.5;
             double bottomInnerV = low - baseOffset;
             double bottomOuterV = low - baseOffset - dimGap;
-            // Top stirrup-zone dim sits cleanly between TopMain (+16*Scale) and Stirrup tags (+22..25*Scale).
-            double topStirrupDimV = high + UnitUtils.ConvertToInternalUnits(20.0 * scale, UnitTypeId.Millimeters);
+            // Top stirrup-zone dim offset from beam top edge (honors "Dim trên cách dầm (mm)" when provided).
+            double topStirrupDimV = topOffsetModelMm.HasValue && topOffsetModelMm.Value > 0
+                ? high + UnitUtils.ConvertToInternalUnits(topOffsetModelMm.Value, UnitTypeId.Millimeters)
+                : high + UnitUtils.ConvertToInternalUnits(20.0 * scale, UnitTypeId.Millimeters);
 
             // 1. TOP CHAIN: Stirrup-zone dimensions wherever spacing/diameter changes.
             // Anchor DetailLines MUST sit INSIDE the beam crop box (beamMidV) so Revit renders the dimension graphics.

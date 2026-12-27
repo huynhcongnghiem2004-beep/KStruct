@@ -115,7 +115,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                         {
                                             DimensionBeamDetailCommand.CreateLengthDimension(
                                                 doc, created.LongitudinalView, beam,
-                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm, options.DetailDimSpacingPaperMm);
+                                                options.DetailDimensionStyle, options.DetailBottomDimOffsetMm,
+                                                options.DetailDimSpacingPaperMm, options.DetailTopDimOffsetMm);
                                         }
                                         catch (Exception dimEx)
                                         {
