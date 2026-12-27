@@ -2625,7 +2625,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 createdViewports.Add(vp);
             }
-            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(doc, sheet, createdViewports);
+            SDK_HD.KStruct.Core.Layout.TightSheetPacker.PackViewports(
+                doc, sheet, createdViewports, preserveExistingTypes: true);
         }
 
         private static BeamDocumentationCatalog BuildCatalog(Document doc)

@@ -40,7 +40,8 @@ namespace SDK_HD.KStruct.Core.Layout
             double marginMm = 10.0,
             double rightReserveMm = 70.0,
             double bottomReserveMm = 35.0,
-            double preferredGapMm = 5.0)
+            double preferredGapMm = 5.0,
+            bool preserveExistingTypes = false)
         {
             if (doc == null || sheet == null || viewports == null || viewports.Count == 0)
                 return;
@@ -60,10 +61,13 @@ namespace SDK_HD.KStruct.Core.Layout
             }
 
             var items = new List<Tuple<Viewport, double, double>>();
-            foreach (Viewport vp in viewports.Where(v => v != null))
+            if (!preserveExistingTypes)
             {
-                View view = doc.GetElement(vp.ViewId) as View;
-                ApplyPreferredViewportType(doc, vp, view);
+                foreach (Viewport vp in viewports.Where(v => v != null))
+                {
+                    View view = doc.GetElement(vp.ViewId) as View;
+                    ApplyPreferredViewportType(doc, vp, view);
+                }
             }
             doc.Regenerate();
 
