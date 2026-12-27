@@ -585,8 +585,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .Where(r => r.GetHostId() == beam.Id)
                 .ToList();
 
-            // Capture each rebar's span along the beam axis, role (stirrup vs longitudinal layer), type, and quantity.
-            var rebarEntries = new List<Tuple<bool, string, long, int, double, double>>();
+            // Capture each rebar's span along the beam axis, role (stirrup vs longitudinal layer), type, quantity, and rounded stirrup spacing.
+            var rebarEntries = new List<Tuple<bool, string, long, int, double, double, int>>();
             foreach (var r in rebars)
             {
                 BoundingBoxXYZ rb = r.get_BoundingBox(null);
@@ -596,7 +596,14 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 double maxS = corners.Max(c => (c - startPt).DotProduct(direction));
                 bool isStirrup = IsStirrupRebar(doc, r);
                 string layer = "S";
-                if (!isStirrup)
+                int roundedSpacing = 0;
+                if (isStirrup)
+                {
+                    double? spMm = GetStirrupSpacingMm(r, minS, maxS);
+                    if (spMm.HasValue && spMm.Value > 0)
+                        roundedSpacing = (int)Math.Round(spMm.Value / 10.0) * 10;
+                }
+                else
                 {
                     double z = (rb.Min.Z + rb.Max.Z) * 0.5;
                     try
@@ -615,7 +622,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     double relZ = (z - beamMinZ) / beamH;
                     layer = relZ > 0.65 ? "T" : (relZ < 0.35 ? "B" : "M");
                 }
-                rebarEntries.Add(Tuple.Create(isStirrup, layer, r.GetTypeId().Value, r.Quantity, minS, maxS));
+                rebarEntries.Add(Tuple.Create(isStirrup, layer, r.GetTypeId().Value, r.Quantity, minS, maxS, roundedSpacing));
             }
 
             // Detect intermediate column/foundation support stations AND keep their full [minS, maxS] intervals
@@ -683,27 +690,31 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
                 var spanKeys = new string[fractions.Length];
                 var spanStations = new double[fractions.Length];
+                double stirrupZoneTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
                 for (int f = 0; f < fractions.Length; f++)
                 {
                     double station = clearStart + (clearEnd - clearStart) * fractions[f];
                     spanStations[f] = station;
                     var longCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-                    var stirrupTypes = new HashSet<long>();
+                    var stirrupSpecs = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var e in rebarEntries)
                     {
-                        if (station < e.Item5 || station > e.Item6) continue;
                         if (e.Item1)
                         {
-                            stirrupTypes.Add(e.Item3);
+                            // Include tolerance so a cut station falling between two adjacent stirrup bars
+                            // of the same zone does not falsely trigger extra cuts on a uniform span.
+                            if (station >= e.Item5 - stirrupZoneTolFt && station <= e.Item6 + stirrupZoneTolFt)
+                                stirrupSpecs.Add(e.Item3 + "@" + e.Item7);
                         }
                         else
                         {
+                            if (station < e.Item5 || station > e.Item6) continue;
                             string k = e.Item2 + ":" + e.Item3;
                             longCounts[k] = (longCounts.ContainsKey(k) ? longCounts[k] : 0) + e.Item4;
                         }
                     }
                     spanKeys[f] = string.Join("|", longCounts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + x.Value))
-                                  + ";S:" + string.Join(",", stirrupTypes.OrderBy(x => x));
+                                  + ";S:" + string.Join(",", stirrupSpecs.OrderBy(x => x, StringComparer.Ordinal));
                 }
 
                 // Rule 8: If a span has identical steel at left/mid/right, emit only ONE cut at mid-span (0.50).
