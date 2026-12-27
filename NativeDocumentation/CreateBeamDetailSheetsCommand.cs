@@ -2482,9 +2482,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     if (activeSymbol == null) continue;
 
                     XYZ anchor = right * anchorU + up * anchorV + normal * viewPlaneD;
-                    // For cross-section stirrups: pull tag head out 10mm on paper from beam edge
+                    // For cross-section stirrups: pull tag head out 20mm on paper from beam edge
                     // and keep LeaderEndCondition.Attached.
-                    XYZ head = right * headU + up * headV + normal * viewPlaneD;
+                    double stirrupOutsetFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 20.0);
+                    double effectiveHeadU = isStirrup
+                        ? (isLeft ? (beamMinU - stirrupOutsetFt) : (beamMaxU + stirrupOutsetFt))
+                        : headU;
+                    XYZ head = right * effectiveHeadU + up * headV + normal * viewPlaneD;
                     XYZ elbow = isStirrup
                         ? (right * elbowU + up * anchorV + normal * viewPlaneD)
                         : (right * anchorU + up * headV + normal * viewPlaneD);
