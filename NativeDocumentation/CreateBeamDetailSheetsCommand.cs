@@ -1347,7 +1347,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     doc.Regenerate();
                     double secondaryRowStepFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
                     RefinePlacedTagPositions(view, placedTagEntries, obstacles, right, up,
-                        secondaryRowStepFt, tagWidthFt, tagHeightFt, horizGapFt * 0.5);
+                        secondaryRowStepFt, tagWidthFt, tagHeightFt, horizGapFt * 0.5,
+                        lockStirrupY: explicitStirrupV.HasValue);
                 }
 
                 // Rule 6: If any rebar tag overlaps a section cut marker symbol, shift it backward or forward by 5mm on paper.
@@ -1546,7 +1547,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ViewSection view,
             List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>> entries,
             List<global::KStruct.Core.BeamTagRect2D> obstacles,
-            XYZ right, XYZ up, double rowGapFt, double headWidthFt, double headHeightFt, double paddingFt)
+            XYZ right, XYZ up, double rowGapFt, double headWidthFt, double headHeightFt, double paddingFt,
+            bool lockStirrupY = false)
         {
             var occupied = new List<global::KStruct.Core.BeamTagRect2D>();
             if (obstacles != null) occupied.AddRange(obstacles);
@@ -1603,7 +1605,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
 
             var stirrups = entries.Where(e => e.Item2.Role == global::KStruct.Core.BeamRebarRole.Stirrup).ToList();
-            if (stirrups.Count > 0)
+            if (stirrups.Count > 0 && !lockStirrupY)
             {
                 var sBoxes = stirrups.Select(s => MeasureHeadBox(s.Item1)).ToList();
                 int lift = 0;
