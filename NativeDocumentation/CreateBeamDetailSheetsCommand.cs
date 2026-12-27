@@ -1245,11 +1245,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     }
                 }
 
-                // Post-Regenerate actual BoundingBox collision refinement (V2 Section 7).
+                // Post-Regenerate head-only collision refinement (at most 1 secondary row of 5mm on paper).
                 if (placedTagEntries.Count > 1)
                 {
                     doc.Regenerate();
-                    RefinePlacedTagPositions(view, placedTagEntries, obstacles, right, up, rowGapFt, horizGapFt * 0.5);
+                    double secondaryRowStepFt = global::KStruct.Core.RebarTagPlacement.PaperMillimetres(view, 5.0);
+                    RefinePlacedTagPositions(view, placedTagEntries, obstacles, right, up,
+                        secondaryRowStepFt, tagWidthFt, tagHeightFt, horizGapFt * 0.5);
                 }
 
                 // Rule 6: If any rebar tag overlaps a section cut marker symbol, shift it backward or forward by 5mm on paper.
@@ -1448,36 +1450,45 @@ namespace SDK_HD.KStruct.NativeDocumentation
             ViewSection view,
             List<Tuple<IndependentTag, global::KStruct.Core.BeamLongitudinalTagTarget>> entries,
             List<global::KStruct.Core.BeamTagRect2D> obstacles,
-            XYZ right, XYZ up, double rowGapFt, double paddingFt)
+            XYZ right, XYZ up, double rowGapFt, double headWidthFt, double headHeightFt, double paddingFt)
         {
             var occupied = new List<global::KStruct.Core.BeamTagRect2D>();
             if (obstacles != null) occupied.AddRange(obstacles);
 
-            global::KStruct.Core.BeamTagRect2D MeasureBox(IndependentTag tag)
+            double halfW = Math.Max(1e-6, headWidthFt * 0.5);
+            double halfH = Math.Max(1e-6, headHeightFt * 0.5);
+
+            // Measure ONLY the tag head box (NOT IndependentTag.get_BoundingBox, which includes
+            // the full vertical leader reaching back into the beam web and causes false collisions
+            // that kick tags far off their standardized Y rails).
+            global::KStruct.Core.BeamTagRect2D MeasureHeadBox(IndependentTag tag)
             {
-                BoundingBoxXYZ bb = tag.get_BoundingBox(view);
-                if (bb == null) return null;
-                var pts = WorldCorners(bb).Select(p => global::KStruct.Core.RebarTagPlacement.ProjectToView(view, p)).ToList();
+                if (tag == null || tag.TagHeadPosition == null) return null;
+                XYZ head = global::KStruct.Core.RebarTagPlacement.ProjectToView(view, tag.TagHeadPosition);
+                double u = head.DotProduct(right);
+                double v = head.DotProduct(up);
                 return new global::KStruct.Core.BeamTagRect2D
                 {
-                    MinU = pts.Min(p => p.DotProduct(right)),
-                    MaxU = pts.Max(p => p.DotProduct(right)),
-                    MinV = pts.Min(p => p.DotProduct(up)),
-                    MaxV = pts.Max(p => p.DotProduct(up)),
+                    MinU = u - halfW,
+                    MaxU = u + halfW,
+                    MinV = v - halfH,
+                    MaxV = v + halfH,
                     Kind = "Tag:" + tag.Id.Value
                 };
             }
 
-            // First resolve longitudinal tags (ZONE B/C), then check stirrup tags (ZONE A) as a unified row.
+            // Cap longitudinal tag shifting at MAX 1 secondary row (5 * ViewScale) so tags stay
+            // tightly aligned with the standardized Y rails across the entire beam.
+            const int maxLongitudinalShifts = 1;
             foreach (var entry in entries.Where(e => e.Item2.Role != global::KStruct.Core.BeamRebarRole.Stirrup)
                                          .OrderBy(e => e.Item2.Tier).ThenBy(e => e.Item2.HeadU))
             {
                 var tag = entry.Item1;
-                var box = MeasureBox(tag);
+                var box = MeasureHeadBox(tag);
                 if (box == null) continue;
                 double sign = entry.Item2.PlaceAbove ? 1.0 : -1.0;
                 int shift = 0;
-                while (shift < 12 && occupied.Any(o => o.Overlaps(box, paddingFt)))
+                while (shift < maxLongitudinalShifts && occupied.Any(o => o.Overlaps(box, paddingFt)))
                 {
                     XYZ delta = up * (sign * rowGapFt);
                     try
@@ -1498,9 +1509,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var stirrups = entries.Where(e => e.Item2.Role == global::KStruct.Core.BeamRebarRole.Stirrup).ToList();
             if (stirrups.Count > 0)
             {
-                var sBoxes = stirrups.Select(s => MeasureBox(s.Item1)).ToList();
+                var sBoxes = stirrups.Select(s => MeasureHeadBox(s.Item1)).ToList();
                 int lift = 0;
-                while (lift < 12 && sBoxes.Where(b => b != null).Any(b => occupied.Any(o => o.Overlaps(b, paddingFt))))
+                while (lift < 4 && sBoxes.Where(b => b != null).Any(b => occupied.Any(o => o.Overlaps(b, paddingFt))))
                 {
                     foreach (var s in stirrups) s.Item1.TagHeadPosition = s.Item1.TagHeadPosition + up * rowGapFt;
                     foreach (var b in sBoxes.Where(b => b != null)) { b.MinV += rowGapFt; b.MaxV += rowGapFt; }
