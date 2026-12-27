@@ -71,6 +71,11 @@ namespace SDK_HD.KStruct.Core.Layout
             }
             doc.Regenerate();
 
+            // Center every viewport's title label horizontally beneath its own view box before measuring extents.
+            foreach (Viewport vp in viewports.Where(v => v != null))
+                CenterViewportLabel(vp);
+            doc.Regenerate();
+
             foreach (Viewport vp in viewports.Where(v => v != null))
             {
                 Outline ext = Extent(vp);
@@ -120,6 +125,40 @@ namespace SDK_HD.KStruct.Core.Layout
                     vp.SetBoxCenter(vp.GetBoxCenter() + delta);
             }
             doc.Regenerate();
+
+            // Re-center labels after moving viewports to guarantee exact horizontal alignment.
+            foreach (Viewport vp in viewports.Where(v => v != null))
+                CenterViewportLabel(vp);
+            doc.Regenerate();
+        }
+
+        internal static void CenterViewportLabel(Viewport viewport, double gapBelowMm = 4.0)
+        {
+            if (viewport == null) return;
+            try
+            {
+                Outline box = viewport.GetBoxOutline();
+                Outline lbl = viewport.GetLabelOutline();
+                if (box == null || lbl == null) return;
+                if (lbl.MaximumPoint.DistanceTo(lbl.MinimumPoint) < 1e-6) return;
+
+                double boxCenterX = (box.MinimumPoint.X + box.MaximumPoint.X) * 0.5;
+                double lblCenterX = (lbl.MinimumPoint.X + lbl.MaximumPoint.X) * 0.5;
+                double dx = boxCenterX - lblCenterX;
+
+                double dy = 0.0;
+                double currentGap = box.MinimumPoint.Y - lbl.MaximumPoint.Y;
+                double desiredGap = Feet(gapBelowMm);
+                if (currentGap < 0 || currentGap > Feet(12.0))
+                    dy = currentGap - desiredGap;
+
+                if (Math.Abs(dx) > 1e-5 || Math.Abs(dy) > 1e-5)
+                {
+                    XYZ cur = viewport.LabelOffset;
+                    viewport.LabelOffset = new XYZ(cur.X + dx, cur.Y + dy, cur.Z);
+                }
+            }
+            catch { }
         }
 
         private static List<Tuple<double, double>> ComputeShelfPositions(
@@ -135,7 +174,17 @@ namespace SDK_HD.KStruct.Core.Layout
             double cursorX = left;
             double rowTopY = top;
             double rowH = 0;
+            int rowStart = 0;
             maxRowWidth = 0;
+
+            void CenterRow(int startIdx, int endIdxExclusive, double rowW)
+            {
+                double usableW = right - left;
+                double shiftX = Math.Max(0.0, (usableW - rowW) * 0.5);
+                if (shiftX <= 1e-6) return;
+                for (int k = startIdx; k < endIdxExclusive; k++)
+                    result[k] = Tuple.Create(result[k].Item1 + shiftX, result[k].Item2);
+            }
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -143,17 +192,22 @@ namespace SDK_HD.KStruct.Core.Layout
                 double h = items[i].Item3;
                 if (cursorX > left + 1e-6 && cursorX + w > right + 1e-4)
                 {
-                    maxRowWidth = Math.Max(maxRowWidth, cursorX - gap - left);
+                    double rowW = cursorX - gap - left;
+                    maxRowWidth = Math.Max(maxRowWidth, rowW);
+                    CenterRow(rowStart, i, rowW);
                     rowTopY -= (rowH + gap);
                     cursorX = left;
                     rowH = 0;
+                    rowStart = i;
                 }
                 result.Add(Tuple.Create(cursorX + w * 0.5, rowTopY - h * 0.5));
                 cursorX += w + gap;
                 if (h > rowH) rowH = h;
             }
 
-            maxRowWidth = Math.Max(maxRowWidth, Math.Max(0, cursorX - gap - left));
+            double lastRowW = Math.Max(0, cursorX - gap - left);
+            maxRowWidth = Math.Max(maxRowWidth, lastRowW);
+            CenterRow(rowStart, items.Count, lastRowW);
             totalHeight = top - (rowTopY - rowH);
             return result;
         }
