@@ -174,10 +174,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
                                 {
                                     TryPlaceBeamBreakLines(doc, created.LongitudinalView, beam, options.DetailBreakLineFamily, dimWarnings);
                                 }
-                                if (options.DetailBreakLineFamily != null)
+                                if (options.SectionDrawBreakLines)
                                 {
+                                    FamilySymbol sectionBreakSym = options.DetailBreakLineFamily ?? FindBreakLineSymbolForView(doc, options.SectionScale);
+                                    double breakOffsetMm = options.BreakLineOffsetMm > 0 ? options.BreakLineOffsetMm : 120.0;
                                     foreach (ViewSection crossView in created.CrossViews)
-                                        TryPlaceCrossSectionSlabBreakLines(doc, crossView, beam, options.DetailBreakLineFamily, dimWarnings);
+                                        TryPlaceCrossSectionSlabBreakLines(doc, crossView, beam, sectionBreakSym, breakOffsetMm, dimWarnings);
                                 }
                                 if (options.SpotElevationStyle != null)
                                 {
@@ -1942,10 +1944,42 @@ namespace SDK_HD.KStruct.NativeDocumentation
             }
         }
 
-        private static void TryPlaceCrossSectionSlabBreakLines(Document doc, ViewSection view, FamilyInstance beam,
-            FamilySymbol breakSymbol, List<string> warnings)
+        private static FamilySymbol FindBreakLineSymbolForView(Document doc, int viewScale)
         {
-            if (view == null || beam == null || breakSymbol == null) return;
+            try
+            {
+                string scaleTag = "1-" + Math.Max(1, viewScale);
+                var candidates = new FilteredElementCollector(doc)
+                    .OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilySymbol))
+                    .Cast<FamilySymbol>()
+                    .Where(x => x.FamilyName.IndexOf("Break", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                x.Name.IndexOf("Break", StringComparison.OrdinalIgnoreCase) >= 0)
+                    .ToList();
+                if (candidates.Count == 0) return null;
+
+                return candidates.FirstOrDefault(x =>
+                           x.FamilyName.IndexOf("BS_BreakLine", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                           x.Name.IndexOf(scaleTag, StringComparison.OrdinalIgnoreCase) >= 0)
+                    ?? candidates.FirstOrDefault(x =>
+                           x.FamilyName.IndexOf("BS_BreakLine", StringComparison.OrdinalIgnoreCase) >= 0)
+                    ?? candidates.FirstOrDefault(x =>
+                           x.Name.IndexOf(scaleTag, StringComparison.OrdinalIgnoreCase) >= 0)
+                    ?? candidates[0];
+            }
+            catch { return null; }
+        }
+
+        private static void TryPlaceCrossSectionSlabBreakLines(Document doc, ViewSection view, FamilyInstance beam,
+            FamilySymbol breakSymbol, double offsetMm, List<string> warnings)
+        {
+            if (view == null || beam == null) return;
+            if (breakSymbol == null)
+            {
+                if (warnings != null && warnings.Count < 8)
+                    warnings.Add(view.Name + " (BreakLine sàn): không tìm thấy family BreakLine trong dự án.");
+                return;
+            }
             using (var sub = new SubTransaction(doc))
             {
                 sub.Start();
@@ -1965,7 +1999,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         if (u < bMinU) bMinU = u;
                         if (u > bMaxU) bMaxU = u;
                     }
-                    double outsetFt = UnitUtils.ConvertToInternalUnits(120.0, UnitTypeId.Millimeters);
+                    double outsetFt = UnitUtils.ConvertToInternalUnits(Math.Max(40.0, offsetMm), UnitTypeId.Millimeters);
                     double overhangFt = UnitUtils.ConvertToInternalUnits(60.0, UnitTypeId.Millimeters);
                     double planeD = origin.DotProduct(view.ViewDirection.Normalize());
                     XYZ normal = view.ViewDirection.Normalize();
@@ -1993,7 +2027,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         }
                         if (fMaxV <= fMinV) continue;
 
-                        if (!placedLeft && fMinU < bMinU - outsetFt)
+                        if (!placedLeft && fMinU < bMinU)
                         {
                             double xU = bMinU - outsetFt;
                             // Top -> Bottom points masking region LEFT (outward away from beam).
@@ -2002,7 +2036,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             PlaceOrientedCurveBreakLine(doc, view, breakSymbol, pTop, pBot, -right);
                             placedLeft = true;
                         }
-                        if (!placedRight && fMaxU > bMaxU + outsetFt)
+                        if (!placedRight && fMaxU > bMaxU)
                         {
                             double xU = bMaxU + outsetFt;
                             // Bottom -> Top points masking region RIGHT (outward away from beam).
