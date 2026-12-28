@@ -42,6 +42,10 @@ namespace KL.SlabRebar.Core.Tests
             Run("D01 BBS grouping & estimated mass", TestD01);
             Run("D02 Tag layout non-overlap & ReviewRequired", TestD02);
             Run("D03 Sheet packing bounds check", TestD03);
+            Run("PL01 SlabRebarClassifier bottom/top/hat/opening", TestPL01);
+            Run("PL02 SlabRebarPlanBuilder per-level grouping & idempotency", TestPL02);
+            Run("PL03 SlabRebarPlanBuilder tag layout non-overlap", TestPL03);
+            Run("PL04 SlabRebarPlanBuilder disabled layers skipped", TestPL04);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -382,6 +386,53 @@ namespace KL.SlabRebar.Core.Tests
                 new ViewportItem { ViewId = "V2", Title = "Top", WidthMm = 350, HeightMm = 250 }
             });
             AssertTrue(layout.PlacedViewports.Count == 2 && layout.PlacedViewports.All(v => !v.OutOfBounds), "Viewports should fit A1");
+        }
+
+        private static void TestPL01()
+        {
+            var clf = new KL.SlabRebar.Core.Plans.SlabRebarClassifier();
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { SlabBottomZMm = 0, SlabThicknessMm = 150, BarCenterZMm = 30 }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Bottom, "Bottom by Z");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { SlabBottomZMm = 0, SlabThicknessMm = 150, BarCenterZMm = 120 }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Top, "Top by Z");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { SlabBottomZMm = 0, SlabThicknessMm = 150, BarCenterZMm = 120, HasVerticalLegDown = true }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Hat, "Hat by leg down");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ManagedRole = LayerRole.TopX }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Top, "Ownership role overrides geometry");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { NearOpening = true }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Opening, "Opening flag");
+        }
+
+        private static void TestPL02()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R1", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, DiameterMm = 10, SpacingMm = 200 },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R2", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, DiameterMm = 10, SpacingMm = 200 }
+            };
+            var existing = new HashSet<string> { "L1|Bottom" };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions(), existing);
+            AssertTrue(preview.Views.Count == 2 && preview.Sheets.Count == 2, "Should create 2 views & 2 sheets");
+            AssertTrue(preview.Views.First(v => v.OwnershipKey == "L1|Bottom").WillUpdateExisting, "Existing Bottom view should update, not duplicate");
+            AssertTrue(!preview.Views.First(v => v.OwnershipKey == "L1|Top").WillUpdateExisting, "New Top view should create");
+        }
+
+        private static void TestPL03()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R1", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, MidPointXYMm = new Point2D(0, 0), DiameterMm = 10, SpacingMm = 200 },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R2", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, MidPointXYMm = new Point2D(0, 0), DiameterMm = 10, SpacingMm = 150 }
+            };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { ViewScale = 50, CreateTags = true });
+            var tags = preview.Views[0].TagPlacements;
+            AssertTrue(tags.Count == 2 && !tags[0].PlacedViewMm.Equals(tags[1].PlacedViewMm), "Overlapping tags must be separated");
+        }
+
+        private static void TestPL04()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R1", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25 }
+            };
+            var opt = new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { IncludeBottom = false };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, opt);
+            AssertTrue(preview.Views.Count == 0 && preview.Diagnostics.Any(d => d.Code == "PLANS_NO_REBAR"), "Disabled layer should produce warning and 0 views");
         }
     }
 }

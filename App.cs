@@ -102,7 +102,7 @@ namespace SDK_HD.KStruct
                 Add(slabMenu, dll, "KStruct_KLSlabRebarClassic", "KL Slab Rebar 3.0 (Classic)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarClassicWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarPanelManager", "KL Panel Manager (Auto Panel)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarPanelManagerWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarReview", "KL Review (Kiểm tra thép sàn)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarReviewWrapperCommand), "Settings");
-                Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "KL Shop Drawing 3.0 (BBS/Sheet)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarShopDrawingWrapperCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "Bản vẽ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarShopDrawingWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarSettings", "KL Slab Rebar Settings", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarSettingsWrapperCommand), "Settings");
 
                 var wallStairMenu = Pulldown(slabWallPanel, "KStruct_WallStairRebarMenu", "Tường &\nThang", "KStruct_ReinforceStraightWall", "RebarColumnV3", "KStruct - Cốt thép tường, bổ trụ, tường chắn & cầu thang");

@@ -182,10 +182,82 @@ namespace KL.SlabRebar.Revit2024.Commands
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            TaskDialog.Show("KL Shop Drawing 3.0 RC",
-                "Module Shop Drawing sẵn sàng: hỗ trợ BBS (.xlsx), SheetPacker, TagLayoutEngine và xuất PDF/DWG qua Revit 2024 API.\n" +
-                "Vui lòng chạy kiểm thử tích hợp I12–I17 trước khi phát hành hồ sơ.");
-            return Result.Succeeded;
+            try
+            {
+                var doc = commandData.Application.ActiveUIDocument.Document;
+                var service = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(doc);
+                var vm = new SlabRebarPlansViewModel();
+                vm.LoadProjectOptions(
+                    service.GetViewTemplateNames(),
+                    service.GetRebarTagTypeNames(),
+                    service.GetMraTypeNames(),
+                    service.GetDimensionTypeNames(),
+                    service.GetTitleBlockNames());
+
+                var window = new SlabRebarPlansWindow(vm);
+                var runner = new ExternalEventRunner();
+                var builder = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder();
+                KL.SlabRebar.Core.Plans.SlabRebarPlansPreview lastPreview = null;
+                System.Threading.CancellationTokenSource cts = null;
+
+                window.PreviewRequested += () => runner.Run(app =>
+                {
+                    try
+                    {
+                        var activeDoc = app.ActiveUIDocument.Document;
+                        var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
+                        var items = svc.ScanExistingSlabRebar();
+                        var existingKeys = svc.GetExistingManagedViewKeys();
+                        lastPreview = builder.BuildPreview(items, vm.ToOptions(), existingKeys);
+                        vm.ApplyPreview(lastPreview);
+                        vm.StatusMessage = $"Đã quét {items.Count} bộ thép sàn hiện có.";
+                    }
+                    catch (Exception ex)
+                    {
+                        vm.StatusMessage = $"Lỗi xem trước: {ex.Message}";
+                    }
+                });
+
+                window.GenerateRequested += () => runner.Run(app =>
+                {
+                    try
+                    {
+                        cts?.Cancel();
+                        cts = new System.Threading.CancellationTokenSource();
+                        var activeDoc = app.ActiveUIDocument.Document;
+                        var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
+                        var opts = vm.ToOptions();
+                        var items = svc.ScanExistingSlabRebar();
+                        var preview = builder.BuildPreview(items, opts, svc.GetExistingManagedViewKeys());
+                        vm.ApplyPreview(preview);
+
+                        var report = svc.Execute(preview, opts, (pct, msg) =>
+                        {
+                            vm.ProgressPercent = pct;
+                            vm.StatusMessage = msg;
+                        }, cts.Token);
+
+                        vm.StatusMessage = report.Cancelled
+                            ? "Đã hủy thao tác (rollback an toàn)."
+                            : report.Success
+                                ? $"Hoàn tất: +{report.CreatedViews} view mới, {report.UpdatedViews} cập nhật, +{report.CreatedSheets} sheet, +{report.CreatedTags} tag, bảo toàn {report.PreservedManualTags} tag thủ công."
+                                : $"Lỗi: {string.Join("; ", report.Errors)}";
+                    }
+                    catch (Exception ex)
+                    {
+                        vm.StatusMessage = $"Lỗi tạo bản vẽ: {ex.Message}";
+                    }
+                });
+
+                window.CancelRequested += () => cts?.Cancel();
+                window.Show();
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
         }
     }
 

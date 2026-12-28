@@ -1,0 +1,119 @@
+<Window x:Class="KL.SlabRebar.UI.Views.SlabRebarPlansWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KL Slab Rebar Plans — Bản vẽ thép sàn" Height="680" Width="620"
+        WindowStartupLocation="CenterScreen" Background="#F4F6F9" FontFamily="Segoe UI">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Background="#16324F" CornerRadius="6" Padding="14,10" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="KL STRUCTURE — BẢN VẼ THÉP SÀN" Foreground="White" FontWeight="Bold" FontSize="15"/>
+                <TextBlock Text="Tự động phân loại thép sàn hiện có • Tạo mặt bằng, Tag, Dim, Sheet • Không đổi hình học cốt thép"
+                           Foreground="#CBD5E1" FontSize="11"/>
+            </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="1. Lớp thép tạo mặt bằng" Padding="8" Margin="0,0,0,8">
+                    <WrapPanel>
+                        <CheckBox Content="Thép Dưới (Bottom)" IsChecked="{Binding IncludeBottom}" Margin="0,2,18,2"/>
+                        <CheckBox Content="Thép Trên (Top)" IsChecked="{Binding IncludeTop}" Margin="0,2,18,2"/>
+                        <CheckBox Content="Thép Mũ (Hat)" IsChecked="{Binding IncludeHat}" Margin="0,2,18,2"/>
+                        <CheckBox Content="Lỗ mở (Opening)" IsChecked="{Binding IncludeOpening}" Margin="0,2,0,2"/>
+                    </WrapPanel>
+                </GroupBox>
+
+                <GroupBox Header="2. View Template, Tỷ lệ, Crop &amp; Hiển thị Rebar Set" Padding="8" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="115"/>
+                            <ColumnDefinition Width="110"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="View Template:" VerticalAlignment="Center" Margin="0,4"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding ViewTemplates}" SelectedItem="{Binding SelectedViewTemplate}" Margin="0,4,10,4"/>
+                        <TextBlock Grid.Column="2" Text="Tỷ lệ (1:x):" VerticalAlignment="Center" Margin="0,4"/>
+                        <ComboBox Grid.Column="3" ItemsSource="{Binding Scales}" SelectedItem="{Binding SelectedScale}" Margin="0,4"/>
+
+                        <TextBlock Grid.Row="1" Text="Hiển thị Rebar Set:" VerticalAlignment="Center" Margin="0,4"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding DisplayModes}" SelectedItem="{Binding DisplayMode}" Margin="0,4,10,4"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Text="Crop biên (mm):" VerticalAlignment="Center" Margin="0,4"/>
+                        <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding CropMarginMm}" Margin="0,4"/>
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="3. Tag, MultiReferenceAnnotation &amp; Dimension" Padding="8" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <CheckBox Content="Tạo Rebar Tag" IsChecked="{Binding CreateTags}" Margin="0,3"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TagTypes}" SelectedItem="{Binding SelectedTagType}" IsEnabled="{Binding CreateTags}" Margin="0,3"/>
+
+                        <CheckBox Grid.Row="1" Content="Dùng MRA (nếu có)" IsChecked="{Binding UseMultiReferenceAnnotation}" Margin="0,3"/>
+                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding MraTypes}" SelectedItem="{Binding SelectedMraType}" IsEnabled="{Binding UseMultiReferenceAnnotation}" Margin="0,3"/>
+
+                        <CheckBox Grid.Row="2" Content="Tạo Dimension" IsChecked="{Binding CreateDimensions}" Margin="0,3"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding DimTypes}" SelectedItem="{Binding SelectedDimType}" IsEnabled="{Binding CreateDimensions}" Margin="0,3"/>
+
+                        <CheckBox Grid.Row="3" Grid.ColumnSpan="2" Content="Bảo toàn ghi chú và bố cục đã chỉnh sửa thủ công" IsChecked="{Binding PreserveManualAnnotations}" Margin="0,5,0,2"/>
+                        <CheckBox Grid.Row="4" Grid.ColumnSpan="2" Content="Dựng lại các tag do plugin quản lý (Rebuild Managed Tags)" IsChecked="{Binding RebuildManagedTags}" Margin="0,2"/>
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="4. Sheet &amp; Khung tên (Title Block)" Padding="8" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="85"/>
+                            <ColumnDefinition Width="80"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox Content="Tạo Sheet" IsChecked="{Binding CreateSheets}" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding TitleBlocks}" SelectedItem="{Binding SelectedTitleBlock}" IsEnabled="{Binding CreateSheets}" Margin="0,2,10,2"/>
+                        <TextBlock Grid.Column="2" Text="Tiền tố:" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="3" Text="{Binding SheetPrefix}" IsEnabled="{Binding CreateSheets}" Margin="0,2"/>
+                    </Grid>
+                </GroupBox>
+
+                <GroupBox Header="5. Xem trước kế hoạch &amp; Báo cáo" Padding="8">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" Foreground="#16324F" Margin="0,0,0,4"/>
+                        <ListBox ItemsSource="{Binding PreviewLines}" Height="120" FontFamily="Consolas" FontSize="11"/>
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ProgressBar Grid.Row="2" Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,8,0,4" Foreground="#B45309"/>
+        <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Foreground="#334155" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="BtnPreview" Content="Xem trước" Width="100" Height="32" Margin="0,0,8,0"/>
+            <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="120" Height="32" Margin="0,0,8,0"
+                    Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
+            <Button x:Name="BtnCancel" Content="Hủy / Đóng" Width="90" Height="32" IsCancel="True"/>
+        </StackPanel>
+    </Grid>
+</Window>
