@@ -43,6 +43,13 @@ namespace KL.SlabRebar.Revit2024.Commands
                 var window = new SlabRebarWindow(vm);
                 var runner = new ExternalEventRunner();
                 RebarPlan lastPlan = null;
+                RevitPreviewService previewService = null;
+
+                window.Closed += (_, __) => runner.Run(_ =>
+                {
+                    previewService?.Dispose();
+                    previewService = null;
+                });
 
                 window.PreviewRequested += () => runner.Run(app =>
                 {
@@ -57,11 +64,14 @@ namespace KL.SlabRebar.Revit2024.Commands
                             return;
                         }
 
+                        previewService?.Dispose();
+                        previewService = new RevitPreviewService(activeUiDoc);
+
                         var reader = new RevitSlabGeometryReader(activeUiDoc.Document);
                         var slab = reader.ReadSlab(floor.UniqueId);
                         var useCase = new DrawSlabRebarUseCase(
                             new RevitRebarFactory(activeUiDoc.Document, new RevitRebarRepository(activeUiDoc.Document)),
-                            new RevitPreviewService(activeUiDoc.Document),
+                            previewService,
                             logger);
 
                         lastPlan = useCase.BuildPlan(slab, null, vm.ToBarSpec());
@@ -99,8 +109,10 @@ namespace KL.SlabRebar.Revit2024.Commands
                     var repo = new RevitRebarRepository(activeDoc);
                     var useCase = new DrawSlabRebarUseCase(new RevitRebarFactory(activeDoc, repo), null, logger);
                     var result = useCase.CommitPlan(lastPlan);
+                    if (result.Success)
+                        previewService?.ClearPreview();
                     vm.StatusMessage = result.Success
-                        ? $"Đã tạo {result.CreatedElementIds.Count} đối tượng Rebar."
+                        ? $"Đã tạo {result.CreatedElementIds.Count} bộ Rebar ({result.ActualBarCount} thanh thực tế)."
                         : $"Không thể tạo Rebar: {string.Join("; ", result.Diagnostics.Select(d => d.Message))}";
                 });
 
