@@ -53,10 +53,17 @@ namespace KL.SlabRebar.Revit2024.Commands
                     .OrderBy(n => n)
                     .ToList();
 
+                var detectedShapes = ProjectRebarShapeScanner.Scan(doc);
+
                 var vm = new SlabRebarViewModel();
                 vm.LoadProjectBarTypes(barTypes);
                 vm.LoadProjectRebarShapes(projectShapes);
                 vm.LoadProjectHookTypes(projectHooks);
+                vm.SetDetectedProjectShapes(
+                    detectedShapes.StraightNoHook,
+                    detectedShapes.StraightHook180Both,
+                    detectedShapes.HatTwoLegs90,
+                    detectedShapes.HatOneLeg90);
                 var window = new SlabRebarWindow(vm);
                 var runner = new ExternalEventRunner();
                 List<RebarPlan> lastPlans = new List<RebarPlan>();
@@ -88,6 +95,19 @@ namespace KL.SlabRebar.Revit2024.Commands
                         var slab = reader.ReadSlab(floor.UniqueId);
                         vm.PreviewSlabThicknessMm = slab.ThicknessMm;
 
+                        string clampNote = string.Empty;
+                        if (vm.UsesL1L2 && slab.ThicknessMm > 0)
+                        {
+                            double maxLeg = Math.Floor(Math.Max(0, slab.ThicknessMm - vm.CoverTopMm - vm.CoverBottomMm - vm.DiameterMm));
+                            if (maxLeg >= 20)
+                            {
+                                bool clamped = false;
+                                if (vm.L1Mm > maxLeg) { vm.L1Mm = maxLeg; clamped = true; }
+                                if (vm.L2Mm > maxLeg) { vm.L2Mm = maxLeg; clamped = true; }
+                                if (clamped) clampNote = $" (đã tự co chân mũ L1/L2 ≤ {maxLeg:0} mm theo chiều dày sàn {slab.ThicknessMm:0} mm)";
+                            }
+                        }
+
                         var specs = vm.ToBarSpecs();
                         lastPlans.Clear();
                         var combinedPreview = new RebarPlan
@@ -113,7 +133,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                         }
 
                         previewService.ShowPreview(combinedPreview);
-                        vm.StatusMessage = $"Preview ({specs.Count} lớp): {totalValid} thanh hợp lệ, {totalDiags} chẩn đoán.";
+                        vm.StatusMessage = $"Preview ({specs.Count} lớp, Shape: {vm.SelectedProjectRebarShape}): {totalValid} thanh hợp lệ, {totalDiags} chẩn đoán.{clampNote}";
                     }
                     catch (Autodesk.Revit.Exceptions.OperationCanceledException)
                     {

@@ -200,24 +200,11 @@ namespace SDK_HD.KStruct.Loader
                     try { CopyDirectory(slabModulesSrc, Path.Combine(versionDir, "Resources", "SlabModules")); } catch { }
                 }
 
-                // Clear cached dependencies and load the fresh companion DLLs from this shadow folder
-                // so edits to ANY DLL (Core / Application / UI / Revit2024 / KStruct) take effect together.
+                // Clear cached dependencies and set _currentVersionDir; OnAssemblyResolve lazily
+                // loads each companion DLL at most ONCE per shadow folder (avoiding duplicate
+                // Assembly.LoadFile instances of KL.SlabRebar.Core!).
                 _loadedDependencies.Clear();
                 _currentVersionDir = versionDir;
-                foreach (string depPath in companionPaths)
-                {
-                    try
-                    {
-                        string depName = Path.GetFileNameWithoutExtension(depPath);
-                        if (!string.Equals(depName, "RevitAPI", StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(depName, "RevitAPIUI", StringComparison.OrdinalIgnoreCase))
-                        {
-                            _loadedDependencies[depName] = Assembly.LoadFile(depPath);
-                        }
-                    }
-                    catch { }
-                }
-
                 _currentAssembly = Assembly.LoadFile(shadowDll);
                 _loadedSignature = currentSig;
                 return _currentAssembly;

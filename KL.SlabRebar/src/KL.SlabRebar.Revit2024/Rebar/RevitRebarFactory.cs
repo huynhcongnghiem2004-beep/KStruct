@@ -115,19 +115,41 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                 endHook = ResolveHookType(plan.Spec.HookEndRef, prefer180: false) ?? startHook;
                             }
 
-                            var rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
-                                _doc,
-                                RebarStyle.Standard,
-                                barType,
-                                startHook,
-                                endHook,
-                                host,
-                                barNormal,
-                                anchorCurves,
-                                RebarHookOrientation.Left,
-                                RebarHookOrientation.Left,
-                                useExistingShapeIfPossible: true,
-                                createNewShape: true);
+                            // Prefer matching existing project shapes (M_00, M_01, M_17, M_17A) without creating duplicate shapes;
+                            // fall back to createNewShape=true only if the project template lacks a matching shape.
+                            Autodesk.Revit.DB.Structure.Rebar rebar;
+                            try
+                            {
+                                rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
+                                    _doc,
+                                    RebarStyle.Standard,
+                                    barType,
+                                    startHook,
+                                    endHook,
+                                    host,
+                                    barNormal,
+                                    anchorCurves,
+                                    RebarHookOrientation.Left,
+                                    RebarHookOrientation.Left,
+                                    useExistingShapeIfPossible: true,
+                                    createNewShape: false);
+                            }
+                            catch
+                            {
+                                rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
+                                    _doc,
+                                    RebarStyle.Standard,
+                                    barType,
+                                    startHook,
+                                    endHook,
+                                    host,
+                                    barNormal,
+                                    anchorCurves,
+                                    RebarHookOrientation.Left,
+                                    RebarHookOrientation.Left,
+                                    useExistingShapeIfPossible: true,
+                                    createNewShape: true);
+                            }
 
                             if (rebar == null) continue;
 

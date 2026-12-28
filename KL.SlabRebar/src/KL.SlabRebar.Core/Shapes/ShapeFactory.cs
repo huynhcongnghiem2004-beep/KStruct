@@ -47,13 +47,13 @@ namespace KL.SlabRebar.Core.Shapes
                 return result;
             }
 
-            if (def.UsesL1L2 && (spec.L1Mm <= 0 || spec.L2Mm <= 0))
+            if (def.UsesL1L2 && (spec.L1Mm < 0 || spec.L2Mm < 0 || (spec.L1Mm <= 0 && spec.L2Mm <= 0)))
             {
                 result.Diagnostics.Add(new ReviewResult
                 {
                     Severity = ReviewSeverity.Error,
                     Code = "SHAPE_MISSING_L1L2",
-                    Message = $"Shape '{spec.ShapeKey}' yêu cầu L1 > 0 và L2 > 0."
+                    Message = $"Shape '{spec.ShapeKey}' yêu cầu ít nhất một chân bẻ L1 > 0 hoặc L2 > 0 (và không âm)."
                 });
                 return result;
             }
@@ -93,13 +93,19 @@ namespace KL.SlabRebar.Core.Shapes
 
             if (def.UsesL1L2)
             {
-                var p0 = start + legDir * spec.L1Mm;
                 var p1 = start;
                 var p2 = end;
-                var p3 = end + legDir * spec.L2Mm;
-                result.Curves.Add(new Segment3D(p0, p1));
+                if (spec.L1Mm > 0)
+                {
+                    var p0 = start + legDir * spec.L1Mm;
+                    result.Curves.Add(new Segment3D(p0, p1));
+                }
                 result.Curves.Add(new Segment3D(p1, p2));
-                result.Curves.Add(new Segment3D(p2, p3));
+                if (spec.L2Mm > 0)
+                {
+                    var p3 = end + legDir * spec.L2Mm;
+                    result.Curves.Add(new Segment3D(p2, p3));
+                }
             }
             else if (def.UsesHook && spec.HookLengthMm > 0)
             {

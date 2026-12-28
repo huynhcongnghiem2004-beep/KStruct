@@ -33,13 +33,17 @@ namespace KL.SlabRebar.UI.ViewModels
         private string _selectedHookType = string.Empty;
         private double _diameterMm = 10;
         private double _spacingMm = 200;
-        private double _coverTopMm = 25;
-        private double _coverBottomMm = 25;
+        private double _coverTopMm = 20;
+        private double _coverBottomMm = 20;
         private double _coverSideMm = 25;
-        private double _l1Mm = 100;
-        private double _l2Mm = 100;
+        private double _l1Mm = 50;
+        private double _l2Mm = 50;
         private double _el1Mm = 0;
         private double _el2Mm = 0;
+        private string _autoStraightShape = "M_00";
+        private string _autoHook180Shape = "M_01";
+        private string _autoHatTwoLegsShape = "M_17";
+        private string _autoHatOneLegShape = "M_17A";
         private double _spanLeftMm = 4000;
         private double _spanRightMm = 4000;
         private int _spanDivisorLeft = 4;
@@ -87,19 +91,41 @@ namespace KL.SlabRebar.UI.ViewModels
             }
         }
 
+        public void SetDetectedProjectShapes(string straight, string hook180, string hatTwoLegs, string hatOneLeg)
+        {
+            if (!string.IsNullOrWhiteSpace(straight)) _autoStraightShape = straight;
+            if (!string.IsNullOrWhiteSpace(hook180)) _autoHook180Shape = hook180;
+            if (!string.IsNullOrWhiteSpace(hatTwoLegs)) _autoHatTwoLegsShape = hatTwoLegs;
+            if (!string.IsNullOrWhiteSpace(hatOneLeg)) _autoHatOneLegShape = hatOneLeg;
+            AutoSelectMatchingProjectShape(SelectedShape);
+        }
+
         private void AutoSelectMatchingProjectShape(ShapeKey key)
         {
+            string noHookOption = ProjectHookTypes.FirstOrDefault() ?? string.Empty;
+            string autoShapeOption = ProjectRebarShapes.FirstOrDefault() ?? string.Empty;
+
             if (key == ShapeKey.BottomHook)
             {
-                var m01 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, "M_01", System.StringComparison.OrdinalIgnoreCase));
-                if (m01 != null) SelectedProjectRebarShape = m01;
-                var h180 = ProjectHookTypes.FirstOrDefault(h => h.IndexOf("Standard", System.StringComparison.OrdinalIgnoreCase) >= 0 && h.IndexOf("180", System.StringComparison.OrdinalIgnoreCase) >= 0);
-                if (h180 != null) SelectedHookType = h180;
+                var m01 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, _autoHook180Shape, System.StringComparison.OrdinalIgnoreCase));
+                SelectedProjectRebarShape = m01 ?? autoShapeOption;
+                var h180 = ProjectHookTypes.FirstOrDefault(h => h.IndexOf("Standard", System.StringComparison.OrdinalIgnoreCase) >= 0 && h.IndexOf("180", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                           ?? ProjectHookTypes.FirstOrDefault(h => h.IndexOf("180", System.StringComparison.OrdinalIgnoreCase) >= 0);
+                SelectedHookType = h180 ?? noHookOption;
             }
-            else if (key == ShapeKey.BottomStraight01 || key == ShapeKey.TopStraight)
+            else if (ShapeCatalog.Get(key).UsesL1L2)
             {
-                var m00 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, "M_00", System.StringComparison.OrdinalIgnoreCase));
-                if (m00 != null) SelectedProjectRebarShape = m00;
+                bool twoLegs = _l1Mm > 0 && _l2Mm > 0;
+                string targetHat = twoLegs ? _autoHatTwoLegsShape : _autoHatOneLegShape;
+                var matchedHat = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, targetHat, System.StringComparison.OrdinalIgnoreCase));
+                SelectedProjectRebarShape = matchedHat ?? autoShapeOption;
+                SelectedHookType = noHookOption;
+            }
+            else
+            {
+                var m00 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, _autoStraightShape, System.StringComparison.OrdinalIgnoreCase));
+                SelectedProjectRebarShape = m00 ?? autoShapeOption;
+                SelectedHookType = noHookOption;
             }
         }
 
@@ -140,8 +166,25 @@ namespace KL.SlabRebar.UI.ViewModels
         public double CoverTopMm { get => _coverTopMm; set => SetProperty(ref _coverTopMm, value); }
         public double CoverBottomMm { get => _coverBottomMm; set => SetProperty(ref _coverBottomMm, value); }
         public double CoverSideMm { get => _coverSideMm; set => SetProperty(ref _coverSideMm, value); }
-        public double L1Mm { get => _l1Mm; set => SetProperty(ref _l1Mm, value); }
-        public double L2Mm { get => _l2Mm; set => SetProperty(ref _l2Mm, value); }
+        public double L1Mm
+        {
+            get => _l1Mm;
+            set
+            {
+                if (SetProperty(ref _l1Mm, value) && UsesL1L2)
+                    AutoSelectMatchingProjectShape(SelectedShape);
+            }
+        }
+
+        public double L2Mm
+        {
+            get => _l2Mm;
+            set
+            {
+                if (SetProperty(ref _l2Mm, value) && UsesL1L2)
+                    AutoSelectMatchingProjectShape(SelectedShape);
+            }
+        }
         public double EL1Mm { get => _el1Mm; set => SetProperty(ref _el1Mm, value); }
         public double EL2Mm { get => _el2Mm; set => SetProperty(ref _el2Mm, value); }
         public double SpanLeftMm { get => _spanLeftMm; set => SetProperty(ref _spanLeftMm, value); }

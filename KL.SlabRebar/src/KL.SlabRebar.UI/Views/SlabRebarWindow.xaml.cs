@@ -94,10 +94,16 @@ namespace KL.SlabRebar.UI.Views
             }
             else if (def.UsesL1L2)
             {
-                AddLine(ShapeCanvas, x0, yBar, x0, yBar + legDir * legPx, barColor, 3.0);
-                AddLine(ShapeCanvas, x1, yBar, x1, yBar + legDir * legPx, barColor, 3.0);
-                AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
-                AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
+                if (ViewModel.L1Mm > 0)
+                {
+                    AddLine(ShapeCanvas, x0, yBar, x0, yBar + legDir * legPx, barColor, 3.0);
+                    AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
+                }
+                if (ViewModel.L2Mm > 0)
+                {
+                    AddLine(ShapeCanvas, x1, yBar, x1, yBar + legDir * legPx, barColor, 3.0);
+                    AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
+                }
             }
 
             // Extensions EL1 / EL2
@@ -112,7 +118,10 @@ namespace KL.SlabRebar.UI.Views
                 AddText(ShapeCanvas, $"EL2={ViewModel.EL2Mm:0}", x1 - 4, yBar - 18, "#B45309", 9.5);
             }
 
-            AddText(ShapeCanvas, $"{def.DisplayNameVi} — Ø{ViewModel.DiameterMm:0}a{ViewModel.SpacingMm:0}", 12, 6, "#16324F", 11, bold: true);
+            string projShape = string.IsNullOrWhiteSpace(ViewModel.SelectedProjectRebarShape)
+                ? ""
+                : $" [{ViewModel.SelectedProjectRebarShape}]";
+            AddText(ShapeCanvas, $"{def.DisplayNameVi}{projShape} — Ø{ViewModel.DiameterMm:0}a{ViewModel.SpacingMm:0}", 12, 6, "#16324F", 10.5, bold: true);
             string posBadge = isTop ? "LỚP TRÊN (TOP)" : "LỚP DƯỚI (BOTTOM)";
             AddText(ShapeCanvas, posBadge, w - 120, h - 18, isTop ? "#DC2626" : "#2563EB", 9.5, bold: true);
         }

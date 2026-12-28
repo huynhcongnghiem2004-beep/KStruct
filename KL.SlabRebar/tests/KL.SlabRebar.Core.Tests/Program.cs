@@ -299,8 +299,12 @@ namespace KL.SlabRebar.Core.Tests
             AssertTrue(!needsSpec.IsValid && needsSpec.Diagnostics.Any(d => d.Code == "SHAPE_NEEDS_SPEC"), "NEEDS_SPEC must block unapproved shape");
 
             var noL = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(1000, 0, 120)), Vector3D.UnitZ,
-                new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 0, L2Mm = 80 }, 150);
-            AssertTrue(!noL.IsValid, "Missing L1 must fail");
+                new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 0, L2Mm = 0 }, 150);
+            AssertTrue(!noL.IsValid, "Missing both L1 and L2 must fail");
+
+            var oneLeg = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(1000, 0, 120)), Vector3D.UnitZ,
+                new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 0, L2Mm = 60, CoverTopMm = 20, CoverBottomMm = 20, ModelDiameterMm = 10 }, 150);
+            AssertTrue(oneLeg.IsValid && oneLeg.Curves.Count == 2, "1-leg L-hat (M_17A) must build 2 segments");
 
             var tooTall = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(1000, 0, 120)), Vector3D.UnitZ,
                 new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 200, L2Mm = 80, CoverTopMm = 25, CoverBottomMm = 25, ModelDiameterMm = 10 }, 150);
