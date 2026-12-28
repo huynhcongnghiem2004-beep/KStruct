@@ -99,11 +99,11 @@ namespace SDK_HD.KStruct
                 Add(slabMenu, dll, "KStruct_DeleteManagedSlabModules", "Xóa module sàn KStruct đã tạo", typeof(global::SDK_HD.KStruct.NativeRebar.DeleteManagedSlabModulesCommand), "Settings");
                 Add(slabMenu, dll, "KStruct_CreateSlabRebarDocs", "Xuất hồ sơ thép sàn", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSlabRebarDocsCommand), "Floor");
                 slabMenu.AddSeparator();
-                Add(slabMenu, dll, "KStruct_KLSlabRebarClassic", "KL Slab Rebar 3.0 (Classic)", typeof(global::KL.SlabRebar.Revit2024.Commands.SlabRebarCommand), "Floor");
-                Add(slabMenu, dll, "KStruct_KLSlabRebarPanelManager", "KL Panel Manager (Auto Panel)", typeof(global::KL.SlabRebar.Revit2024.Commands.PanelManagerCommand), "Floor");
-                Add(slabMenu, dll, "KStruct_KLSlabRebarReview", "KL Review (Kiểm tra thép sàn)", typeof(global::KL.SlabRebar.Revit2024.Commands.ReviewCommand), "Settings");
-                Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "KL Shop Drawing 3.0 (BBS/Sheet)", typeof(global::KL.SlabRebar.Revit2024.Commands.ShopDrawingCommand), "Floor");
-                Add(slabMenu, dll, "KStruct_KLSlabRebarSettings", "KL Slab Rebar Settings", typeof(global::KL.SlabRebar.Revit2024.Commands.SettingsCommand), "Settings");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarClassic", "KL Slab Rebar 3.0 (Classic)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarClassicWrapperCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarPanelManager", "KL Panel Manager (Auto Panel)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarPanelManagerWrapperCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarReview", "KL Review (Kiểm tra thép sàn)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarReviewWrapperCommand), "Settings");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "KL Shop Drawing 3.0 (BBS/Sheet)", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarShopDrawingWrapperCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_KLSlabRebarSettings", "KL Slab Rebar Settings", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarSettingsWrapperCommand), "Settings");
 
                 var wallStairMenu = Pulldown(slabWallPanel, "KStruct_WallStairRebarMenu", "Tường &\nThang", "KStruct_ReinforceStraightWall", "RebarColumnV3", "KStruct - Cốt thép tường, bổ trụ, tường chắn & cầu thang");
                 Add(wallStairMenu, dll, "KStruct_ReinforceStraightWall", "Cốt thép tường thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightWallCommand), "RebarColumnV3");
