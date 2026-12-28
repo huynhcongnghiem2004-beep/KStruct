@@ -190,6 +190,8 @@ namespace KL.SlabRebar.UI.ViewModels
                 L2Mm = L2Mm,
                 EL1Mm = EL1Mm,
                 EL2Mm = EL2Mm,
+                // Default 60mm end bend leg for BottomHook (M_01) when not explicitly overridden.
+                HookLengthMm = SelectedShape == ShapeKey.BottomHook ? 60.0 : 0.0,
                 LayerOrder = layerOrder,
                 PerpendicularBarDiameterMm = perpDiaMm,
                 ExtensionMode = ExtensionMode,

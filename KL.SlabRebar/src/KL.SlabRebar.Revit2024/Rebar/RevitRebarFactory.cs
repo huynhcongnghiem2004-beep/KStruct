@@ -90,10 +90,25 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                             XYZ barNormal = ComputeCurvePlaneNormal(anchorCurves);
 
-                            // Resolve real Revit HookTypes for hook shapes (e.g. BottomHook).
+                            // BottomHook maps to project RebarShape "M_01" (bent legs at both ends, no extra hook).
                             RebarHookType startHook = null;
                             RebarHookType endHook = null;
-                            if (KL.SlabRebar.Core.Shapes.ShapeCatalog.Get(plan.Spec.ShapeKey).UsesHook)
+                            if (plan.Spec.ShapeKey == ShapeKey.BottomHook && anchorCurves.Count == 1)
+                            {
+                                // Ensure M_01 bent-leg geometry is used even if HookLengthMm wasn't provided.
+                                XYZ p0 = anchorCurves[0].GetEndPoint(0);
+                                XYZ p1 = anchorCurves[0].GetEndPoint(1);
+                                double legFeet = UnitConverter.MmToFeet(plan.Spec.HookLengthMm > 0 ? plan.Spec.HookLengthMm : 60.0);
+                                anchorCurves = new List<Curve>
+                                {
+                                    Line.CreateBound(p0 + XYZ.BasisZ * legFeet, p0),
+                                    Line.CreateBound(p0, p1),
+                                    Line.CreateBound(p1, p1 + XYZ.BasisZ * legFeet)
+                                };
+                                barNormal = ComputeCurvePlaneNormal(anchorCurves);
+                            }
+                            else if (plan.Spec.ShapeKey != ShapeKey.BottomHook &&
+                                     KL.SlabRebar.Core.Shapes.ShapeCatalog.Get(plan.Spec.ShapeKey).UsesHook)
                             {
                                 startHook = ResolveHookType(plan.Spec.HookStartRef);
                                 endHook = ResolveHookType(plan.Spec.HookEndRef) ?? startHook;

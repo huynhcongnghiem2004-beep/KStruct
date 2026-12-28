@@ -35,12 +35,12 @@ namespace KL.SlabRebar.Core.Shapes
                 [ShapeKey.BottomHook] = new ShapeDefinition
                 {
                     Key = ShapeKey.BottomHook,
-                    DisplayNameVi = "Thép dưới móc hai đầu",
-                    DisplayNameEn = "Bottom Hook",
+                    DisplayNameVi = "Thép dưới móc hai đầu (M_01)",
+                    DisplayNameEn = "Bottom Hook (M_01)",
                     UsesHook = true,
                     DefaultPosition = BarPosition.Bottom,
                     ApprovalStatus = ShapeApprovalStatus.ApprovedForPreview,
-                    Notes = "Móc 90/180 độ theo HookType được kỹ sư phê duyệt."
+                    Notes = "Nhận diện Revit RebarShape M_01 (chân bẻ/móc 2 đầu)."
                 },
                 [ShapeKey.BottomStraight01] = new ShapeDefinition
                 {
