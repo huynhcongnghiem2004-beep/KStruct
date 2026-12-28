@@ -13,9 +13,13 @@ namespace KL.SlabRebar.UI.Views
 
         public SlabRebarPlansWindow(SlabRebarPlansViewModel viewModel)
         {
-            InitializeComponent();
+            WpfHotReloadHelper.LoadComponentSafe(this, "views/slabrebarplanswindow.baml", InitializeComponent);
             ViewModel = viewModel ?? new SlabRebarPlansViewModel();
             DataContext = ViewModel;
+
+            BtnPreview = (System.Windows.Controls.Button)FindName("BtnPreview");
+            BtnGenerate = (System.Windows.Controls.Button)FindName("BtnGenerate");
+            BtnCancel = (System.Windows.Controls.Button)FindName("BtnCancel");
 
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
             BtnGenerate.Click += (_, __) => GenerateRequested?.Invoke();

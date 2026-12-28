@@ -19,9 +19,18 @@ namespace KL.SlabRebar.UI.Views
 
         public SlabRebarWindow(SlabRebarViewModel viewModel)
         {
-            InitializeComponent();
+            WpfHotReloadHelper.LoadComponentSafe(this, "views/slabrebarwindow.baml", InitializeComponent);
             ViewModel = viewModel ?? new SlabRebarViewModel();
             DataContext = ViewModel;
+
+            BtnPreview = (Button)FindName("BtnPreview");
+            BtnCreate = (Button)FindName("BtnCreate");
+            BtnDetectPanels = (Button)FindName("BtnDetectPanels");
+            BtnReview = (Button)FindName("BtnReview");
+            BtnClose = (Button)FindName("BtnClose");
+            ShapeCanvas = (Canvas)FindName("ShapeCanvas");
+            SectionCanvas = (Canvas)FindName("SectionCanvas");
+            PlanCanvas = (Canvas)FindName("PlanCanvas");
 
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
             BtnCreate.Click += (_, __) => CreateRequested?.Invoke();

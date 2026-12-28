@@ -1,0 +1,70 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Resources;
+using System.Windows;
+using System.Windows.Baml2006;
+using System.Xaml;
+
+namespace KL.SlabRebar.UI.Views
+{
+    /// <summary>
+    /// Loads a Window's compiled BAML directly from the Window's own Assembly instance
+    /// so Hot-Reload (multiple Assembly.LoadFile copies of the same AssemblyName/Version)
+    /// never fails with "does not have a resource identified by the URI".
+    /// </summary>
+    internal static class WpfHotReloadHelper
+    {
+        public static void LoadComponentSafe(Window target, string bamlResourceKey, Action standardInit)
+        {
+            try
+            {
+                standardInit();
+            }
+            catch (IOException)
+            {
+                LoadBamlFromOwnAssembly(target, bamlResourceKey);
+            }
+        }
+
+        private static void LoadBamlFromOwnAssembly(Window target, string bamlResourceKey)
+        {
+            var asm = target.GetType().Assembly;
+            string resName = asm.GetName().Name + ".g.resources";
+            using (var resStream = asm.GetManifestResourceStream(resName))
+            {
+                if (resStream == null)
+                    throw new IOException($"Cannot find embedded resource stream '{resName}' in assembly '{asm.FullName}'.");
+
+                using (var reader = new ResourceReader(resStream))
+                {
+                    Stream bamlStream = null;
+                    foreach (DictionaryEntry entry in reader)
+                    {
+                        if (string.Equals((string)entry.Key, bamlResourceKey, StringComparison.OrdinalIgnoreCase))
+                        {
+                            bamlStream = entry.Value as Stream;
+                            break;
+                        }
+                    }
+
+                    if (bamlStream == null)
+                        throw new IOException($"Cannot find BAML '{bamlResourceKey}' inside '{resName}'.");
+
+                    var settings = new XamlReaderSettings { LocalAssembly = asm };
+                    using (var bamlReader = new Baml2006Reader(bamlStream, settings))
+                    {
+                        var writerSettings = new XamlObjectWriterSettings { RootObjectInstance = target };
+                        using (var writer = new XamlObjectWriter(bamlReader.SchemaContext, writerSettings))
+                        {
+                            while (bamlReader.Read())
+                            {
+                                writer.WriteNode(bamlReader);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

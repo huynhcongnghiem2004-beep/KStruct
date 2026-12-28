@@ -6,6 +6,9 @@
     <AssemblyName>KL.SlabRebar.UI</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Xaml" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\KL.SlabRebar.Core\KL.SlabRebar.Core.csproj" />
     <ProjectReference Include="..\KL.SlabRebar.Application\KL.SlabRebar.Application.csproj" />
   </ItemGroup>
