@@ -120,7 +120,7 @@ namespace SDK_HD.KStruct.Loader
         private static Assembly _currentAssembly;
         private static string _currentVersionDir;
         private static readonly Dictionary<string, Assembly> _loadedDependencies = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
-        private static DateTime _loadedWriteTimeUtc = DateTime.MinValue;
+        private static string _loadedSignature = string.Empty;
         private static string _shadowRoot;
 
         internal static string TargetDllPath { get; private set; }
@@ -161,30 +161,37 @@ namespace SDK_HD.KStruct.Loader
                 if (!File.Exists(TargetDllPath))
                     return _currentAssembly;
 
-                DateTime writeTime = File.GetLastWriteTimeUtc(TargetDllPath);
-                if (_currentAssembly != null && writeTime <= _loadedWriteTimeUtc)
+                string sourceDir = Path.GetDirectoryName(TargetDllPath);
+                string currentSig = ComputeDirectorySignature(sourceDir);
+                if (_currentAssembly != null && string.Equals(currentSig, _loadedSignature, StringComparison.Ordinal))
                     return _currentAssembly;
 
-                string versionDir = Path.Combine(_shadowRoot, "v_" + writeTime.Ticks + "_" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                string versionDir = Path.Combine(_shadowRoot, "v_" + DateTime.UtcNow.Ticks + "_" + Guid.NewGuid().ToString("N").Substring(0, 6));
                 Directory.CreateDirectory(versionDir);
 
                 string shadowDll = Path.Combine(versionDir, "KStruct.dll");
                 File.Copy(TargetDllPath, shadowDll, overwrite: true);
 
-                string sourceDir = Path.GetDirectoryName(TargetDllPath);
-                string sourcePdb = Path.Combine(sourceDir, "KStruct.pdb");
-                if (File.Exists(sourcePdb))
+                // Copy ALL companion DLLs and PDBs (e.g. KL.SlabRebar.*.dll, any future plugin DLLs)
+                // into the same isolated shadow directory.
+                var companionPaths = new List<string>();
+                foreach (string depFile in Directory.GetFiles(sourceDir, "*.pdb"))
                 {
-                    try { File.Copy(sourcePdb, Path.Combine(versionDir, "KStruct.pdb"), overwrite: true); } catch { }
+                    try { File.Copy(depFile, Path.Combine(versionDir, Path.GetFileName(depFile)), overwrite: true); } catch { }
                 }
 
-                // Copy companion DLLs (e.g. KL.SlabRebar.*.dll) so shadow-loaded KStruct.dll can resolve them.
                 foreach (string depDll in Directory.GetFiles(sourceDir, "*.dll"))
                 {
                     string fileName = Path.GetFileName(depDll);
                     if (string.Equals(fileName, "KStruct.dll", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    try { File.Copy(depDll, Path.Combine(versionDir, fileName), overwrite: true); } catch { }
+                    string dest = Path.Combine(versionDir, fileName);
+                    try
+                    {
+                        File.Copy(depDll, dest, overwrite: true);
+                        companionPaths.Add(dest);
+                    }
+                    catch { }
                 }
 
                 string slabModulesSrc = Path.Combine(sourceDir, "Resources", "SlabModules");
@@ -193,12 +200,41 @@ namespace SDK_HD.KStruct.Loader
                     try { CopyDirectory(slabModulesSrc, Path.Combine(versionDir, "Resources", "SlabModules")); } catch { }
                 }
 
+                // Clear cached dependencies and load the fresh companion DLLs from this shadow folder
+                // so edits to ANY DLL (Core / Application / UI / Revit2024 / KStruct) take effect together.
                 _loadedDependencies.Clear();
                 _currentVersionDir = versionDir;
+                foreach (string depPath in companionPaths)
+                {
+                    try
+                    {
+                        string depName = Path.GetFileNameWithoutExtension(depPath);
+                        if (!string.Equals(depName, "RevitAPI", StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(depName, "RevitAPIUI", StringComparison.OrdinalIgnoreCase))
+                        {
+                            _loadedDependencies[depName] = Assembly.LoadFile(depPath);
+                        }
+                    }
+                    catch { }
+                }
+
                 _currentAssembly = Assembly.LoadFile(shadowDll);
-                _loadedWriteTimeUtc = writeTime;
+                _loadedSignature = currentSig;
                 return _currentAssembly;
             }
+        }
+
+        private static string ComputeDirectorySignature(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return string.Empty;
+            var entries = Directory.GetFiles(dir, "*.dll")
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .Select(p =>
+                {
+                    var fi = new FileInfo(p);
+                    return fi.Name + ":" + fi.Length + ":" + fi.LastWriteTimeUtc.Ticks;
+                });
+            return string.Join("|", entries);
         }
 
         internal static string BuildProxyAssembly(Assembly kstructAsm, out Dictionary<string, string> proxyMap)
