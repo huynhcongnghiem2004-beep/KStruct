@@ -1,7 +1,7 @@
 # Progress Tracker — KL Slab Rebar 3.0
 
-**Current Version:** `3.0.0-preview.1`  
-**Branch:** `feat/kl-slab-rebar-3.0` (from `origin/main`)  
+**Current Version:** `3.0.0-preview.1`
+**Branch:** `feat/kl-slab-rebar-3.0` (from `origin/main`)
 **Last Updated:** 2026-12-28
 
 ## Milestone Checklist
