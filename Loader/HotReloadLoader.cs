@@ -118,6 +118,8 @@ namespace SDK_HD.KStruct.Loader
         private static readonly object Sync = new object();
         private static bool _initialized;
         private static Assembly _currentAssembly;
+        private static string _currentVersionDir;
+        private static readonly Dictionary<string, Assembly> _loadedDependencies = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
         private static DateTime _loadedWriteTimeUtc = DateTime.MinValue;
         private static string _shadowRoot;
 
@@ -176,12 +178,23 @@ namespace SDK_HD.KStruct.Loader
                     try { File.Copy(sourcePdb, Path.Combine(versionDir, "KStruct.pdb"), overwrite: true); } catch { }
                 }
 
+                // Copy companion DLLs (e.g. KL.SlabRebar.*.dll) so shadow-loaded KStruct.dll can resolve them.
+                foreach (string depDll in Directory.GetFiles(sourceDir, "*.dll"))
+                {
+                    string fileName = Path.GetFileName(depDll);
+                    if (string.Equals(fileName, "KStruct.dll", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try { File.Copy(depDll, Path.Combine(versionDir, fileName), overwrite: true); } catch { }
+                }
+
                 string slabModulesSrc = Path.Combine(sourceDir, "Resources", "SlabModules");
                 if (Directory.Exists(slabModulesSrc))
                 {
                     try { CopyDirectory(slabModulesSrc, Path.Combine(versionDir, "Resources", "SlabModules")); } catch { }
                 }
 
+                _loadedDependencies.Clear();
+                _currentVersionDir = versionDir;
                 _currentAssembly = Assembly.LoadFile(shadowDll);
                 _loadedWriteTimeUtc = writeTime;
                 return _currentAssembly;
@@ -261,6 +274,23 @@ namespace SDK_HD.KStruct.Loader
                 return _currentAssembly;
             if (string.Equals(requested, "KStruct.Loader", StringComparison.OrdinalIgnoreCase))
                 return Assembly.GetExecutingAssembly();
+
+            lock (Sync)
+            {
+                if (_loadedDependencies.TryGetValue(requested, out Assembly cached))
+                    return cached;
+
+                if (!string.IsNullOrEmpty(_currentVersionDir))
+                {
+                    string candidate = Path.Combine(_currentVersionDir, requested + ".dll");
+                    if (File.Exists(candidate))
+                    {
+                        Assembly loaded = Assembly.LoadFile(candidate);
+                        _loadedDependencies[requested] = loaded;
+                        return loaded;
+                    }
+                }
+            }
             return null;
         }
 
