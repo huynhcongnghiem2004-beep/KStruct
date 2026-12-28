@@ -17,14 +17,10 @@ namespace KL.SlabRebar.UI.Views
     {
         public static void LoadComponentSafe(Window target, string bamlResourceKey, Action standardInit)
         {
-            try
-            {
-                standardInit();
-            }
-            catch (IOException)
-            {
-                LoadBamlFromOwnAssembly(target, bamlResourceKey);
-            }
+            // Always load BAML straight from the Window's own Assembly instance.
+            // Never call Application.LoadComponent(uri) because under Hot-Reload CLR/WPF
+            // resolves "/KL.SlabRebar.UI;V3.0.0.0;component/..." against the FIRST loaded copy!
+            LoadBamlFromOwnAssembly(target, bamlResourceKey);
         }
 
         private static void LoadBamlFromOwnAssembly(Window target, string bamlResourceKey)
