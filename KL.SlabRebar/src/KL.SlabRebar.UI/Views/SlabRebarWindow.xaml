@@ -1,7 +1,7 @@
 <Window x:Class="KL.SlabRebar.UI.Views.SlabRebarWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KL Slab Rebar 3.0 — Classic (PREVIEW)" Height="600" Width="880"
+        Title="Tạo thép sàn 3.0 — KL STRUCTURE" Height="640" Width="900"
         WindowStartupLocation="CenterScreen" Background="#F5F7FA" FontFamily="Segoe UI">
     <Grid Margin="14">
         <Grid.RowDefinitions>
@@ -13,123 +13,167 @@
 
         <Border Background="#16324F" CornerRadius="6" Padding="12,8" Margin="0,0,0,10">
             <StackPanel>
-                <TextBlock Text="KL STRUCTURE — SLAB REBAR" Foreground="White" FontWeight="Bold" FontSize="14"/>
-                <TextBlock Text="Bố trí thép sàn phương X / Y / Cả 2 phương • Mô phỏng hình dạng &amp; mặt cắt Revit trực quan" Foreground="#CBD5E1" FontSize="11"/>
+                <TextBlock Text="KL STRUCTURE — TẠO THÉP SÀN 3.0" Foreground="White" FontWeight="Bold" FontSize="14"/>
+                <TextBlock Text="Hợp nhất Classic (X / Y / X+Y) • Auto Panel • Review &amp; Thiết lập • Mô phỏng Revit trực quan" Foreground="#CBD5E1" FontSize="11"/>
             </StackPanel>
         </Border>
 
-        <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="410"/>
-                <ColumnDefinition Width="12"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+        <TabControl Grid.Row="1" Background="Transparent" BorderThickness="0">
+            <!-- TAB 1: Classic -->
+            <TabItem Header="  1. Bố trí thép (Classic)  ">
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="410"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
-            <!-- Left Column: Parameters -->
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <GroupBox Header="Hình dạng &amp; Loại thép" Padding="8" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="125"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Bar Type (Revit):" VerticalAlignment="Center" Margin="0,3"/>
-                            <ComboBox Grid.Column="1" ItemsSource="{Binding BarTypes}" SelectedItem="{Binding SelectedBarType}" Margin="0,3"/>
-                            <TextBlock Grid.Row="1" Text="Shape:" VerticalAlignment="Center" Margin="0,3"/>
-                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Shapes}" SelectedValue="{Binding SelectedShape}" SelectedValuePath="Key" DisplayMemberPath="DisplayNameVi" Margin="0,3"/>
-                            <TextBlock Grid.Row="2" Text="Phương rải:" VerticalAlignment="Center" Margin="0,3"/>
-                            <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding DirectionOptions}" SelectedValue="{Binding DirectionOption}" SelectedValuePath="Value" DisplayMemberPath="DisplayName" Margin="0,3"/>
-                            <TextBlock Grid.Row="3" Text="Đường kính (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding DiameterMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-                            <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding ShapeWarning}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                        </Grid>
+                    <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <GroupBox Header="Hình dạng &amp; Loại thép" Padding="8" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Bar Type (Revit):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding BarTypes}" SelectedItem="{Binding SelectedBarType}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="1" Text="Shape:" VerticalAlignment="Center" Margin="0,3"/>
+                                    <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Shapes}" SelectedValue="{Binding SelectedShape}" SelectedValuePath="Key" DisplayMemberPath="DisplayNameVi" Margin="0,3"/>
+                                    <TextBlock Grid.Row="2" Text="Phương rải:" VerticalAlignment="Center" Margin="0,3"/>
+                                    <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding DirectionOptions}" SelectedValue="{Binding DirectionOption}" SelectedValuePath="Value" DisplayMemberPath="DisplayName" Margin="0,3"/>
+                                    <TextBlock Grid.Row="3" Text="Đường kính (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding DiameterMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding ShapeWarning}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <GroupBox Header="Bước rải &amp; Cover (mm)" Padding="8" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="115"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="85"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Bước rải a (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Column="1" Text="{Binding SpacingMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,8,3"/>
+                                    <TextBlock Grid.Column="2" Text="Cover trên:" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Column="3" Text="{Binding CoverTopMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="1" Text="Cover đáy (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CoverBottomMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,8,3"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="Cover cạnh:" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding CoverSideMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
+                                </Grid>
+                            </GroupBox>
+
+                            <GroupBox Header="Tham số hình dạng (L1/L2, EL1/EL2)" Padding="8" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="90"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="L1 (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Column="1" Text="{Binding L1Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesL1L2}" Margin="0,3,8,3"/>
+                                    <TextBlock Grid.Column="2" Text="L2 (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Column="3" Text="{Binding L2Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesL1L2}" Margin="0,3"/>
+                                    <TextBlock Grid.Row="1" Text="EL1 (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EL1Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesEL1}" Margin="0,3,8,3"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="2" Text="EL2 (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                                    <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding EL2Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesEL2}" Margin="0,3"/>
+                                </Grid>
+                            </GroupBox>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="140"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="140"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <GroupBox Grid.Row="0" Header="Nhận diện hình dạng thép (Live Shape)">
+                            <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
+                                <Canvas x:Name="ShapeCanvas" ClipToBounds="True"/>
+                            </Border>
+                        </GroupBox>
+
+                        <GroupBox Grid.Row="2" Header="Mô phỏng mặt cắt sàn Revit (Cover &amp; Lớp X/Y)">
+                            <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
+                                <Canvas x:Name="SectionCanvas" ClipToBounds="True"/>
+                            </Border>
+                        </GroupBox>
+
+                        <GroupBox Grid.Row="4" Header="Mô phỏng mặt bằng rải thép (Plan Preview)">
+                            <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
+                                <Canvas x:Name="PlanCanvas" ClipToBounds="True"/>
+                            </Border>
+                        </GroupBox>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 2: Auto Panel -->
+            <TabItem Header="  2. Auto Panel (Ô sàn)  ">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button x:Name="BtnDetectPanels" Content="Quét ô sàn theo tầng" Width="160" Height="32"
+                                Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
+                        <TextBlock Text="Chỉ lọc dầm cùng cao độ sàn (loại bỏ dầm tầng khác)." VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#475569"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding PanelSummaryText}" FontWeight="SemiBold" Foreground="#16324F" Margin="0,0,0,6"/>
+                    <ListBox Grid.Row="2" ItemsSource="{Binding DetectedPanelLines}" FontFamily="Consolas" FontSize="12"/>
+                </Grid>
+            </TabItem>
+
+            <!-- TAB 3: Review & Settings -->
+            <TabItem Header="  3. Kiểm tra &amp; Thiết lập  ">
+                <Grid Margin="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button x:Name="BtnReview" Content="Kiểm tra cover &amp; va chạm" Width="190" Height="32"
+                                Background="#B45309" Foreground="White" FontWeight="SemiBold"/>
+                        <TextBlock Text="Rà soát toàn bộ kế hoạch preview gần nhất và mô hình sàn." VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#475569"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding ReviewSummaryText}" FontWeight="SemiBold" Foreground="#16324F" Margin="0,0,0,6"/>
+                    <ListBox Grid.Row="2" ItemsSource="{Binding ReviewLines}" FontFamily="Consolas" FontSize="11"/>
+                    <GroupBox Grid.Row="3" Header="Thông số mặc định hiện hành" Padding="8" Margin="0,10,0,0">
+                        <TextBlock Text="Mật độ thép ước tính: 7850 kg/m³ • Bước làm tròn EL: 50 mm • Đơn vị nội bộ: mm (chuyển đổi chính xác tại adapter Revit)."
+                                   Foreground="#334155" FontSize="11"/>
                     </GroupBox>
-
-                    <GroupBox Header="Bước rải &amp; Cover (mm)" Padding="8" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="115"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="85"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="Bước rải a (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Column="1" Text="{Binding SpacingMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,8,3"/>
-                            <TextBlock Grid.Column="2" Text="Cover trên:" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Column="3" Text="{Binding CoverTopMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-                            <TextBlock Grid.Row="1" Text="Cover đáy (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CoverBottomMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3,8,3"/>
-                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Cover cạnh:" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding CoverSideMm, UpdateSourceTrigger=PropertyChanged}" Margin="0,3"/>
-                        </Grid>
-                    </GroupBox>
-
-                    <GroupBox Header="Tham số hình dạng (L1/L2, EL1/EL2)" Padding="8" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="90"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="80"/>
-                                <ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <TextBlock Text="L1 (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Column="1" Text="{Binding L1Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesL1L2}" Margin="0,3,8,3"/>
-                            <TextBlock Grid.Column="2" Text="L2 (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Column="3" Text="{Binding L2Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesL1L2}" Margin="0,3"/>
-                            <TextBlock Grid.Row="1" Text="EL1 (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding EL1Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesEL1}" Margin="0,3,8,3"/>
-                            <TextBlock Grid.Row="1" Grid.Column="2" Text="EL2 (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                            <TextBox Grid.Row="1" Grid.Column="3" Text="{Binding EL2Mm, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding UsesEL2}" Margin="0,3"/>
-                        </Grid>
-                    </GroupBox>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- Right Column: Live Shape Recognition & Revit Simulation -->
-            <Grid Grid.Column="2">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="140"/>
-                    <RowDefinition Height="10"/>
-                    <RowDefinition Height="140"/>
-                    <RowDefinition Height="10"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <GroupBox Grid.Row="0" Header="Nhận diện hình dạng thép (Live Shape)">
-                    <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
-                        <Canvas x:Name="ShapeCanvas" ClipToBounds="True"/>
-                    </Border>
-                </GroupBox>
-
-                <GroupBox Grid.Row="2" Header="Mô phỏng mặt cắt sàn Revit (Cover &amp; Lớp X/Y)">
-                    <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
-                        <Canvas x:Name="SectionCanvas" ClipToBounds="True"/>
-                    </Border>
-                </GroupBox>
-
-                <GroupBox Grid.Row="4" Header="Mô phỏng mặt bằng rải thép (Plan Preview)">
-                    <Border Background="#FFFFFF" CornerRadius="4" Margin="2">
-                        <Canvas x:Name="PlanCanvas" ClipToBounds="True"/>
-                    </Border>
-                </GroupBox>
-            </Grid>
-        </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
 
         <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" Foreground="#334155" FontSize="11" Margin="0,6"/>
 

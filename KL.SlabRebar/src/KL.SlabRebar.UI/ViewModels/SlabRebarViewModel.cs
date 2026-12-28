@@ -44,6 +44,14 @@ namespace KL.SlabRebar.UI.ViewModels
         private int _spanDivisorRight = 4;
         private string _statusMessage = "Sẵn sàng.";
         private double _previewSlabThicknessMm = 120;
+        private string _panelSummaryText = "Chưa quét ô sàn. Nhấn 'Quét ô sàn' để nhận diện tự động theo cao độ sàn.";
+        private string _reviewSummaryText = "Chưa kiểm tra. Nhấn 'Xem trước' hoặc 'Kiểm tra' để rà soát cover & va chạm.";
+
+        public ObservableCollection<string> DetectedPanelLines { get; } = new ObservableCollection<string>();
+        public ObservableCollection<string> ReviewLines { get; } = new ObservableCollection<string>();
+
+        public string PanelSummaryText { get => _panelSummaryText; set => SetProperty(ref _panelSummaryText, value); }
+        public string ReviewSummaryText { get => _reviewSummaryText; set => SetProperty(ref _reviewSummaryText, value); }
 
         public ObservableCollection<string> BarTypes { get; } = new ObservableCollection<string>();
         public ObservableCollection<ShapeDefinition> Shapes { get; } = new ObservableCollection<ShapeDefinition>(ShapeCatalog.All);

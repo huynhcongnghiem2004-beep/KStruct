@@ -14,6 +14,8 @@ namespace KL.SlabRebar.UI.Views
         public SlabRebarViewModel ViewModel { get; }
         public event Action PreviewRequested;
         public event Action CreateRequested;
+        public event Action DetectPanelsRequested;
+        public event Action ReviewRequested;
 
         public SlabRebarWindow(SlabRebarViewModel viewModel)
         {
@@ -23,6 +25,8 @@ namespace KL.SlabRebar.UI.Views
 
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
             BtnCreate.Click += (_, __) => CreateRequested?.Invoke();
+            BtnDetectPanels.Click += (_, __) => DetectPanelsRequested?.Invoke();
+            BtnReview.Click += (_, __) => ReviewRequested?.Invoke();
             BtnClose.Click += (_, __) => Close();
 
             ViewModel.PropertyChanged += (_, __) => RedrawAll();

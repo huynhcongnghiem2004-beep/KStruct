@@ -161,6 +161,66 @@ namespace KL.SlabRebar.Revit2024.Commands
                         : $"Tạo {totalSets} bộ ({totalBars} thanh); lỗi: {string.Join("; ", errors)}";
                 });
 
+                window.DetectPanelsRequested += () => runner.Run(app =>
+                {
+                    try
+                    {
+                        var activeUiDoc = app.ActiveUIDocument;
+                        var floorRef = activeUiDoc.Selection.PickObject(ObjectType.Element, "Chọn sàn để nhận diện ô sàn (Panel)");
+                        var floor = activeUiDoc.Document.GetElement(floorRef) as Floor;
+                        if (floor == null)
+                        {
+                            vm.PanelSummaryText = "Đối tượng được chọn không phải Floor.";
+                            return;
+                        }
+
+                        var reader = new RevitSlabGeometryReader(activeUiDoc.Document);
+                        var slab = reader.ReadSlab(floor.UniqueId);
+                        var detector = new RevitPanelDetector(activeUiDoc.Document);
+                        var panels = detector.DetectPanels(slab);
+
+                        vm.DetectedPanelLines.Clear();
+                        foreach (var p in panels)
+                            vm.DetectedPanelLines.Add($"{p.Label}: {p.SpanXMm:0}×{p.SpanYMm:0} mm ({p.AreaMm2 / 1e6:F2} m²) {(p.ReviewRequired ? "[REVIEW]" : "")}");
+
+                        vm.PanelSummaryText = $"Host '{floor.Name}': nhận diện {panels.Count} ô sàn (đã lọc dầm theo cao độ Z).";
+                        vm.StatusMessage = vm.PanelSummaryText;
+                    }
+                    catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+                    {
+                        vm.StatusMessage = "Đã hủy chọn sàn.";
+                    }
+                    catch (Exception ex)
+                    {
+                        vm.PanelSummaryText = $"Lỗi quét ô sàn: {ex.Message}";
+                    }
+                });
+
+                window.ReviewRequested += () => runner.Run(app =>
+                {
+                    vm.ReviewLines.Clear();
+                    var floors = new FilteredElementCollector(app.ActiveUIDocument.Document).OfClass(typeof(Floor)).Cast<Floor>().ToList();
+                    int hostCount = floors.Count(f => RebarHostData.IsValidHost(f));
+                    vm.ReviewLines.Add($"Mô hình: {floors.Count} Floor ({hostCount} sàn kết cấu hợp lệ, {floors.Count - hostCount} sàn hoàn thiện/khác).");
+
+                    int warnCount = 0;
+                    int errCount = 0;
+                    foreach (var p in lastPlans)
+                    {
+                        foreach (var d in p.Diagnostics)
+                        {
+                            if (d.Severity == ReviewSeverity.Error) errCount++;
+                            else if (d.Severity == ReviewSeverity.Warning) warnCount++;
+                            vm.ReviewLines.Add($"[{d.Severity}] {d.Code}: {d.Message}");
+                        }
+                    }
+
+                    vm.ReviewSummaryText = lastPlans.Count == 0
+                        ? $"Đã quét {hostCount} sàn kết cấu. Hãy bấm 'Xem trước' để kiểm tra chi tiết thép."
+                        : $"Kiểm tra {lastPlans.Count} lớp preview: {errCount} lỗi, {warnCount} cảnh báo.";
+                    vm.StatusMessage = vm.ReviewSummaryText;
+                });
+
                 window.Show();
                 return Result.Succeeded;
             }
