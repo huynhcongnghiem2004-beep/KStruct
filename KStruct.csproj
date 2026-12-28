@@ -47,6 +47,14 @@
     <Compile Remove="BimSpeedStructureBeamDesign\**\*.cs" />
     <Page Remove="BimSpeedStructureBeamDesign\**\*.xaml" />
     <EmbeddedResource Remove="BimSpeedStructureBeamDesign\**\*.resx" />
+    <Compile Remove="KL.SlabRebar\**\*.cs" />
+    <Page Remove="KL.SlabRebar\**\*.xaml" />
+    <EmbeddedResource Remove="KL.SlabRebar\**\*" />
+    <None Remove="KL.SlabRebar\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="KL.SlabRebar\src\KL.SlabRebar.Revit2024\KL.SlabRebar.Revit2024.csproj" />
   </ItemGroup>
 
   <!-- Icon nhúng vào KStruct.dll -->
