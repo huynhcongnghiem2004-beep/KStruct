@@ -42,7 +42,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                 vm.LoadProjectBarTypes(barTypes);
                 var window = new SlabRebarWindow(vm);
                 var runner = new ExternalEventRunner();
-                RebarPlan lastPlan = null;
+                List<RebarPlan> lastPlans = new List<RebarPlan>();
                 RevitPreviewService previewService = null;
 
                 window.Closed += (_, __) => runner.Run(_ =>
@@ -69,13 +69,34 @@ namespace KL.SlabRebar.Revit2024.Commands
 
                         var reader = new RevitSlabGeometryReader(activeUiDoc.Document);
                         var slab = reader.ReadSlab(floor.UniqueId);
+                        vm.PreviewSlabThicknessMm = slab.ThicknessMm;
+
+                        var specs = vm.ToBarSpecs();
+                        lastPlans.Clear();
+                        var combinedPreview = new RebarPlan
+                        {
+                            HostUniqueId = slab.HostUniqueId,
+                            Spec = specs[0]
+                        };
+
                         var useCase = new DrawSlabRebarUseCase(
                             new RevitRebarFactory(activeUiDoc.Document, new RevitRebarRepository(activeUiDoc.Document)),
-                            previewService,
+                            null,
                             logger);
 
-                        lastPlan = useCase.BuildPlan(slab, null, vm.ToBarSpec());
-                        vm.StatusMessage = $"Preview: {lastPlan.Candidates.Count(c => c.Status == BarCandidateStatus.Valid)} thanh hợp lệ, {lastPlan.Diagnostics.Count} chẩn đoán.";
+                        int totalValid = 0;
+                        int totalDiags = 0;
+                        foreach (var sp in specs)
+                        {
+                            var p = useCase.BuildPlan(slab, null, sp);
+                            lastPlans.Add(p);
+                            combinedPreview.Candidates.AddRange(p.Candidates);
+                            totalValid += p.Candidates.Count(c => c.Status == BarCandidateStatus.Valid);
+                            totalDiags += p.Diagnostics.Count;
+                        }
+
+                        previewService.ShowPreview(combinedPreview);
+                        vm.StatusMessage = $"Preview ({specs.Count} lớp): {totalValid} thanh hợp lệ, {totalDiags} chẩn đoán.";
                     }
                     catch (Autodesk.Revit.Exceptions.OperationCanceledException)
                     {
@@ -90,30 +111,54 @@ namespace KL.SlabRebar.Revit2024.Commands
 
                 window.CreateRequested += () => runner.Run(app =>
                 {
-                    if (lastPlan == null)
+                    if (lastPlans.Count == 0)
                     {
                         vm.StatusMessage = "Hãy bấm 'Xem trước' trước khi tạo Rebar.";
                         return;
                     }
 
                     // Guard against stale preview if user modified UI parameters after Preview.
-                    var currentSpec = vm.ToBarSpec();
-                    string currentHash = KL.SlabRebar.Core.Ownership.OwnershipHasher.ComputeConfigHash(currentSpec);
-                    if (lastPlan.ConfigHash != currentHash)
+                    var currentSpecs = vm.ToBarSpecs();
+                    if (currentSpecs.Count != lastPlans.Count)
                     {
-                        vm.StatusMessage = "Thông số đã thay đổi sau lần xem trước. Hãy bấm 'Xem trước' lại trước khi tạo Rebar.";
+                        vm.StatusMessage = "Số lớp (X/Y) đã thay đổi sau lần xem trước. Hãy bấm 'Xem trước' lại.";
                         return;
+                    }
+                    for (int i = 0; i < currentSpecs.Count; i++)
+                    {
+                        string currentHash = KL.SlabRebar.Core.Ownership.OwnershipHasher.ComputeConfigHash(currentSpecs[i]);
+                        if (lastPlans[i].ConfigHash != currentHash)
+                        {
+                            vm.StatusMessage = "Thông số đã thay đổi sau lần xem trước. Hãy bấm 'Xem trước' lại trước khi tạo Rebar.";
+                            return;
+                        }
                     }
 
                     var activeDoc = app.ActiveUIDocument.Document;
                     var repo = new RevitRebarRepository(activeDoc);
                     var useCase = new DrawSlabRebarUseCase(new RevitRebarFactory(activeDoc, repo), null, logger);
-                    var result = useCase.CommitPlan(lastPlan);
-                    if (result.Success)
+                    int totalSets = 0;
+                    int totalBars = 0;
+                    var errors = new List<string>();
+                    foreach (var p in lastPlans)
+                    {
+                        var result = useCase.CommitPlan(p);
+                        if (result.Success)
+                        {
+                            totalSets += result.CreatedElementIds.Count;
+                            totalBars += result.ActualBarCount;
+                        }
+                        else
+                        {
+                            errors.AddRange(result.Diagnostics.Select(d => d.Message));
+                        }
+                    }
+
+                    if (totalSets > 0)
                         previewService?.ClearPreview();
-                    vm.StatusMessage = result.Success
-                        ? $"Đã tạo {result.CreatedElementIds.Count} bộ Rebar ({result.ActualBarCount} thanh thực tế)."
-                        : $"Không thể tạo Rebar: {string.Join("; ", result.Diagnostics.Select(d => d.Message))}";
+                    vm.StatusMessage = errors.Count == 0
+                        ? $"Đã tạo {totalSets} bộ Rebar ({totalBars} thanh thực tế)."
+                        : $"Tạo {totalSets} bộ ({totalBars} thanh); lỗi: {string.Join("; ", errors)}";
                 });
 
                 window.Show();

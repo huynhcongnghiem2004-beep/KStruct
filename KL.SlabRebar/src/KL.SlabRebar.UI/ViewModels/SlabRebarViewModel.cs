@@ -6,12 +6,25 @@ using KL.SlabRebar.Core.Shapes;
 
 namespace KL.SlabRebar.UI.ViewModels
 {
+    public enum SlabDirectionOption
+    {
+        X,
+        Y,
+        BothXY
+    }
+
+    public sealed class DirectionOptionItem
+    {
+        public SlabDirectionOption Value { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
     public sealed class SlabRebarViewModel : ViewModelBase
     {
         private ShapeKey _selectedShape = ShapeKey.BottomStraight01;
         private LayerRole _selectedRole = LayerRole.BottomX;
         private BarPosition _selectedPosition = BarPosition.Bottom;
-        private DirectionMode _directionMode = DirectionMode.X;
+        private SlabDirectionOption _directionOption = SlabDirectionOption.BothXY;
         private SpacingRuleType _spacingRule = SpacingRuleType.MaxSpacing;
         private ExtensionMode _extensionMode = ExtensionMode.Explicit;
         private RoundingPolicy _roundingPolicy = RoundingPolicy.Nearest;
@@ -30,9 +43,17 @@ namespace KL.SlabRebar.UI.ViewModels
         private int _spanDivisorLeft = 4;
         private int _spanDivisorRight = 4;
         private string _statusMessage = "Sẵn sàng.";
+        private double _previewSlabThicknessMm = 120;
 
         public ObservableCollection<string> BarTypes { get; } = new ObservableCollection<string>();
         public ObservableCollection<ShapeDefinition> Shapes { get; } = new ObservableCollection<ShapeDefinition>(ShapeCatalog.All);
+
+        public IReadOnlyList<DirectionOptionItem> DirectionOptions { get; } = new List<DirectionOptionItem>
+        {
+            new DirectionOptionItem { Value = SlabDirectionOption.X, DisplayName = "Phương X" },
+            new DirectionOptionItem { Value = SlabDirectionOption.Y, DisplayName = "Phương Y" },
+            new DirectionOptionItem { Value = SlabDirectionOption.BothXY, DisplayName = "Cả 2 phương (X + Y)" }
+        };
 
         public ShapeKey SelectedShape
         {
@@ -48,10 +69,12 @@ namespace KL.SlabRebar.UI.ViewModels
                     OnPropertyChanged(nameof(UsesEL2));
                     OnPropertyChanged(nameof(IsShapeApproved));
                     OnPropertyChanged(nameof(ShapeWarning));
+                    OnPropertyChanged(nameof(ShapeTitle));
                 }
             }
         }
 
+        public string ShapeTitle => ShapeCatalog.Get(SelectedShape).DisplayNameVi;
         public bool UsesL1L2 => ShapeCatalog.Get(SelectedShape).UsesL1L2;
         public bool UsesEL1 => ShapeCatalog.Get(SelectedShape).UsesEL1;
         public bool UsesEL2 => ShapeCatalog.Get(SelectedShape).UsesEL2;
@@ -60,8 +83,23 @@ namespace KL.SlabRebar.UI.ViewModels
 
         public LayerRole SelectedRole { get => _selectedRole; set => SetProperty(ref _selectedRole, value); }
         public BarPosition SelectedPosition { get => _selectedPosition; set => SetProperty(ref _selectedPosition, value); }
-        public DirectionMode DirectionMode { get => _directionMode; set => SetProperty(ref _directionMode, value); }
-        public IEnumerable<DirectionMode> DirectionModes { get; } = new[] { DirectionMode.X, DirectionMode.Y };
+
+        public SlabDirectionOption DirectionOption
+        {
+            get => _directionOption;
+            set
+            {
+                if (SetProperty(ref _directionOption, value))
+                    OnPropertyChanged(nameof(DirectionMode));
+            }
+        }
+
+        public DirectionMode DirectionMode
+        {
+            get => _directionOption == SlabDirectionOption.Y ? DirectionMode.Y : DirectionMode.X;
+            set => DirectionOption = value == DirectionMode.Y ? SlabDirectionOption.Y : SlabDirectionOption.X;
+        }
+
         public SpacingRuleType SpacingRule { get => _spacingRule; set => SetProperty(ref _spacingRule, value); }
         public ExtensionMode ExtensionMode { get => _extensionMode; set => SetProperty(ref _extensionMode, value); }
         public RoundingPolicy RoundingPolicy { get => _roundingPolicy; set => SetProperty(ref _roundingPolicy, value); }
@@ -79,6 +117,7 @@ namespace KL.SlabRebar.UI.ViewModels
         public double SpanRightMm { get => _spanRightMm; set => SetProperty(ref _spanRightMm, value); }
         public int SpanDivisorLeft { get => _spanDivisorLeft; set => SetProperty(ref _spanDivisorLeft, value); }
         public int SpanDivisorRight { get => _spanDivisorRight; set => SetProperty(ref _spanDivisorRight, value); }
+        public double PreviewSlabThicknessMm { get => _previewSlabThicknessMm; set => SetProperty(ref _previewSlabThicknessMm, value); }
         public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
 
         public void LoadProjectBarTypes(IEnumerable<string> types)
@@ -91,15 +130,49 @@ namespace KL.SlabRebar.UI.ViewModels
 
         public BarSpec ToBarSpec()
         {
+            return ToBarSpecs()[0];
+        }
+
+        /// <summary>
+        /// Returns 1 BarSpec for X or Y, or 2 stacked BarSpecs (LayerOrder 1 and 2)
+        /// when BothXY is selected so perpendicular bars never collide in Z.
+        /// </summary>
+        public List<BarSpec> ToBarSpecs()
+        {
+            var list = new List<BarSpec>();
+            if (DirectionOption == SlabDirectionOption.X || DirectionOption == SlabDirectionOption.BothXY)
+            {
+                list.Add(BuildSingleSpec(
+                    DirectionMode.X,
+                    SelectedPosition == BarPosition.Top ? LayerRole.TopX : LayerRole.BottomX,
+                    layerOrder: 1,
+                    perpDiaMm: 0));
+            }
+
+            if (DirectionOption == SlabDirectionOption.Y || DirectionOption == SlabDirectionOption.BothXY)
+            {
+                bool stacked = DirectionOption == SlabDirectionOption.BothXY;
+                list.Add(BuildSingleSpec(
+                    DirectionMode.Y,
+                    SelectedPosition == BarPosition.Top ? LayerRole.TopY : LayerRole.BottomY,
+                    layerOrder: stacked ? 2 : 1,
+                    perpDiaMm: stacked ? DiameterMm : 0));
+            }
+
+            return list;
+        }
+
+        private BarSpec BuildSingleSpec(DirectionMode dir, LayerRole role, int layerOrder, double perpDiaMm)
+        {
             return new BarSpec
             {
                 BarTypeRef = SelectedBarType,
                 NominalDiameterMm = DiameterMm,
                 ModelDiameterMm = DiameterMm,
                 ShapeKey = SelectedShape,
-                Role = SelectedRole,
+                Role = role,
                 Position = SelectedPosition,
-                DirectionMode = DirectionMode,
+                DirectionMode = dir,
                 SpacingRule = SpacingRule,
                 SpacingMm = SpacingMm,
                 CoverTopMm = CoverTopMm,
@@ -109,6 +182,8 @@ namespace KL.SlabRebar.UI.ViewModels
                 L2Mm = L2Mm,
                 EL1Mm = EL1Mm,
                 EL2Mm = EL2Mm,
+                LayerOrder = layerOrder,
+                PerpendicularBarDiameterMm = perpDiaMm,
                 ExtensionMode = ExtensionMode,
                 SpanLeftMm = SpanLeftMm,
                 SpanRightMm = SpanRightMm,

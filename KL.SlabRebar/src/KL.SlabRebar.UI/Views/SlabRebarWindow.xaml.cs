@@ -1,5 +1,10 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using KL.SlabRebar.Core.Models;
+using KL.SlabRebar.Core.Shapes;
 using KL.SlabRebar.UI.ViewModels;
 
 namespace KL.SlabRebar.UI.Views
@@ -19,6 +24,200 @@ namespace KL.SlabRebar.UI.Views
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
             BtnCreate.Click += (_, __) => CreateRequested?.Invoke();
             BtnClose.Click += (_, __) => Close();
+
+            ViewModel.PropertyChanged += (_, __) => RedrawAll();
+            Loaded += (_, __) => RedrawAll();
+            SizeChanged += (_, __) => RedrawAll();
+        }
+
+        public void RedrawAll()
+        {
+            DrawShapeDiagram();
+            DrawSectionSimulation();
+            DrawPlanSimulation();
+        }
+
+        private void DrawShapeDiagram()
+        {
+            ShapeCanvas.Children.Clear();
+            double w = ShapeCanvas.ActualWidth > 40 ? ShapeCanvas.ActualWidth : 380;
+            double h = ShapeCanvas.ActualHeight > 40 ? ShapeCanvas.ActualHeight : 100;
+
+            var def = ShapeCatalog.Get(ViewModel.SelectedShape);
+            bool isTop = def.DefaultPosition == BarPosition.Top;
+            var barColor = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
+            var extColor = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+
+            double x0 = 56, x1 = w - 56;
+            double yBar = isTop ? 36 : h - 36;
+            double legDir = isTop ? 1 : -1;
+            double legPx = 32;
+
+            // Main horizontal span
+            AddLine(ShapeCanvas, x0, yBar, x1, yBar, barColor, 3.0);
+
+            // L1 / L2 legs or hooks
+            if (def.UsesL1L2 || def.UsesHook)
+            {
+                AddLine(ShapeCanvas, x0, yBar, x0, yBar + legDir * legPx, barColor, 3.0);
+                AddLine(ShapeCanvas, x1, yBar, x1, yBar + legDir * legPx, barColor, 3.0);
+                if (def.UsesL1L2)
+                {
+                    AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
+                    AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
+                }
+                else
+                {
+                    AddText(ShapeCanvas, "Hook", x0 - 34, yBar + legDir * 12, "#1E293B", 10);
+                    AddText(ShapeCanvas, "Hook", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
+                }
+            }
+
+            // Extensions EL1 / EL2
+            if (def.UsesEL1)
+            {
+                AddLine(ShapeCanvas, x0 - 26, yBar, x0, yBar, extColor, 2.5, dashed: true);
+                AddText(ShapeCanvas, $"EL1={ViewModel.EL1Mm:0}", x0 - 40, yBar - 18, "#B45309", 9.5);
+            }
+            if (def.UsesEL2)
+            {
+                AddLine(ShapeCanvas, x1, yBar, x1 + 26, yBar, extColor, 2.5, dashed: true);
+                AddText(ShapeCanvas, $"EL2={ViewModel.EL2Mm:0}", x1 - 4, yBar - 18, "#B45309", 9.5);
+            }
+
+            AddText(ShapeCanvas, $"{def.DisplayNameVi} — Ø{ViewModel.DiameterMm:0}a{ViewModel.SpacingMm:0}", 12, 6, "#16324F", 11, bold: true);
+            string posBadge = isTop ? "LỚP TRÊN (TOP)" : "LỚP DƯỚI (BOTTOM)";
+            AddText(ShapeCanvas, posBadge, w - 120, h - 18, isTop ? "#DC2626" : "#2563EB", 9.5, bold: true);
+        }
+
+        private void DrawSectionSimulation()
+        {
+            SectionCanvas.Children.Clear();
+            double w = SectionCanvas.ActualWidth > 40 ? SectionCanvas.ActualWidth : 380;
+            double h = SectionCanvas.ActualHeight > 40 ? SectionCanvas.ActualHeight : 100;
+
+            double padX = 28, padY = 22;
+            double slabW = w - padX * 2;
+            double slabH = h - padY * 2 - 12;
+
+            // Concrete slab box
+            var concrete = new Rectangle
+            {
+                Width = slabW,
+                Height = slabH,
+                Fill = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
+                Stroke = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                StrokeThickness = 1.5
+            };
+            Canvas.SetLeft(concrete, padX);
+            Canvas.SetTop(concrete, padY);
+            SectionCanvas.Children.Add(concrete);
+
+            bool isTop = ViewModel.SelectedPosition == BarPosition.Top;
+            var mainBrush = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
+            var yBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+
+            double coverPx = Math.Max(10, Math.Min(20, ViewModel.CoverBottomMm * 0.45));
+            double yPrimary = isTop ? padY + coverPx : padY + slabH - coverPx;
+            double ySecondary = isTop ? yPrimary + 9 : yPrimary - 9;
+
+            // Primary X bar
+            if (ViewModel.DirectionOption == SlabDirectionOption.X || ViewModel.DirectionOption == SlabDirectionOption.BothXY)
+                AddLine(SectionCanvas, padX + 10, yPrimary, padX + slabW - 10, yPrimary, mainBrush, 3.0);
+
+            // Secondary Y bar dots (cross section of perpendicular bars)
+            if (ViewModel.DirectionOption == SlabDirectionOption.Y || ViewModel.DirectionOption == SlabDirectionOption.BothXY)
+            {
+                double dotY = ViewModel.DirectionOption == SlabDirectionOption.BothXY ? ySecondary : yPrimary;
+                int dots = 9;
+                for (int i = 0; i < dots; i++)
+                {
+                    double cx = padX + 18 + i * (slabW - 36) / (dots - 1);
+                    var ell = new Ellipse { Width = 7, Height = 7, Fill = yBrush };
+                    Canvas.SetLeft(ell, cx - 3.5);
+                    Canvas.SetTop(ell, dotY - 3.5);
+                    SectionCanvas.Children.Add(ell);
+                }
+            }
+
+            AddText(SectionCanvas, $"H≈{ViewModel.PreviewSlabThicknessMm:0} mm | Cover trên/dưới: {ViewModel.CoverTopMm:0}/{ViewModel.CoverBottomMm:0} mm", padX, 4, "#334155", 9.5);
+            AddText(SectionCanvas, "X (line) • Y (chấm tròn)", padX, padY + slabH + 2, "#059669", 9.5);
+        }
+
+        private void DrawPlanSimulation()
+        {
+            PlanCanvas.Children.Clear();
+            double w = PlanCanvas.ActualWidth > 40 ? PlanCanvas.ActualWidth : 380;
+            double h = PlanCanvas.ActualHeight > 40 ? PlanCanvas.ActualHeight : 140;
+
+            double padX = 28, padY = 20;
+            double rw = w - padX * 2;
+            double rh = h - padY * 2 - 14;
+
+            var rect = new Rectangle
+            {
+                Width = rw,
+                Height = rh,
+                Fill = new SolidColorBrush(Color.FromRgb(248, 250, 252)),
+                Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
+                StrokeThickness = 1.5
+            };
+            Canvas.SetLeft(rect, padX);
+            Canvas.SetTop(rect, padY);
+            PlanCanvas.Children.Add(rect);
+
+            bool drawX = ViewModel.DirectionOption == SlabDirectionOption.X || ViewModel.DirectionOption == SlabDirectionOption.BothXY;
+            bool drawY = ViewModel.DirectionOption == SlabDirectionOption.Y || ViewModel.DirectionOption == SlabDirectionOption.BothXY;
+            bool isTop = ViewModel.SelectedPosition == BarPosition.Top;
+
+            var xBrush = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
+            var yBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+
+            if (drawX)
+            {
+                int count = 6;
+                for (int i = 0; i < count; i++)
+                {
+                    double y = padY + 12 + i * (rh - 24) / (count - 1);
+                    AddLine(PlanCanvas, padX + 8, y, padX + rw - 8, y, xBrush, 1.8);
+                }
+            }
+
+            if (drawY)
+            {
+                int count = 9;
+                for (int i = 0; i < count; i++)
+                {
+                    double x = padX + 12 + i * (rw - 24) / (count - 1);
+                    AddLine(PlanCanvas, x, padY + 8, x, padY + rh - 8, yBrush, 1.8);
+                }
+            }
+
+            string dirLabel = ViewModel.DirectionOption == SlabDirectionOption.BothXY
+                ? "Phương X + Y (2 lớp không chồng)"
+                : ViewModel.DirectionOption == SlabDirectionOption.Y ? "Chỉ phương Y" : "Chỉ phương X";
+            AddText(PlanCanvas, $"{dirLabel} — a={ViewModel.SpacingMm:0} mm", padX, padY + rh + 4, "#16324F", 10, bold: true);
+        }
+
+        private static void AddLine(Canvas canvas, double x1, double y1, double x2, double y2, Brush stroke, double thickness, bool dashed = false)
+        {
+            var line = new Line { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2, Stroke = stroke, StrokeThickness = thickness };
+            if (dashed) line.StrokeDashArray = new DoubleCollection { 4, 2 };
+            canvas.Children.Add(line);
+        }
+
+        private static void AddText(Canvas canvas, string text, double x, double y, string colorHex, double size, bool bold = false)
+        {
+            var tb = new TextBlock
+            {
+                Text = text,
+                FontSize = size,
+                FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = (Brush)new BrushConverter().ConvertFromString(colorHex)
+            };
+            Canvas.SetLeft(tb, x);
+            Canvas.SetTop(tb, y);
+            canvas.Children.Add(tb);
         }
     }
 }
