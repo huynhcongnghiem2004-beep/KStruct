@@ -25,6 +25,20 @@ namespace KL.SlabRebar.Revit2024.Plans
             _doc = doc ?? throw new ArgumentNullException(nameof(doc));
         }
 
+        private const string DistributionFamilyName = "BS_TSLD-Nét Liền";
+
+        private IEnumerable<ViewFamilyType> GetPlanViewTypes()
+        {
+            return new FilteredElementCollector(_doc).OfClass(typeof(ViewFamilyType)).Cast<ViewFamilyType>()
+                .Where(t => t.ViewFamily == ViewFamily.StructuralPlan || t.ViewFamily == ViewFamily.FloorPlan)
+                .OrderBy(t => t.ViewFamily == ViewFamily.StructuralPlan ? 0 : 1)
+                .ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static string PlanViewTypeLabel(ViewFamilyType type) => type.ViewFamily + " : " + type.Name;
+
+        public List<string> GetPlanViewTypeNames() => GetPlanViewTypes().Select(PlanViewTypeLabel).ToList();
+
         public List<string> GetViewTemplateNames()
         {
             return new FilteredElementCollector(_doc)
@@ -341,18 +355,23 @@ namespace KL.SlabRebar.Revit2024.Plans
                 return report;
             }
 
-            var structuralPlanType = new FilteredElementCollector(_doc)
-                .OfClass(typeof(ViewFamilyType))
-                .Cast<ViewFamilyType>()
-                .FirstOrDefault(t => t.ViewFamily == ViewFamily.StructuralPlan)
-                ?? new FilteredElementCollector(_doc)
-                    .OfClass(typeof(ViewFamilyType))
-                    .Cast<ViewFamilyType>()
-                    .FirstOrDefault(t => t.ViewFamily == ViewFamily.FloorPlan);
+            bool hasSelectedViewType = !string.IsNullOrWhiteSpace(options.PlanViewTypeName);
+            var structuralPlanType = GetPlanViewTypes().FirstOrDefault(t =>
+                !hasSelectedViewType || PlanViewTypeLabel(t) == options.PlanViewTypeName);
+            var distributionSymbol = options.DrawDistributionArrowsAndDot && !options.UseMultiReferenceAnnotation
+                ? new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_DetailComponents)
+                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
+                    .Where(s => string.Equals(s.FamilyName, DistributionFamilyName, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(s => string.Equals(s.Name, DistributionFamilyName, StringComparison.OrdinalIgnoreCase))
+                    .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
+                : null;
+            bool warnedDistributionFallback = false;
 
             if (structuralPlanType == null)
             {
-                report.Errors.Add("Dự án chưa có ViewFamilyType Structural Plan / Floor Plan.");
+                report.Errors.Add(hasSelectedViewType
+                    ? $"Không tìm thấy View Type '{options.PlanViewTypeName}' trong dự án."
+                    : "Dự án chưa có ViewFamilyType Structural Plan / Floor Plan.");
                 return report;
             }
 
@@ -437,6 +456,17 @@ namespace KL.SlabRebar.Revit2024.Plans
                             }
                             else
                             {
+                                if (hasSelectedViewType && planView.GetTypeId() != structuralPlanType.Id)
+                                {
+                                    if (!planView.IsValidType(structuralPlanType.Id))
+                                        throw new InvalidOperationException($"Không thể áp dụng View Type '{options.PlanViewTypeName}' cho '{planView.Name}'.");
+                                    var replacementId = planView.ChangeTypeId(structuralPlanType.Id);
+                                    if (replacementId != ElementId.InvalidElementId)
+                                    {
+                                        planView = (ViewPlan)_doc.GetElement(replacementId);
+                                        TagManagedElement(planView, pv.OwnershipKey);
+                                    }
+                                }
                                 DeleteManaged2DHelpersInView(planView, pv.OwnershipKey, deleteManagedTagsToo: options.RebuildManagedTags || !options.PreserveManualAnnotations);
                                 report.UpdatedViews++;
                             }
@@ -445,7 +475,10 @@ namespace KL.SlabRebar.Revit2024.Plans
                             // 2. Apply View Template, Scale, DetailLevel, Crop Region, View Range.
                             if (viewTemplate != null)
                             {
-                                try { planView.ViewTemplateId = viewTemplate.Id; } catch { }
+                                if (planView.IsValidViewTemplate(viewTemplate.Id))
+                                    planView.ViewTemplateId = viewTemplate.Id;
+                                else
+                                    report.Warnings.Add($"Template '{viewTemplate.Name}' không tương thích với '{planView.Name}'.");
                             }
                             try { planView.Scale = options.ViewScale; } catch { }
                             try { planView.DetailLevel = ViewDetailLevel.Medium; } catch { }
@@ -472,8 +505,24 @@ namespace KL.SlabRebar.Revit2024.Plans
                                 {
                                     if (rbItem.Quantity > 1)
                                     {
-                                        report.CreatedDistributionSymbols += SlabPlan2DAnnotator.DrawDistributionArrowAndDot(
-                                            _doc, planView, rbItem, solidBlackFillId, markHelper);
+                                        string placementError = null;
+                                        bool placed = distributionSymbol != null &&
+                                            SlabPlan2DAnnotator.TryPlaceDistributionFamily(
+                                                _doc, planView, rbItem, distributionSymbol, markHelper, out placementError);
+                                        if (placed)
+                                            report.CreatedDistributionSymbols++;
+                                        else
+                                        {
+                                            if (!warnedDistributionFallback)
+                                            {
+                                                report.Warnings.Add(distributionSymbol == null
+                                                    ? $"Chưa nạp family '{DistributionFamilyName}'; dùng ký hiệu nét 2D."
+                                                    : $"Không đặt được family '{DistributionFamilyName}': {placementError} Dùng ký hiệu nét 2D.");
+                                                warnedDistributionFallback = true;
+                                            }
+                                            report.CreatedDistributionSymbols += SlabPlan2DAnnotator.DrawDistributionArrowAndDot(
+                                                _doc, planView, rbItem, solidBlackFillId, markHelper);
+                                        }
                                     }
                                     if (options.Draw2DEndFolds)
                                     {

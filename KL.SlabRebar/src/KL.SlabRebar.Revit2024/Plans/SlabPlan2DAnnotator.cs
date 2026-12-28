@@ -19,6 +19,86 @@ namespace KL.SlabRebar.Revit2024.Plans
     /// </summary>
     internal static class SlabPlan2DAnnotator
     {
+        public static bool TryPlaceDistributionFamily(
+            Document doc, ViewPlan view, ExistingSlabRebarItem rb,
+            FamilySymbol symbol, Action<Element> markManaged, out string error)
+        {
+            double z = view.GenLevel != null ? view.GenLevel.Elevation : view.Origin.Z;
+            var start = new XYZ(UnitConverter.MmToFeet(rb.RepresentativeStartXYMm.X), UnitConverter.MmToFeet(rb.RepresentativeStartXYMm.Y), z);
+            var end = new XYZ(UnitConverter.MmToFeet(rb.RepresentativeEndXYMm.X), UnitConverter.MmToFeet(rb.RepresentativeEndXYMm.Y), z);
+            var center = (start + end) * 0.5;
+            var distributionStart = new XYZ(UnitConverter.MmToFeet(rb.DistributionStartXYMm.X), UnitConverter.MmToFeet(rb.DistributionStartXYMm.Y), z);
+            var distributionEnd = new XYZ(UnitConverter.MmToFeet(rb.DistributionEndXYMm.X), UnitConverter.MmToFeet(rb.DistributionEndXYMm.Y), z);
+            if (start.DistanceTo(end) <= doc.Application.ShortCurveTolerance ||
+                distributionStart.DistanceTo(distributionEnd) <= doc.Application.ShortCurveTolerance)
+            {
+                error = "Bộ thép không có đường thanh hoặc đường rải hợp lệ.";
+                return false;
+            }
+
+            var barAxis = (end - start).Normalize();
+            var spreadAxis = XYZ.BasisZ.CrossProduct(barAxis);
+            double spreadA = (distributionStart - center).DotProduct(spreadAxis);
+            double spreadB = (distributionEnd - center).DotProduct(spreadAxis);
+            double halfBar = start.DistanceTo(center);
+            using (var placement = new SubTransaction(doc))
+            {
+                placement.Start();
+                try
+                {
+                    if (!symbol.IsActive) symbol.Activate();
+                    FamilyInstance instance;
+                    switch (symbol.Family.FamilyPlacementType)
+                    {
+                        case FamilyPlacementType.CurveBasedDetail:
+                            instance = doc.Create.NewFamilyInstance(Line.CreateBound(start, end), symbol, view);
+                            break;
+                        case FamilyPlacementType.ViewBased:
+                            instance = doc.Create.NewFamilyInstance(center, symbol, view);
+                            double angle = Math.Atan2(barAxis.DotProduct(view.UpDirection), barAxis.DotProduct(view.RightDirection));
+                            if (Math.Abs(angle) > 1e-6)
+                                ElementTransformUtils.RotateElement(doc, instance.Id,
+                                    Line.CreateBound(center, center + view.ViewDirection), angle);
+                            break;
+                        default:
+                            throw new InvalidOperationException("Family không phải Detail Item đặt theo điểm hoặc đường.");
+                    }
+
+                    // L1/L2 are distances along the bar; S1/S2 are the two spread extents.
+                    // Leave hooks, graphic sizes, and type parameters at the family defaults.
+                    SetInstanceLength(instance, "L1", halfBar);
+                    SetInstanceLength(instance, "L2", halfBar);
+                    SetInstanceLength(instance, "S1", Math.Max(0, -Math.Min(spreadA, spreadB)));
+                    SetInstanceLength(instance, "S2", Math.Max(0, Math.Max(spreadA, spreadB)));
+                    var showSpread = instance.LookupParameter("Nét Rải Thép");
+                    if (showSpread != null && !showSpread.IsReadOnly && showSpread.StorageType == StorageType.Integer)
+                        showSpread.Set(1);
+                    markManaged(instance);
+                    if (placement.Commit() != TransactionStatus.Committed)
+                    {
+                        error = "Revit không lưu được ký hiệu.";
+                        return false;
+                    }
+                    error = null;
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    if (placement.GetStatus() == TransactionStatus.Started) placement.RollBack();
+                    error = ex.Message;
+                    return false;
+                }
+            }
+        }
+
+        private static void SetInstanceLength(FamilyInstance instance, string name, double feet)
+        {
+            var parameter = instance.LookupParameter(name);
+            if (parameter != null && !parameter.IsReadOnly && parameter.StorageType == StorageType.Double &&
+                parameter.Definition.GetDataType() == SpecTypeId.Length)
+                parameter.Set(feet);
+        }
+
         public static int DrawDistributionArrowAndDot(
             Document doc,
             ViewPlan view,

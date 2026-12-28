@@ -334,6 +334,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                 var vm = new SlabRebarPlansViewModel();
                 vm.LoadLevels(service.GetLevelsWithSlabRebar());
                 vm.LoadProjectOptions(
+                    service.GetPlanViewTypeNames(),
                     service.GetViewTemplateNames(),
                     service.GetRebarTagTypeNames(),
                     service.GetMraTypeNames(),
@@ -390,6 +391,8 @@ namespace KL.SlabRebar.Revit2024.Commands
                             : report.Success
                                 ? $"Hoàn tất: +{report.CreatedViews} view mới ({report.UpdatedViews} cập nhật), +{report.CreatedSheets} sheet, +{report.CreatedDistributionSymbols} đường rải <---•--->, +{report.CreatedTags} tag (giữ {report.PreservedManualTags} tag tay), +{report.CreatedDimensions} dim lưới, +{report.CreatedOpeningCrosses} lỗ mở X, +{report.CreatedSpotElevations} cao độ sàn."
                                 : $"Lỗi: {string.Join("; ", report.Errors)}";
+                        if (report.Warnings.Count > 0)
+                            vm.StatusMessage += " " + string.Join("; ", report.Warnings);
                     }
                     catch (Exception ex)
                     {

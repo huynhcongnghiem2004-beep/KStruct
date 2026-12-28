@@ -28,6 +28,7 @@ namespace KL.SlabRebar.UI.ViewModels
         private bool _includeHat = true;
         private bool _includeOpening;
         private bool _mergeHatIntoTopPlan = true;
+        private string _selectedPlanViewType = string.Empty;
         private string _selectedViewTemplate = string.Empty;
         private int _selectedScale = 50;
         private double _cropMarginMm = 300;
@@ -59,6 +60,7 @@ namespace KL.SlabRebar.UI.ViewModels
         private bool _isBusy;
 
         public ObservableCollection<LevelScopeItem> Levels { get; } = new ObservableCollection<LevelScopeItem>();
+        public ObservableCollection<string> PlanViewTypes { get; } = new ObservableCollection<string>();
         public ObservableCollection<string> ViewTemplates { get; } = new ObservableCollection<string>();
         public ObservableCollection<string> TagTypes { get; } = new ObservableCollection<string>();
         public ObservableCollection<string> MraTypes { get; } = new ObservableCollection<string>();
@@ -78,6 +80,7 @@ namespace KL.SlabRebar.UI.ViewModels
         public bool IncludeHat { get => _includeHat; set => SetProperty(ref _includeHat, value); }
         public bool IncludeOpening { get => _includeOpening; set => SetProperty(ref _includeOpening, value); }
         public bool MergeHatIntoTopPlan { get => _mergeHatIntoTopPlan; set => SetProperty(ref _mergeHatIntoTopPlan, value); }
+        public string SelectedPlanViewType { get => _selectedPlanViewType; set => SetProperty(ref _selectedPlanViewType, value); }
         public string SelectedViewTemplate { get => _selectedViewTemplate; set => SetProperty(ref _selectedViewTemplate, value); }
         public int SelectedScale { get => _selectedScale; set => SetProperty(ref _selectedScale, value); }
         public double CropMarginMm { get => _cropMarginMm; set => SetProperty(ref _cropMarginMm, value); }
@@ -124,12 +127,16 @@ namespace KL.SlabRebar.UI.ViewModels
         }
 
         public void LoadProjectOptions(
+            IEnumerable<string> planViewTypes,
             IEnumerable<string> viewTemplates,
             IEnumerable<string> tagTypes,
             IEnumerable<string> mraTypes,
             IEnumerable<string> dimTypes,
             IEnumerable<string> titleBlocks)
         {
+            Replace(PlanViewTypes, planViewTypes);
+            SelectedPlanViewType = PlanViewTypes.FirstOrDefault() ?? string.Empty;
+
             Replace(ViewTemplates, new[] { "(Không dùng template)" }.Concat(viewTemplates ?? Enumerable.Empty<string>()));
             SelectedViewTemplate = ViewTemplates.FirstOrDefault() ?? string.Empty;
 
@@ -160,6 +167,7 @@ namespace KL.SlabRebar.UI.ViewModels
                 IncludeHat = IncludeHat,
                 IncludeOpening = IncludeOpening,
                 MergeHatIntoTopPlan = MergeHatIntoTopPlan,
+                PlanViewTypeName = SelectedPlanViewType,
                 ViewTemplateName = SelectedViewTemplate == "(Không dùng template)" ? string.Empty : SelectedViewTemplate,
                 ViewScale = SelectedScale > 0 ? SelectedScale : 50,
                 CropMarginMm = CropMarginMm >= 0 ? CropMarginMm : 300,

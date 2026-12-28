@@ -66,7 +66,10 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="2" Text="View Type:" VerticalAlignment="Center" Margin="0,4"/>
+                            <ComboBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" ItemsSource="{Binding PlanViewTypes}" SelectedItem="{Binding SelectedPlanViewType}" Margin="0,4"/>
                             <TextBlock Text="View Template:" VerticalAlignment="Center" Margin="0,4"/>
                             <ComboBox Grid.Column="1" ItemsSource="{Binding ViewTemplates}" SelectedItem="{Binding SelectedViewTemplate}" Margin="0,4,8,4"/>
                             <TextBlock Grid.Column="2" Text="Tỷ lệ (1:x):" VerticalAlignment="Center" Margin="0,4"/>

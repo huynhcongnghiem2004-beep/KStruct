@@ -86,6 +86,7 @@ namespace KL.SlabRebar.Core.Plans
         public bool IncludeOpening { get; set; } = false;
         public bool MergeHatIntoTopPlan { get; set; } = true;
 
+        public string PlanViewTypeName { get; set; } = string.Empty;
         public string ViewTemplateName { get; set; } = string.Empty;
         public int ViewScale { get; set; } = 50;
         public double CropMarginMm { get; set; } = 300.0;
