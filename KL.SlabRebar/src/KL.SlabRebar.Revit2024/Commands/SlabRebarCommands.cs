@@ -139,6 +139,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                     var useCase = new DrawSlabRebarUseCase(new RevitRebarFactory(activeDoc, repo), null, logger);
                     int totalSets = 0;
                     int totalBars = 0;
+                    var matchedShapes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     var errors = new List<string>();
                     foreach (var p in lastPlans)
                     {
@@ -147,6 +148,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                         {
                             totalSets += result.CreatedElementIds.Count;
                             totalBars += result.ActualBarCount;
+                            foreach (var sn in result.MatchedShapeNames) matchedShapes.Add(sn);
                         }
                         else
                         {
@@ -156,9 +158,10 @@ namespace KL.SlabRebar.Revit2024.Commands
 
                     if (totalSets > 0)
                         previewService?.ClearPreview();
+                    string shapesLabel = matchedShapes.Count > 0 ? string.Join(", ", matchedShapes.OrderBy(n => n)) : "Không rõ";
                     vm.StatusMessage = errors.Count == 0
-                        ? $"Đã tạo {totalSets} bộ Rebar ({totalBars} thanh thực tế)."
-                        : $"Tạo {totalSets} bộ ({totalBars} thanh); lỗi: {string.Join("; ", errors)}";
+                        ? $"Đã tạo {totalSets} bộ Rebar ({totalBars} thanh) — RebarShape Revit: {shapesLabel}."
+                        : $"Tạo {totalSets} bộ ({totalBars} thanh, Shape: {shapesLabel}); lỗi: {string.Join("; ", errors)}";
                 });
 
                 window.DetectPanelsRequested += () => runner.Run(app =>

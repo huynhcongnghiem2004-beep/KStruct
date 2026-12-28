@@ -46,6 +46,7 @@ namespace KL.SlabRebar.Application.Ports
     {
         public bool Success { get; set; }
         public List<string> CreatedElementIds { get; set; } = new List<string>();
+        public List<string> MatchedShapeNames { get; set; } = new List<string>();
         public int ActualBarCount { get; set; }
         public double ActualSpacingMm { get; set; }
         public List<ReviewResult> Diagnostics { get; set; } = new List<ReviewResult>();

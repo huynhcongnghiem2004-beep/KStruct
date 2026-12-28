@@ -90,12 +90,21 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                             XYZ barNormal = ComputeCurvePlaneNormal(anchorCurves);
 
+                            // Resolve real Revit HookTypes for hook shapes (e.g. BottomHook).
+                            RebarHookType startHook = null;
+                            RebarHookType endHook = null;
+                            if (KL.SlabRebar.Core.Shapes.ShapeCatalog.Get(plan.Spec.ShapeKey).UsesHook)
+                            {
+                                startHook = ResolveHookType(plan.Spec.HookStartRef);
+                                endHook = ResolveHookType(plan.Spec.HookEndRef) ?? startHook;
+                            }
+
                             var rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
                                 _doc,
                                 RebarStyle.Standard,
                                 barType,
-                                null,
-                                null,
+                                startHook,
+                                endHook,
                                 host,
                                 barNormal,
                                 anchorCurves,
@@ -150,7 +159,8 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                         _doc.Regenerate();
 
-                        // Read back actual quantities and spacing from regenerated native Rebar elements.
+                        // Read back actual quantities, spacing, and matched Revit RebarShape names.
+                        var matchedShapes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         foreach (var uid in result.CreatedElementIds)
                         {
                             if (_doc.GetElement(uid) is Autodesk.Revit.DB.Structure.Rebar rb)
@@ -162,8 +172,12 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                     if (maxSpacingFeet > 0)
                                         lastSpacingMm = UnitConverter.FeetToMm(maxSpacingFeet);
                                 }
+                                var shapeElem = _doc.GetElement(rb.GetShapeId()) as RebarShape;
+                                if (shapeElem != null && !string.IsNullOrEmpty(shapeElem.Name))
+                                    matchedShapes.Add(shapeElem.Name);
                             }
                         }
+                        result.MatchedShapeNames = matchedShapes.OrderBy(n => n).ToList();
 
                         tx.Commit();
                     }
@@ -172,11 +186,14 @@ namespace KL.SlabRebar.Revit2024.Rebar
                     result.Success = result.CreatedElementIds.Count > 0;
                     result.ActualBarCount = actualTotalBars;
                     result.ActualSpacingMm = lastSpacingMm;
+                    string shapeText = result.MatchedShapeNames.Count > 0
+                        ? string.Join(", ", result.MatchedShapeNames)
+                        : "Không xác định";
                     result.Diagnostics.Add(new ReviewResult
                     {
                         Severity = ReviewSeverity.Info,
                         Code = "REBAR_SETS_CREATED",
-                        Message = $"Đã tạo {result.CreatedElementIds.Count} bộ Rebar (tổng {actualTotalBars} thanh thực tế)."
+                        Message = $"Đã tạo {result.CreatedElementIds.Count} bộ Rebar (tổng {actualTotalBars} thanh) — RebarShape: {shapeText}."
                     });
                 }
                 catch (Exception ex)
@@ -261,6 +278,25 @@ namespace KL.SlabRebar.Revit2024.Rebar
             }
 
             return true;
+        }
+
+        private RebarHookType ResolveHookType(string hookName)
+        {
+            var hooks = new FilteredElementCollector(_doc)
+                .OfClass(typeof(RebarHookType))
+                .Cast<RebarHookType>()
+                .ToList();
+            if (hooks.Count == 0) return null;
+
+            if (!string.IsNullOrWhiteSpace(hookName))
+            {
+                var exact = hooks.FirstOrDefault(h => string.Equals(h.Name, hookName, StringComparison.OrdinalIgnoreCase));
+                if (exact != null) return exact;
+            }
+
+            return hooks.FirstOrDefault(h => h.Name.IndexOf("Standard", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                             h.Name.IndexOf("90", StringComparison.OrdinalIgnoreCase) >= 0)
+                   ?? hooks[0];
         }
 
         private List<Curve> BuildCurves(BarCandidate candidate)
