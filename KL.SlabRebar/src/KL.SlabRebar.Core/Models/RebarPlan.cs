@@ -144,6 +144,7 @@ namespace KL.SlabRebar.Core.Models
         public Point2D PlacedViewMm { get; set; }
         public double WidthViewMm { get; set; }
         public double HeightViewMm { get; set; }
+        public bool IsVertical { get; set; }
         public bool ReviewRequired { get; set; }
         public string Diagnostic { get; set; } = string.Empty;
     }

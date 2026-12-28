@@ -46,6 +46,10 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL02 SlabRebarPlanBuilder per-level grouping & idempotency", TestPL02);
             Run("PL03 SlabRebarPlanBuilder tag layout non-overlap", TestPL03);
             Run("PL04 SlabRebarPlanBuilder disabled layers skipped", TestPL04);
+            Run("PL05 SlabRebarPlanBuilder merges Top + Hat (M_17) into -TOP plan", TestPL05);
+            Run("PL06 SlabRebarPlanBuilder packs BOT + TOP views on 1 sheet per level", TestPL06);
+            Run("PL07 SlabRebarPlanBuilder orients tag along distribution line", TestPL07);
+            Run("PL08 SlabRebarClassifier reads KStruct_Layer / shape M_17", TestPL08);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -410,8 +414,9 @@ namespace KL.SlabRebar.Core.Tests
                 new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R2", LevelUniqueId = "L1", LevelName = "Tầng 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, DiameterMm = 10, SpacingMm = 200 }
             };
             var existing = new HashSet<string> { "L1|Bottom" };
-            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions(), existing);
-            AssertTrue(preview.Views.Count == 2 && preview.Sheets.Count == 2, "Should create 2 views & 2 sheets");
+            var opt = new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { PackViewsByLevelOnSheet = false };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, opt, existing);
+            AssertTrue(preview.Views.Count == 2 && preview.Sheets.Count == 2, "Should create 2 views & 2 sheets when PackViewsByLevelOnSheet=false");
             AssertTrue(preview.Views.First(v => v.OwnershipKey == "L1|Bottom").WillUpdateExisting, "Existing Bottom view should update, not duplicate");
             AssertTrue(!preview.Views.First(v => v.OwnershipKey == "L1|Top").WillUpdateExisting, "New Top view should create");
         }
@@ -437,6 +442,78 @@ namespace KL.SlabRebar.Core.Tests
             var opt = new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { IncludeBottom = false };
             var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, opt);
             AssertTrue(preview.Views.Count == 0 && preview.Diagnostics.Any(d => d.Code == "PLANS_NO_REBAR"), "Disabled layer should produce warning and 0 views");
+        }
+
+        private static void TestPL05()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "T1", LevelUniqueId = "L2", LevelName = "Tầng 2", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, DiameterMm = 10, SpacingMm = 200 },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "H1", LevelUniqueId = "L2", LevelName = "Tầng 2", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, IsHatShape = true, RebarShapeName = "M_17", DiameterMm = 10, SpacingMm = 150 }
+            };
+
+            var merged = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items,
+                new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { MergeHatIntoTopPlan = true });
+            AssertTrue(merged.Views.Count == 1, "Top + Hat must merge into 1 TOP view by default");
+            AssertTrue(merged.Views[0].ViewName == "MẶT BẰNG BỐ TRÍ THÉP SÀN TẦNG 2-TOP", $"Unexpected title: {merged.Views[0].ViewName}");
+            AssertTrue(merged.Views[0].RebarItems.Count == 2, "Merged TOP view must contain both Top and Hat bars");
+
+            var split = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items,
+                new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { MergeHatIntoTopPlan = false });
+            AssertTrue(split.Views.Count == 2 && split.Views.Any(v => v.ViewName.EndsWith("-MŨ GỐI")), "When MergeHatIntoTopPlan=false, Hat gets separate -MŨ GỐI view");
+        }
+
+        private static void TestPL06()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "B1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, MidPointXYMm = new Point2D(4000, 3000) },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "T1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, MidPointXYMm = new Point2D(4000, 3000) }
+            };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items,
+                new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { PackViewsByLevelOnSheet = true, ViewScale = 60 });
+            AssertTrue(preview.Views.Count == 2 && preview.Sheets.Count == 1, $"Expected 2 views packed onto 1 level sheet, got {preview.Views.Count} views / {preview.Sheets.Count} sheets");
+            AssertTrue(preview.Sheets[0].PlacedViewports.Count == 2, "Both BOT and TOP viewports should be placed on the level sheet");
+        }
+
+        private static void TestPL07()
+        {
+            // Bar runs along X (BarDirectionXY = (1,0)), distributed along Y (DistStart=(2000,0) -> DistEnd=(2000,4000)) => distribution line is Vertical
+            var xBar = new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+            {
+                ElementUniqueId = "RX",
+                Quantity = 20,
+                MidPointXYMm = new Point2D(2000, 2000),
+                BarDirectionXY = new Vector2D(1, 0),
+                DistributionStartXYMm = new Point2D(2000, 0),
+                DistributionEndXYMm = new Point2D(2000, 4000)
+            };
+            var (xTag, xVert) = KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder.ComputeTagAnchorAlongDistribution(xBar, 50, 2.5);
+            AssertTrue(xVert, "X-bars distributed along Y must produce Vertical distribution tag");
+            AssertTrue(xTag.X < 2000, "Vertical distribution tag should offset perpendicular to the left of distribution line");
+
+            // Bar runs along Y (BarDirectionXY = (0,1)), distributed along X (DistStart=(0,2000) -> DistEnd=(4000,2000)) => distribution line is Horizontal
+            var yBar = new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+            {
+                ElementUniqueId = "RY",
+                Quantity = 20,
+                MidPointXYMm = new Point2D(2000, 2000),
+                BarDirectionXY = new Vector2D(0, 1),
+                DistributionStartXYMm = new Point2D(0, 2000),
+                DistributionEndXYMm = new Point2D(4000, 2000)
+            };
+            var (yTag, yVert) = KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder.ComputeTagAnchorAlongDistribution(yBar, 50, 2.5);
+            AssertTrue(!yVert, "Y-bars distributed along X must produce Horizontal distribution tag");
+            AssertTrue(yTag.Y > 2000, "Horizontal distribution tag should offset perpendicular above distribution line");
+        }
+
+        private static void TestPL08()
+        {
+            var clf = new KL.SlabRebar.Core.Plans.SlabRebarClassifier();
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { LayerParamText = "SLAB_BOT" }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Bottom, "KStruct_Layer SLAB_BOT");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { LayerParamText = "SLAB_TOP" }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Top, "KStruct_Layer SLAB_TOP");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { LayerParamText = "SLAB_HAT" }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Hat, "KStruct_Layer SLAB_HAT");
+            AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, RebarShapeName = "M_17A", IsHatShape = true }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Hat, "M_17A hat shape");
         }
     }
 }

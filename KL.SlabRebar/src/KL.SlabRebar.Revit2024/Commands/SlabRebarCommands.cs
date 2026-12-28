@@ -332,6 +332,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                 var doc = commandData.Application.ActiveUIDocument.Document;
                 var service = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(doc);
                 var vm = new SlabRebarPlansViewModel();
+                vm.LoadLevels(service.GetLevelsWithSlabRebar());
                 vm.LoadProjectOptions(
                     service.GetViewTemplateNames(),
                     service.GetRebarTagTypeNames(),
@@ -352,10 +353,11 @@ namespace KL.SlabRebar.Revit2024.Commands
                         var activeDoc = app.ActiveUIDocument.Document;
                         var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
                         var items = svc.ScanExistingSlabRebar();
+                        var (openings, spots) = svc.ScanOpeningsAndSpots();
                         var existingKeys = svc.GetExistingManagedViewKeys();
-                        lastPreview = builder.BuildPreview(items, vm.ToOptions(), existingKeys);
+                        lastPreview = builder.BuildPreview(items, vm.ToOptions(), existingKeys, openings, spots);
                         vm.ApplyPreview(lastPreview);
-                        vm.StatusMessage = $"Đã quét {items.Count} bộ thép sàn hiện có.";
+                        vm.StatusMessage = $"Đã quét {items.Count} bộ thép sàn, {openings.Count} lỗ mở trên {vm.Levels.Count} tầng.";
                     }
                     catch (Exception ex)
                     {
@@ -373,7 +375,8 @@ namespace KL.SlabRebar.Revit2024.Commands
                         var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
                         var opts = vm.ToOptions();
                         var items = svc.ScanExistingSlabRebar();
-                        var preview = builder.BuildPreview(items, opts, svc.GetExistingManagedViewKeys());
+                        var (openings, spots) = svc.ScanOpeningsAndSpots();
+                        var preview = builder.BuildPreview(items, opts, svc.GetExistingManagedViewKeys(), openings, spots);
                         vm.ApplyPreview(preview);
 
                         var report = svc.Execute(preview, opts, (pct, msg) =>
@@ -385,7 +388,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                         vm.StatusMessage = report.Cancelled
                             ? "Đã hủy thao tác (rollback an toàn)."
                             : report.Success
-                                ? $"Hoàn tất: +{report.CreatedViews} view mới, {report.UpdatedViews} cập nhật, +{report.CreatedSheets} sheet, +{report.CreatedTags} tag, bảo toàn {report.PreservedManualTags} tag thủ công."
+                                ? $"Hoàn tất: +{report.CreatedViews} view mới ({report.UpdatedViews} cập nhật), +{report.CreatedSheets} sheet, +{report.CreatedDistributionSymbols} đường rải <---•--->, +{report.CreatedTags} tag (giữ {report.PreservedManualTags} tag tay), +{report.CreatedDimensions} dim lưới, +{report.CreatedOpeningCrosses} lỗ mở X, +{report.CreatedSpotElevations} cao độ sàn."
                                 : $"Lỗi: {string.Join("; ", report.Errors)}";
                     }
                     catch (Exception ex)
