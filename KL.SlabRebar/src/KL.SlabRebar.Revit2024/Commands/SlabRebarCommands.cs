@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Autodesk.Revit.Attributes;
+using Autodesk.Revit.DB;
+using Autodesk.Revit.DB.Structure;
+using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Selection;
+using KL.SlabRebar.Application.Services;
+using KL.SlabRebar.Application.UseCases;
+using KL.SlabRebar.Core.Geometry;
+using KL.SlabRebar.Core.Models;
+using KL.SlabRebar.Revit2024.Geometry;
+using KL.SlabRebar.Revit2024.Ownership;
+using KL.SlabRebar.Revit2024.Panels;
+using KL.SlabRebar.Revit2024.Preview;
+using KL.SlabRebar.Revit2024.Rebar;
+using KL.SlabRebar.UI.ViewModels;
+using KL.SlabRebar.UI.Views;
+
+namespace KL.SlabRebar.Revit2024.Commands
+{
+    [Transaction(TransactionMode.Manual)]
+    public sealed class SlabRebarCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            try
+            {
+                var uiDoc = commandData.Application.ActiveUIDocument;
+                var doc = uiDoc.Document;
+                var logger = new FilePluginLogger();
+
+                var barTypes = new FilteredElementCollector(doc)
+                    .OfClass(typeof(RebarBarType))
+                    .Cast<RebarBarType>()
+                    .Select(t => t.Name)
+                    .OrderBy(n => n)
+                    .ToList();
+
+                var vm = new SlabRebarViewModel();
+                vm.LoadProjectBarTypes(barTypes);
+                var window = new SlabRebarWindow(vm);
+                var runner = new ExternalEventRunner();
+                RebarPlan lastPlan = null;
+
+                window.PreviewRequested += () => runner.Run(app =>
+                {
+                    try
+                    {
+                        var activeUiDoc = app.ActiveUIDocument;
+                        var floorRef = activeUiDoc.Selection.PickObject(ObjectType.Element, "Chọn sàn kết cấu (Floor)");
+                        var floor = activeUiDoc.Document.GetElement(floorRef) as Floor;
+                        if (floor == null)
+                        {
+                            vm.StatusMessage = "Đối tượng được chọn không phải Floor.";
+                            return;
+                        }
+
+                        var reader = new RevitSlabGeometryReader(activeUiDoc.Document);
+                        var slab = reader.ReadSlab(floor.UniqueId);
+                        var useCase = new DrawSlabRebarUseCase(
+                            new RevitRebarFactory(activeUiDoc.Document, new RevitRebarRepository(activeUiDoc.Document)),
+                            new RevitPreviewService(activeUiDoc.Document),
+                            logger);
+
+                        lastPlan = useCase.BuildPlan(slab, null, vm.ToBarSpec());
+                        vm.StatusMessage = $"Preview: {lastPlan.Candidates.Count(c => c.Status == BarCandidateStatus.Valid)} thanh hợp lệ, {lastPlan.Diagnostics.Count} chẩn đoán.";
+                    }
+                    catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+                    {
+                        vm.StatusMessage = "Đã hủy chọn sàn.";
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.Error("Preview failed", ex);
+                        vm.StatusMessage = $"Lỗi preview: {ex.Message}";
+                    }
+                });
+
+                window.CreateRequested += () => runner.Run(app =>
+                {
+                    if (lastPlan == null)
+                    {
+                        vm.StatusMessage = "Hãy bấm 'Xem trước' trước khi tạo Rebar.";
+                        return;
+                    }
+                    var activeDoc = app.ActiveUIDocument.Document;
+                    var repo = new RevitRebarRepository(activeDoc);
+                    var useCase = new DrawSlabRebarUseCase(new RevitRebarFactory(activeDoc, repo), null, logger);
+                    var result = useCase.CommitPlan(lastPlan);
+                    vm.StatusMessage = result.Success
+                        ? $"Đã tạo {result.CreatedElementIds.Count} đối tượng Rebar."
+                        : $"Không thể tạo Rebar: {string.Join("; ", result.Diagnostics.Select(d => d.Message))}";
+                });
+
+                window.Show();
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    public sealed class PanelManagerCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            var uiDoc = commandData.Application.ActiveUIDocument;
+            var doc = uiDoc.Document;
+            try
+            {
+                var floorRef = uiDoc.Selection.PickObject(ObjectType.Element, "Chọn sàn để nhận diện ô sàn (Panel)");
+                var floor = doc.GetElement(floorRef) as Floor;
+                if (floor == null)
+                {
+                    TaskDialog.Show("KL Panel Manager", "Đối tượng được chọn không phải Floor.");
+                    return Result.Cancelled;
+                }
+
+                var reader = new RevitSlabGeometryReader(doc);
+                var slab = reader.ReadSlab(floor.UniqueId);
+                var detector = new RevitPanelDetector(doc);
+                var panels = detector.DetectPanels(slab);
+                TaskDialog.Show("KL Panel Manager",
+                    $"Nhận diện được {panels.Count} ô sàn trên host {floor.Name}.\n" +
+                    string.Join("\n", panels.Select(p => $"- {p.Label}: {p.SpanXMm:0}×{p.SpanYMm:0} mm {(p.ReviewRequired ? "[REVIEW]" : "")}")));
+                return Result.Succeeded;
+            }
+            catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+            {
+                return Result.Cancelled;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    public sealed class ReviewCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            var doc = commandData.Application.ActiveUIDocument.Document;
+            var floors = new FilteredElementCollector(doc).OfClass(typeof(Floor)).Cast<Floor>().ToList();
+            TaskDialog.Show("KL Review", $"Mô hình hiện có {floors.Count} sàn (Floor). Chọn sàn qua Slab Rebar để chạy kiểm tra cover & va chạm chi tiết.");
+            return Result.Succeeded;
+        }
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    public sealed class ShopDrawingCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            TaskDialog.Show("KL Shop Drawing 3.0 RC",
+                "Module Shop Drawing sẵn sàng: hỗ trợ BBS (.xlsx), SheetPacker, TagLayoutEngine và xuất PDF/DWG qua Revit 2024 API.\n" +
+                "Vui lòng chạy kiểm thử tích hợp I12–I17 trước khi phát hành hồ sơ.");
+            return Result.Succeeded;
+        }
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    public sealed class SettingsCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            var cfg = new PluginConfig();
+            TaskDialog.Show("KL Slab Rebar — Settings",
+                $"Ngôn ngữ: {cfg.Language}\n" +
+                $"Cover mặc định (trên/dưới/cạnh): {cfg.DefaultCoverTopMm}/{cfg.DefaultCoverBottomMm}/{cfg.DefaultCoverSideMm} mm\n" +
+                $"Bước làm tròn EL: {cfg.DefaultRoundingStepMm} mm\n" +
+                $"Mật độ thép ước tính: {cfg.SteelDensityKgPerM3} kg/m³\n" +
+                $"Log: {cfg.LogDirectory}");
+            return Result.Succeeded;
+        }
+    }
+}

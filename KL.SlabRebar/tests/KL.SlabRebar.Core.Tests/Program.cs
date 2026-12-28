@@ -1,0 +1,387 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using KL.SlabRebar.Core.Distribution;
+using KL.SlabRebar.Core.Documentation;
+using KL.SlabRebar.Core.Geometry;
+using KL.SlabRebar.Core.Models;
+using KL.SlabRebar.Core.Ownership;
+using KL.SlabRebar.Core.Shapes;
+using KL.SlabRebar.Core.Units;
+using KL.SlabRebar.Core.Validation;
+
+namespace KL.SlabRebar.Core.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static int Main()
+        {
+            Run("G01 Rectangle 5000x4000, cover 25, d=12", TestG01);
+            Run("G02 MaxSpacing W=3938, a=200 => N=21, 196.9 mm", TestG02);
+            Run("G03 NumberWithSpacing auto W=3938, a=200 => N=20, Wset=3800, rem=138", TestG03);
+            Run("G04 Degenerate W=0, a<=0, duplicate points", TestG04);
+            Run("G05 Exact multiple floating boundary", TestG05);
+            Run("G06 Slab H=150, d=12, cover=25 => bottom 31, top 119", TestG06);
+            Run("G07 Reversed u/v and rotated orientation", TestG07);
+            Run("G08 L-shape concave clipping", TestG08);
+            Run("G09 Opening cuts scanline into 2 segments with cover", TestG09);
+            Run("G10 Multiple holes, tangent grazing, sliver skipped", TestG10);
+            Run("G11 Offset collapse & self-intersecting loop diagnostics", TestG11);
+            Run("G12 Arc tessellation within sagitta tolerance", TestG12);
+            Run("E01 Span 4000/5000, L/4 => 1000/1250", TestE01);
+            Run("E02 Span 4000/5000, L/5 => 800/1000", TestE02);
+            Run("E03 Rounding policies & explicit mode", TestE03);
+            Run("S01 Shape catalog 11 keys & reversal consistency", TestS01);
+            Run("S02 Missing L1/L2, NEEDS_SPEC & excess leg rejected", TestS02);
+            Run("U01 mm <-> feet round trip", TestU01);
+            Run("O01 Ownership hashing & idempotent diff preserving manual bars", TestO01);
+            Run("P01 Grid panel detection & T-junction", TestP01);
+            Run("D01 BBS grouping & estimated mass", TestD01);
+            Run("D02 Tag layout non-overlap & ReviewRequired", TestD02);
+            Run("D03 Sheet packing bounds check", TestD03);
+
+            Console.WriteLine();
+            Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action test)
+        {
+            try
+            {
+                test();
+                _passed++;
+                Console.WriteLine($"PASS  {name}");
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine($"FAIL  {name} -> {ex.Message}");
+            }
+        }
+
+        private static void AssertTrue(bool cond, string msg)
+        {
+            if (!cond) throw new InvalidOperationException(msg);
+        }
+
+        private static void AssertNear(double actual, double expected, double tol, string msg)
+        {
+            if (Math.Abs(actual - expected) > tol)
+                throw new InvalidOperationException($"{msg}: expected {expected:F4}, actual {actual:F4}");
+        }
+
+        private static SlabGeometryDto MakeRectSlab(double w = 5000, double h = 4000, double t = 150)
+        {
+            return new SlabGeometryDto
+            {
+                HostUniqueId = "SLAB-1",
+                ThicknessMm = t,
+                LocalFrame = LocalFrame.WorldXY(0),
+                OuterLoops = new List<PolygonLoop>
+                {
+                    new PolygonLoop
+                    {
+                        Id = "O1",
+                        Vertices = new List<Point2D>
+                        {
+                            new Point2D(0, 0), new Point2D(w, 0), new Point2D(w, h), new Point2D(0, h)
+                        }
+                    }
+                }
+            };
+        }
+
+        private static void TestG01()
+        {
+            var slab = MakeRectSlab(5000, 4000, 150);
+            var spec = new BarSpec { CoverSideMm = 25, ModelDiameterMm = 12, NominalDiameterMm = 12 };
+            double inset = CoverCalculator.ComputeSideInsetMm(spec);
+            AssertNear(inset, 31.0, 1e-6, "Side inset");
+
+            var valid = new BoundaryProcessor().BuildValidCenterRegion(slab, inset);
+            AssertTrue(valid.IsValid, "Valid region must succeed");
+            var b = Polygon2DMath.GetBounds(valid.OuterRegionsCcw[0]);
+            AssertNear(b.Width, 4938.0, 1e-3, "Valid length");
+            AssertNear(b.Height, 3938.0, 1e-3, "Valid spread");
+        }
+
+        private static void TestG02()
+        {
+            var d = new DistributionEngine().Compute(3938, SpacingRuleType.MaxSpacing, 200);
+            AssertTrue(d.IsValid && d.Count == 21, $"Expected N=21, got {d.Count}");
+            AssertNear(d.ActualSpacingMm, 196.9, 1e-3, "Actual spacing");
+        }
+
+        private static void TestG03()
+        {
+            var d = new DistributionEngine().Compute(3938, SpacingRuleType.NumberWithSpacing, 200, explicitCount: 0, alignment: LayoutAlignment.Start);
+            AssertTrue(d.IsValid && d.Count == 20, $"Expected N=20, got {d.Count}");
+            AssertNear(d.EffectiveWidthMm, 3800.0, 1e-3, "Wset");
+            AssertNear(d.RemainderMm, 138.0, 1e-3, "Remainder");
+        }
+
+        private static void TestG04()
+        {
+            var single = new DistributionEngine().Compute(0, SpacingRuleType.MaxSpacing, 200);
+            AssertTrue(single.IsValid && single.Count == 1, "W=0 should yield single bar");
+
+            var badSpacing = new DistributionEngine().Compute(1000, SpacingRuleType.MaxSpacing, 0);
+            AssertTrue(!badSpacing.IsValid, "Spacing 0 must fail");
+
+            bool threw = false;
+            try { PickContextBuilder.Build("H", Vector3D.UnitZ, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(0, 1000, 0)); }
+            catch (ArgumentException) { threw = true; }
+            AssertTrue(threw, "Duplicate pick points must throw");
+        }
+
+        private static void TestG05()
+        {
+            var d = new DistributionEngine().Compute(4000, SpacingRuleType.MaxSpacing, 200);
+            AssertTrue(d.Count == 21, $"Exact multiple 4000/200 should give 21 bars, got {d.Count}");
+            AssertNear(d.ActualSpacingMm, 200.0, 1e-6, "Exact spacing");
+        }
+
+        private static void TestG06()
+        {
+            var slab = MakeRectSlab(5000, 4000, 150);
+            var bot = new BarSpec { Position = BarPosition.Bottom, CoverBottomMm = 25, ModelDiameterMm = 12 };
+            var top = new BarSpec { Position = BarPosition.Top, CoverTopMm = 25, ModelDiameterMm = 12 };
+            AssertNear(CoverCalculator.ComputeCenterElevationFromBottomMm(slab, bot), 31.0, 1e-6, "Bottom center");
+            AssertNear(CoverCalculator.ComputeCenterElevationFromBottomMm(slab, top), 119.0, 1e-6, "Top center");
+        }
+
+        private static void TestG07()
+        {
+            var ctx = PickContextBuilder.Build(
+                "H1", Vector3D.UnitZ,
+                new Point3D(0, 0, 0), new Point3D(1000, 1000, 0),
+                new Point3D(0, 0, 0), new Point3D(1000, -1000, 0));
+            AssertTrue(ctx.Frame.IsOrthonormal(), "Frame must be orthonormal");
+            AssertTrue(ctx.DistributionWidthMm > 1000, "Width must be positive after normal reversal");
+        }
+
+        private static void TestG08()
+        {
+            var slab = new SlabGeometryDto
+            {
+                HostUniqueId = "L-SLAB",
+                ThicknessMm = 150,
+                OuterLoops = new List<PolygonLoop>
+                {
+                    new PolygonLoop
+                    {
+                        Id = "L",
+                        Vertices = new List<Point2D>
+                        {
+                            new Point2D(0, 0), new Point2D(4000, 0), new Point2D(4000, 2000),
+                            new Point2D(2000, 2000), new Point2D(2000, 4000), new Point2D(0, 4000)
+                        }
+                    }
+                }
+            };
+            var valid = new BoundaryProcessor().BuildValidCenterRegion(slab, 30);
+            AssertTrue(valid.IsValid, "L-shape valid region");
+            var clip = new CurveClipper().ClipSegment(new Segment2D(new Point2D(0, 3000), new Point2D(4000, 3000)), valid);
+            AssertTrue(clip.Segments.Count == 1 && clip.Segments[0].End.X <= 2000, "Must not bridge outside L notch");
+        }
+
+        private static void TestG09()
+        {
+            var slab = MakeRectSlab(5000, 4000, 150);
+            slab.InnerLoops.Add(new PolygonLoop
+            {
+                Id = "H1",
+                Vertices = new List<Point2D>
+                {
+                    new Point2D(2000, 1500), new Point2D(3000, 1500), new Point2D(3000, 2500), new Point2D(2000, 2500)
+                }
+            });
+            var valid = new BoundaryProcessor().BuildValidCenterRegion(slab, 31);
+            var clip = new CurveClipper().ClipSegment(new Segment2D(new Point2D(0, 2000), new Point2D(5000, 2000)), valid);
+            AssertTrue(clip.Segments.Count == 2, $"Expected 2 clipped segments across hole, got {clip.Segments.Count}");
+            AssertTrue(clip.Segments[0].End.X <= 2000 - 30.9, "Left segment must respect hole cover");
+            AssertTrue(clip.Segments[1].Start.X >= 3000 + 30.9, "Right segment must respect hole cover");
+        }
+
+        private static void TestG10()
+        {
+            var slab = MakeRectSlab(6000, 3000, 150);
+            slab.InnerLoops.Add(new PolygonLoop { Id = "H1", Vertices = new List<Point2D> { new Point2D(1500, 1000), new Point2D(2000, 1000), new Point2D(2000, 2000), new Point2D(1500, 2000) } });
+            slab.InnerLoops.Add(new PolygonLoop { Id = "H2", Vertices = new List<Point2D> { new Point2D(3500, 1000), new Point2D(4000, 1000), new Point2D(4000, 2000), new Point2D(3500, 2000) } });
+            var valid = new BoundaryProcessor().BuildValidCenterRegion(slab, 30);
+            var clip = new CurveClipper().ClipSegment(new Segment2D(new Point2D(0, 1500), new Point2D(6000, 1500)), valid);
+            AssertTrue(clip.Segments.Count == 3, $"Expected 3 segments across 2 holes, got {clip.Segments.Count}");
+        }
+
+        private static void TestG11()
+        {
+            var tiny = MakeRectSlab(50, 50, 150);
+            var collapsed = new BoundaryProcessor().BuildValidCenterRegion(tiny, 31);
+            AssertTrue(!collapsed.IsValid && collapsed.Diagnostics.Any(d => d.Code == "OFFSET_COLLAPSE"), "Should detect offset collapse");
+
+            var bowTie = new SlabGeometryDto
+            {
+                HostUniqueId = "BAD",
+                OuterLoops = new List<PolygonLoop>
+                {
+                    new PolygonLoop { Id = "B", Vertices = new List<Point2D> { new Point2D(0, 0), new Point2D(1000, 1000), new Point2D(1000, 0), new Point2D(0, 1000) } }
+                }
+            };
+            var bad = new BoundaryProcessor().BuildValidCenterRegion(bowTie, 25);
+            AssertTrue(!bad.IsValid && bad.Diagnostics.Any(d => d.Code == "GEO_SELF_INTERSECT"), "Should detect self-intersection");
+        }
+
+        private static void TestG12()
+        {
+            double r = 1000;
+            double maxSag = 2.0;
+            var pts = Polygon2DMath.TessellateArc(new Point2D(0, 0), r, 0, Math.PI * 0.5, maxSag);
+            AssertTrue(pts.Count >= 3, "Arc should produce >=3 points");
+            for (int i = 0; i < pts.Count - 1; i++)
+            {
+                var mid = new Point2D((pts[i].X + pts[i + 1].X) * 0.5, (pts[i].Y + pts[i + 1].Y) * 0.5);
+                double sag = r - mid.DistanceTo(new Point2D(0, 0));
+                AssertTrue(sag <= maxSag + 0.01, $"Sagitta {sag:F3} exceeded {maxSag}");
+            }
+        }
+
+        private static void TestE01()
+        {
+            var spec = new BarSpec { ExtensionMode = ExtensionMode.SpanFraction, SpanLeftMm = 4000, SpanRightMm = 5000, SpanDivisorLeft = 4, SpanDivisorRight = 4, RoundingStepMm = 1 };
+            var (el1, el2) = ExtensionCalculator.Compute(spec);
+            AssertNear(el1, 1000, 1e-6, "EL1 L/4");
+            AssertNear(el2, 1250, 1e-6, "EL2 L/4");
+        }
+
+        private static void TestE02()
+        {
+            var spec = new BarSpec { ExtensionMode = ExtensionMode.SpanFraction, SpanLeftMm = 4000, SpanRightMm = 5000, SpanDivisorLeft = 5, SpanDivisorRight = 5, RoundingStepMm = 1 };
+            var (el1, el2) = ExtensionCalculator.Compute(spec);
+            AssertNear(el1, 800, 1e-6, "EL1 L/5");
+            AssertNear(el2, 1000, 1e-6, "EL2 L/5");
+        }
+
+        private static void TestE03()
+        {
+            AssertNear(ExtensionCalculator.ApplyRounding(823, 50, RoundingPolicy.Nearest), 800, 1e-6, "Nearest");
+            AssertNear(ExtensionCalculator.ApplyRounding(823, 50, RoundingPolicy.Ceil), 850, 1e-6, "Ceil");
+            AssertNear(ExtensionCalculator.ApplyRounding(823, 50, RoundingPolicy.Floor), 800, 1e-6, "Floor");
+            var exp = new BarSpec { ExtensionMode = ExtensionMode.Explicit, EL1Mm = 650, EL2Mm = 720 };
+            var (e1, e2) = ExtensionCalculator.Compute(exp);
+            AssertNear(e1, 650, 1e-6, "Explicit EL1");
+            AssertNear(e2, 720, 1e-6, "Explicit EL2");
+        }
+
+        private static void TestS01()
+        {
+            AssertTrue(ShapeCatalog.All.Count == 11, "Must define all 11 shape groups");
+            var factory = new ShapeFactory();
+            var spec = new BarSpec { ShapeKey = ShapeKey.TopHat01, Position = BarPosition.Top, L1Mm = 80, L2Mm = 80, CoverTopMm = 25, CoverBottomMm = 25, ModelDiameterMm = 10 };
+            var a = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(2000, 0, 120)), Vector3D.UnitZ, spec, 150);
+            var b = factory.BuildCurves(new Segment3D(new Point3D(2000, 0, 120), new Point3D(0, 0, 120)), Vector3D.UnitZ, spec, 150);
+            AssertTrue(a.IsValid && b.IsValid, "Hat shape must build in both directions");
+            AssertNear(a.TotalLengthMm, b.TotalLengthMm, 1e-3, "Length invariant under reversal");
+        }
+
+        private static void TestS02()
+        {
+            var factory = new ShapeFactory();
+            var needsSpec = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 30), new Point3D(1000, 0, 30)), Vector3D.UnitZ,
+                new BarSpec { ShapeKey = ShapeKey.TwoLayers }, 150);
+            AssertTrue(!needsSpec.IsValid && needsSpec.Diagnostics.Any(d => d.Code == "SHAPE_NEEDS_SPEC"), "NEEDS_SPEC must block unapproved shape");
+
+            var noL = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(1000, 0, 120)), Vector3D.UnitZ,
+                new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 0, L2Mm = 80 }, 150);
+            AssertTrue(!noL.IsValid, "Missing L1 must fail");
+
+            var tooTall = factory.BuildCurves(new Segment3D(new Point3D(0, 0, 120), new Point3D(1000, 0, 120)), Vector3D.UnitZ,
+                new BarSpec { ShapeKey = ShapeKey.TopHat01, L1Mm = 200, L2Mm = 80, CoverTopMm = 25, CoverBottomMm = 25, ModelDiameterMm = 10 }, 150);
+            AssertTrue(!tooTall.IsValid, "Leg exceeding slab height must fail");
+        }
+
+        private static void TestU01()
+        {
+            double mm = 4938.125;
+            double roundTrip = UnitConverter.FeetToMm(UnitConverter.MmToFeet(mm));
+            AssertNear(roundTrip, mm, ToleranceConfig.Default.UnitRoundTripMm, "mm<->feet round trip");
+        }
+
+        private static void TestO01()
+        {
+            var spec1 = new BarSpec { BarTypeRef = "D10", SpacingMm = 200 };
+            var spec2 = new BarSpec { BarTypeRef = "D10", SpacingMm = 150 };
+            var h1 = OwnershipHasher.ComputeConfigHash(spec1);
+            var h2 = OwnershipHasher.ComputeConfigHash(spec2);
+            AssertTrue(h1 != h2, "Different specs must have different hashes");
+
+            var existing = new List<OwnershipMetadata>
+            {
+                new OwnershipMetadata { PluginManaged = true, LogicalGroupId = "G1", ConfigHash = h1, GeometryHash = "GEO1" },
+                new OwnershipMetadata { PluginManaged = false, LogicalGroupId = "MANUAL", ElementUniqueId = "M1" }
+            };
+            var desiredSame = new List<OwnershipMetadata>
+            {
+                new OwnershipMetadata { PluginManaged = true, LogicalGroupId = "G1", ConfigHash = h1, GeometryHash = "GEO1" }
+            };
+            var diffSame = new OwnershipDiffEngine().Diff(existing, desiredSame);
+            AssertTrue(diffSame.Unchanged.Count == 1 && diffSame.ProtectedManual.Count == 1 && diffSame.ToCreate.Count == 0, "Idempotent rerun");
+
+            var desiredChanged = new List<OwnershipMetadata>
+            {
+                new OwnershipMetadata { PluginManaged = true, LogicalGroupId = "G1", ConfigHash = h2, GeometryHash = "GEO1" }
+            };
+            var diffChanged = new OwnershipDiffEngine().Diff(existing, desiredChanged);
+            AssertTrue(diffChanged.ToUpdate.Count == 1 && diffChanged.ProtectedManual.Count == 1, "Config change triggers update & protects manual");
+        }
+
+        private static void TestP01()
+        {
+            var slab = MakeRectSlab(8000, 4000, 150);
+            var supports = new List<SupportLine2D>
+            {
+                new SupportLine2D { SupportId = "B1", Segment = new Segment2D(new Point2D(4000, 0), new Point2D(4000, 4000)) },
+                new SupportLine2D { SupportId = "B2", Segment = new Segment2D(new Point2D(0, 2000), new Point2D(8000, 2000)) }
+            };
+            var panels = new PanelDetector().DetectGridPanels(slab, supports);
+            AssertTrue(panels.Count == 4, $"Expected 4 grid panels, got {panels.Count}");
+        }
+
+        private static void TestD01()
+        {
+            var candidates = new List<BarCandidate>
+            {
+                new BarCandidate { BarTypeRef = "D10", ShapeKey = ShapeKey.BottomStraight01, DiameterMm = 10, ExpectedLengthMm = 4000, BarCountInSet = 10, Status = BarCandidateStatus.Valid },
+                new BarCandidate { BarTypeRef = "D10", ShapeKey = ShapeKey.BottomStraight01, DiameterMm = 10, ExpectedLengthMm = 4000, BarCountInSet = 5, Status = BarCandidateStatus.Valid }
+            };
+            var rows = new BbsCalculator().Build(candidates, 7850);
+            AssertTrue(rows.Count == 1 && rows[0].Quantity == 15, "BBS must group without double count");
+            AssertNear(rows[0].TotalLengthM, 60.0, 1e-3, "Total length m");
+            AssertTrue(rows[0].EstimatedMassKg > 36 && rows[0].EstimatedMassKg < 38, "Mass estimate ~36.99 kg");
+        }
+
+        private static void TestD02()
+        {
+            var reqs = new List<TagPlacement>
+            {
+                new TagPlacement { TargetElementId = "1", AnchorViewMm = new Point2D(0, 0), WidthViewMm = 300, HeightViewMm = 150 },
+                new TagPlacement { TargetElementId = "2", AnchorViewMm = new Point2D(0, 0), WidthViewMm = 300, HeightViewMm = 150 }
+            };
+            var placed = new TagLayoutEngine().Layout(reqs, 50);
+            AssertTrue(placed.Count == 2 && !placed[0].PlacedViewMm.Equals(placed[1].PlacedViewMm), "Overlapping tags must separate");
+        }
+
+        private static void TestD03()
+        {
+            var layout = new SheetPacker().Pack("KC-01", "Test", 841, 594, 20, 15, new List<ViewportItem>
+            {
+                new ViewportItem { ViewId = "V1", Title = "Bottom", WidthMm = 350, HeightMm = 250 },
+                new ViewportItem { ViewId = "V2", Title = "Top", WidthMm = 350, HeightMm = 250 }
+            });
+            AssertTrue(layout.PlacedViewports.Count == 2 && layout.PlacedViewports.All(v => !v.OutOfBounds), "Viewports should fit A1");
+        }
+    }
+}

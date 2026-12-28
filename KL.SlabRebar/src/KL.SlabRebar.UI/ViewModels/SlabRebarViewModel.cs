@@ -1,0 +1,117 @@
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using KL.SlabRebar.Core.Models;
+using KL.SlabRebar.Core.Shapes;
+
+namespace KL.SlabRebar.UI.ViewModels
+{
+    public sealed class SlabRebarViewModel : ViewModelBase
+    {
+        private ShapeKey _selectedShape = ShapeKey.BottomStraight01;
+        private LayerRole _selectedRole = LayerRole.BottomX;
+        private BarPosition _selectedPosition = BarPosition.Bottom;
+        private SpacingRuleType _spacingRule = SpacingRuleType.MaxSpacing;
+        private ExtensionMode _extensionMode = ExtensionMode.Explicit;
+        private RoundingPolicy _roundingPolicy = RoundingPolicy.Nearest;
+        private string _selectedBarType = string.Empty;
+        private double _diameterMm = 10;
+        private double _spacingMm = 200;
+        private double _coverTopMm = 25;
+        private double _coverBottomMm = 25;
+        private double _coverSideMm = 25;
+        private double _l1Mm = 100;
+        private double _l2Mm = 100;
+        private double _el1Mm = 0;
+        private double _el2Mm = 0;
+        private double _spanLeftMm = 4000;
+        private double _spanRightMm = 4000;
+        private int _spanDivisorLeft = 4;
+        private int _spanDivisorRight = 4;
+        private string _statusMessage = "Sẵn sàng.";
+
+        public ObservableCollection<string> BarTypes { get; } = new ObservableCollection<string>();
+        public ObservableCollection<ShapeDefinition> Shapes { get; } = new ObservableCollection<ShapeDefinition>(ShapeCatalog.All);
+
+        public ShapeKey SelectedShape
+        {
+            get => _selectedShape;
+            set
+            {
+                if (SetProperty(ref _selectedShape, value))
+                {
+                    var def = ShapeCatalog.Get(value);
+                    SelectedPosition = def.DefaultPosition;
+                    OnPropertyChanged(nameof(UsesL1L2));
+                    OnPropertyChanged(nameof(UsesEL1));
+                    OnPropertyChanged(nameof(UsesEL2));
+                    OnPropertyChanged(nameof(IsShapeApproved));
+                    OnPropertyChanged(nameof(ShapeWarning));
+                }
+            }
+        }
+
+        public bool UsesL1L2 => ShapeCatalog.Get(SelectedShape).UsesL1L2;
+        public bool UsesEL1 => ShapeCatalog.Get(SelectedShape).UsesEL1;
+        public bool UsesEL2 => ShapeCatalog.Get(SelectedShape).UsesEL2;
+        public bool IsShapeApproved => ShapeCatalog.Get(SelectedShape).ApprovalStatus == ShapeApprovalStatus.ApprovedForPreview;
+        public string ShapeWarning => IsShapeApproved ? string.Empty : ShapeCatalog.Get(SelectedShape).Notes;
+
+        public LayerRole SelectedRole { get => _selectedRole; set => SetProperty(ref _selectedRole, value); }
+        public BarPosition SelectedPosition { get => _selectedPosition; set => SetProperty(ref _selectedPosition, value); }
+        public SpacingRuleType SpacingRule { get => _spacingRule; set => SetProperty(ref _spacingRule, value); }
+        public ExtensionMode ExtensionMode { get => _extensionMode; set => SetProperty(ref _extensionMode, value); }
+        public RoundingPolicy RoundingPolicy { get => _roundingPolicy; set => SetProperty(ref _roundingPolicy, value); }
+        public string SelectedBarType { get => _selectedBarType; set => SetProperty(ref _selectedBarType, value); }
+        public double DiameterMm { get => _diameterMm; set => SetProperty(ref _diameterMm, value); }
+        public double SpacingMm { get => _spacingMm; set => SetProperty(ref _spacingMm, value); }
+        public double CoverTopMm { get => _coverTopMm; set => SetProperty(ref _coverTopMm, value); }
+        public double CoverBottomMm { get => _coverBottomMm; set => SetProperty(ref _coverBottomMm, value); }
+        public double CoverSideMm { get => _coverSideMm; set => SetProperty(ref _coverSideMm, value); }
+        public double L1Mm { get => _l1Mm; set => SetProperty(ref _l1Mm, value); }
+        public double L2Mm { get => _l2Mm; set => SetProperty(ref _l2Mm, value); }
+        public double EL1Mm { get => _el1Mm; set => SetProperty(ref _el1Mm, value); }
+        public double EL2Mm { get => _el2Mm; set => SetProperty(ref _el2Mm, value); }
+        public double SpanLeftMm { get => _spanLeftMm; set => SetProperty(ref _spanLeftMm, value); }
+        public double SpanRightMm { get => _spanRightMm; set => SetProperty(ref _spanRightMm, value); }
+        public int SpanDivisorLeft { get => _spanDivisorLeft; set => SetProperty(ref _spanDivisorLeft, value); }
+        public int SpanDivisorRight { get => _spanDivisorRight; set => SetProperty(ref _spanDivisorRight, value); }
+        public string StatusMessage { get => _statusMessage; set => SetProperty(ref _statusMessage, value); }
+
+        public void LoadProjectBarTypes(IEnumerable<string> types)
+        {
+            BarTypes.Clear();
+            foreach (var t in types ?? Enumerable.Empty<string>()) BarTypes.Add(t);
+            if (BarTypes.Count > 0 && string.IsNullOrEmpty(SelectedBarType))
+                SelectedBarType = BarTypes[0];
+        }
+
+        public BarSpec ToBarSpec()
+        {
+            return new BarSpec
+            {
+                BarTypeRef = SelectedBarType,
+                NominalDiameterMm = DiameterMm,
+                ModelDiameterMm = DiameterMm,
+                ShapeKey = SelectedShape,
+                Role = SelectedRole,
+                Position = SelectedPosition,
+                SpacingRule = SpacingRule,
+                SpacingMm = SpacingMm,
+                CoverTopMm = CoverTopMm,
+                CoverBottomMm = CoverBottomMm,
+                CoverSideMm = CoverSideMm,
+                L1Mm = L1Mm,
+                L2Mm = L2Mm,
+                EL1Mm = EL1Mm,
+                EL2Mm = EL2Mm,
+                ExtensionMode = ExtensionMode,
+                SpanLeftMm = SpanLeftMm,
+                SpanRightMm = SpanRightMm,
+                SpanDivisorLeft = SpanDivisorLeft,
+                SpanDivisorRight = SpanDivisorRight,
+                RoundingPolicy = RoundingPolicy
+            };
+        }
+    }
+}

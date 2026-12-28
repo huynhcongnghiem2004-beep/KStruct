@@ -1,0 +1,16 @@
+# Changelog
+
+## [3.0.0-preview.1] - 2026-12-28
+
+### Added
+- **M0 Foundation**: Standalone solution `KL.SlabRebar.sln`, `Directory.Build.props`, docs (`ARCHITECTURE.md`, `DECISIONS.md`, `PROGRESS.md`, `TEST_MATRIX.md`, `USER_GUIDE.md`, `RELEASE_CHECKLIST.md`), PowerShell scripts (`Build.ps1`, `Install.ps1`, `Uninstall.ps1`, `Package.ps1`).
+- **M1 Core Geometry Engine**: `UnitConverter`, `ToleranceConfig`, `LocalFrame`, `Polygon2D`, `BoundaryProcessor`, `CurveClipper`, `CoverCalculator`, `DistributionEngine`, `ExtensionCalculator`, `CoverValidator`, `CollisionDetector`, `PlanValidator`.
+- **M2 Classic (1.0)**: 11 parametric shape definitions (original schemas; `NEEDS_SPEC` flagged for shapes awaiting engineer drawing sign-off), `ShapeFactory`, `DrawSlabRebarUseCase`, `JsonPresetStore`, WPF/MVVM UI with VI/EN localization and original vector gallery, Revit 2024 adapters (`RevitSlabGeometryReader`, `RevitRebarFactory`, `RevitPreviewService`).
+- **M3 Auto Panel (2.0)**: `PanelDetector` (planar grid/T-junction/opening-aware), `OwnershipHasher`, `OwnershipDiffEngine`, `AutoPanelRebarUseCase`, `RevitPanelDetector`, `RevitRebarRepository` (ExtensibleStorage).
+- **M4 Shop Drawing (3.0 RC)**: `BbsCalculator`, `TagLayoutEngine`, `SheetPacker`, `GenerateShopDrawingUseCase`, `ReviewRebarUseCase`, `RevitDrawingService`, `RevitExportService` (PDF/DWG via Revit API + pure OOXML `.xlsx` writer).
+- **M5 Packaging & Tests**: Zero-dependency automated suites `KL.SlabRebar.Core.Tests` and `KL.SlabRebar.Application.Tests`, integration checklist `I01`–`I18`.
+
+### Status Notes
+- Automated pure core and application tests run on .NET 9 without Revit.
+- Revit 2024 assembly builds against local `RevitAPI.dll` / `RevitAPIUI.dll` (`Private=false`).
+- Live in-Revit integration tests (`I01`–`I18`) are `BLOCKED` (Revit 2024 GUI not running in this automated session).

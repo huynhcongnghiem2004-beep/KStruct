@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <RootNamespace>KL.SlabRebar.Application</RootNamespace>
+    <AssemblyName>KL.SlabRebar.Application</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\KL.SlabRebar.Core\KL.SlabRebar.Core.csproj" />
+  </ItemGroup>
+</Project>

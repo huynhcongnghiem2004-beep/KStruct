@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>KL Slab Rebar 3.0</Name>
+    <Assembly>KL.SlabRebar.Revit2024.dll</Assembly>
+    <AddInId>9E4A2B1C-6D7F-4A88-9C10-2E5B7D9F3001</AddInId>
+    <FullClassName>KL.SlabRebar.Revit2024.App</FullClassName>
+    <VendorId>KLST</VendorId>
+    <VendorDescription>KL STRUCTURE — Slab Rebar BIM Suite</VendorDescription>
+  </AddIn>
+</RevitAddIns>
