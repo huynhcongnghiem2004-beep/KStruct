@@ -50,6 +50,7 @@ namespace KL.SlabRebar.Revit2024.Preview
             try
             {
                 ClearPreview();
+                _server.ReleaseBuffers();
                 UnregisterServer(_server.GetServerId());
             }
             catch
@@ -157,6 +158,7 @@ namespace KL.SlabRebar.Revit2024.Preview
                 return dBView.ViewType == ViewType.FloorPlan ||
                        dBView.ViewType == ViewType.EngineeringPlan ||
                        dBView.ViewType == ViewType.Section ||
+                       dBView.ViewType == ViewType.Detail ||
                        dBView.ViewType == ViewType.ThreeD;
             }
 
@@ -229,6 +231,15 @@ namespace KL.SlabRebar.Revit2024.Preview
                 _indexBuffer.Unmap();
 
                 _dirty = false;
+            }
+
+            public void ReleaseBuffers()
+            {
+                lock (_sync)
+                {
+                    DisposeBuffers();
+                    _dirty = true;
+                }
             }
 
             private void DisposeBuffers()
