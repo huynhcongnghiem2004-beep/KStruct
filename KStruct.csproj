@@ -58,6 +58,10 @@
     </Content>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Mcp\setup-claude.js" LogicalName="KStruct.Mcp.ClaudeSetup" />
+    <EmbeddedResource Include="Mcp\revit-mcp-server.js" LogicalName="KStruct.Mcp.Proxy" />
+  </ItemGroup>
 </Project>
 
 
