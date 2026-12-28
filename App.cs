@@ -97,6 +97,7 @@ namespace SDK_HD.KStruct
                 Add(slabMenu, dll, "KStruct_LoadUBootSlabFamilies", "Nạp family U-Boot KStruct", typeof(global::SDK_HD.KStruct.NativeRebar.LoadUBootSlabFamiliesCommand), "RebarColumnV3");
                 Add(slabMenu, dll, "KStruct_PlaceSlabModules", "Bố trí module sàn", typeof(global::SDK_HD.KStruct.NativeRebar.PlaceSlabModulesCommand), "RebarColumnV3");
                 Add(slabMenu, dll, "KStruct_DeleteManagedSlabModules", "Xóa module sàn KStruct đã tạo", typeof(global::SDK_HD.KStruct.NativeRebar.DeleteManagedSlabModulesCommand), "Settings");
+                Add(slabMenu, dll, "KStruct_CreateSlabRebarDocs", "Xuất hồ sơ thép sàn", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSlabRebarDocsCommand), "Floor");
 
                 var wallStairMenu = Pulldown(slabWallPanel, "KStruct_WallStairRebarMenu", "Tường &\nThang", "KStruct_ReinforceStraightWall", "RebarColumnV3", "KStruct - Cốt thép tường, bổ trụ, tường chắn & cầu thang");
                 Add(wallStairMenu, dll, "KStruct_ReinforceStraightWall", "Cốt thép tường thẳng", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightWallCommand), "RebarColumnV3");
