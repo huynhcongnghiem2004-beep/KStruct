@@ -21,6 +21,14 @@ namespace KL.SlabRebar.Revit2024.Panels
         public List<PanelDto> DetectPanels(SlabGeometryDto slab)
         {
             var supports = new List<SupportLine2D>();
+            double slabBottomZMm = slab.LocalFrame.Origin.Z;
+            double slabTopZMm = slabBottomZMm + slab.ThicknessMm;
+            // Only collect beams whose vertical Z band actually touches this slab (avoid projecting
+            // beams from other levels onto this floor!).
+            const double zTolMm = 200.0;
+            double minZFeet = UnitConverter.MmToFeet(slabBottomZMm - zTolMm);
+            double maxZFeet = UnitConverter.MmToFeet(slabTopZMm + zTolMm);
+
             var framing = new FilteredElementCollector(_doc)
                 .OfCategory(BuiltInCategory.OST_StructuralFraming)
                 .WhereElementIsNotElementType()
@@ -28,6 +36,10 @@ namespace KL.SlabRebar.Revit2024.Panels
 
             foreach (var beam in framing)
             {
+                var bb = beam.get_BoundingBox(null);
+                if (bb == null) continue;
+                if (bb.Max.Z < minZFeet || bb.Min.Z > maxZFeet) continue;
+
                 if (beam.Location is LocationCurve lc && lc.Curve != null)
                 {
                     var p0 = lc.Curve.GetEndPoint(0);
