@@ -90,28 +90,29 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                             XYZ barNormal = ComputeCurvePlaneNormal(anchorCurves);
 
-                            // BottomHook maps to project RebarShape "M_01" (bent legs at both ends, no extra hook).
+                            // M_01 in Revit project is a straight bar with 180-deg hooks folded back at both ends.
                             RebarHookType startHook = null;
                             RebarHookType endHook = null;
-                            if (plan.Spec.ShapeKey == ShapeKey.BottomHook && anchorCurves.Count == 1)
+                            bool wantsM01 = string.Equals(plan.Spec.ProjectRebarShapeName, "M_01", StringComparison.OrdinalIgnoreCase) ||
+                                            plan.Spec.ShapeKey == ShapeKey.BottomHook;
+
+                            if (wantsM01)
                             {
-                                // Ensure M_01 bent-leg geometry is used even if HookLengthMm wasn't provided.
-                                XYZ p0 = anchorCurves[0].GetEndPoint(0);
-                                XYZ p1 = anchorCurves[0].GetEndPoint(1);
-                                double legFeet = UnitConverter.MmToFeet(plan.Spec.HookLengthMm > 0 ? plan.Spec.HookLengthMm : 60.0);
-                                anchorCurves = new List<Curve>
+                                // Ensure horizontal straight bar + 180-deg HookType (never fake 90-deg vertical legs).
+                                if (anchorCurves.Count > 1 && group[0].CenterlineCurves.Count > 0)
                                 {
-                                    Line.CreateBound(p0 + XYZ.BasisZ * legFeet, p0),
-                                    Line.CreateBound(p0, p1),
-                                    Line.CreateBound(p1, p1 + XYZ.BasisZ * legFeet)
-                                };
-                                barNormal = ComputeCurvePlaneNormal(anchorCurves);
+                                    // Keep the main horizontal span segment.
+                                    anchorCurves = new List<Curve> { anchorCurves.OrderByDescending(c => c.Length).First() };
+                                    barNormal = ComputeCurvePlaneNormal(anchorCurves);
+                                }
+                                startHook = ResolveHookType(plan.Spec.HookStartRef, prefer180: true);
+                                endHook = ResolveHookType(plan.Spec.HookEndRef, prefer180: true) ?? startHook;
                             }
-                            else if (plan.Spec.ShapeKey != ShapeKey.BottomHook &&
+                            else if (!string.IsNullOrWhiteSpace(plan.Spec.HookStartRef) ||
                                      KL.SlabRebar.Core.Shapes.ShapeCatalog.Get(plan.Spec.ShapeKey).UsesHook)
                             {
-                                startHook = ResolveHookType(plan.Spec.HookStartRef);
-                                endHook = ResolveHookType(plan.Spec.HookEndRef) ?? startHook;
+                                startHook = ResolveHookType(plan.Spec.HookStartRef, prefer180: false);
+                                endHook = ResolveHookType(plan.Spec.HookEndRef, prefer180: false) ?? startHook;
                             }
 
                             var rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
@@ -295,7 +296,7 @@ namespace KL.SlabRebar.Revit2024.Rebar
             return true;
         }
 
-        private RebarHookType ResolveHookType(string hookName)
+        private RebarHookType ResolveHookType(string hookName, bool prefer180 = false)
         {
             var hooks = new FilteredElementCollector(_doc)
                 .OfClass(typeof(RebarHookType))
@@ -309,8 +310,10 @@ namespace KL.SlabRebar.Revit2024.Rebar
                 if (exact != null) return exact;
             }
 
+            string targetDeg = prefer180 ? "180" : "90";
             return hooks.FirstOrDefault(h => h.Name.IndexOf("Standard", StringComparison.OrdinalIgnoreCase) >= 0 &&
-                                             h.Name.IndexOf("90", StringComparison.OrdinalIgnoreCase) >= 0)
+                                             h.Name.IndexOf(targetDeg, StringComparison.OrdinalIgnoreCase) >= 0)
+                   ?? hooks.FirstOrDefault(h => h.Name.IndexOf(targetDeg, StringComparison.OrdinalIgnoreCase) >= 0)
                    ?? hooks[0];
         }
 

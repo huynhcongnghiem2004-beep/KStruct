@@ -38,8 +38,25 @@ namespace KL.SlabRebar.Revit2024.Commands
                     .OrderBy(n => n)
                     .ToList();
 
+                var projectShapes = new FilteredElementCollector(doc)
+                    .OfClass(typeof(RebarShape))
+                    .Cast<RebarShape>()
+                    .Where(s => s.RebarStyle == RebarStyle.Standard)
+                    .Select(s => s.Name)
+                    .OrderBy(n => n)
+                    .ToList();
+
+                var projectHooks = new FilteredElementCollector(doc)
+                    .OfClass(typeof(RebarHookType))
+                    .Cast<RebarHookType>()
+                    .Select(h => h.Name)
+                    .OrderBy(n => n)
+                    .ToList();
+
                 var vm = new SlabRebarViewModel();
                 vm.LoadProjectBarTypes(barTypes);
+                vm.LoadProjectRebarShapes(projectShapes);
+                vm.LoadProjectHookTypes(projectHooks);
                 var window = new SlabRebarWindow(vm);
                 var runner = new ExternalEventRunner();
                 List<RebarPlan> lastPlans = new List<RebarPlan>();

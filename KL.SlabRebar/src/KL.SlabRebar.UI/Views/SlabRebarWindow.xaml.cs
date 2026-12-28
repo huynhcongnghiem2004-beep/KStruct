@@ -69,21 +69,35 @@ namespace KL.SlabRebar.UI.Views
             // Main horizontal span
             AddLine(ShapeCanvas, x0, yBar, x1, yBar, barColor, 3.0);
 
-            // L1 / L2 legs or hooks
-            if (def.UsesL1L2 || def.UsesHook)
+            // L1 / L2 legs or M_01 180-deg folded-back hooks
+            if (def.UsesHook)
+            {
+                // Draw exact M_01 profile: horizontal bar with 180-deg semicircular hooks folded back inward.
+                double r = 7.0;
+                double returnLen = 28.0;
+                var leftArc = new Path
+                {
+                    Stroke = barColor,
+                    StrokeThickness = 3.0,
+                    Data = Geometry.Parse($"M {x0:F1},{yBar:F1} A {r:F1},{r:F1} 0 1 1 {x0:F1},{yBar - 2 * r:F1} L {x0 + returnLen:F1},{yBar - 2 * r:F1}")
+                };
+                var rightArc = new Path
+                {
+                    Stroke = barColor,
+                    StrokeThickness = 3.0,
+                    Data = Geometry.Parse($"M {x1:F1},{yBar:F1} A {r:F1},{r:F1} 0 1 0 {x1:F1},{yBar - 2 * r:F1} L {x1 - returnLen:F1},{yBar - 2 * r:F1}")
+                };
+                ShapeCanvas.Children.Add(leftArc);
+                ShapeCanvas.Children.Add(rightArc);
+                AddText(ShapeCanvas, "Móc 180°", x0 - 10, yBar - 30, "#1E293B", 9.5);
+                AddText(ShapeCanvas, "Móc 180°", x1 - 36, yBar - 30, "#1E293B", 9.5);
+            }
+            else if (def.UsesL1L2)
             {
                 AddLine(ShapeCanvas, x0, yBar, x0, yBar + legDir * legPx, barColor, 3.0);
                 AddLine(ShapeCanvas, x1, yBar, x1, yBar + legDir * legPx, barColor, 3.0);
-                if (def.UsesL1L2)
-                {
-                    AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
-                    AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
-                }
-                else
-                {
-                    AddText(ShapeCanvas, "Hook", x0 - 34, yBar + legDir * 12, "#1E293B", 10);
-                    AddText(ShapeCanvas, "Hook", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
-                }
+                AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
+                AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
             }
 
             // Extensions EL1 / EL2

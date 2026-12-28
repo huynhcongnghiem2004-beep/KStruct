@@ -111,6 +111,7 @@ namespace KL.SlabRebar.Core.Models
         public bool ClipToSlab { get; set; } = true;
         public string HookStartRef { get; set; } = string.Empty;
         public string HookEndRef { get; set; } = string.Empty;
+        public string ProjectRebarShapeName { get; set; } = string.Empty;
         public string PresetId { get; set; } = string.Empty;
         public bool IsEngineerApproved { get; set; } = false;
 

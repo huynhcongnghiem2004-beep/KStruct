@@ -29,6 +29,8 @@ namespace KL.SlabRebar.UI.ViewModels
         private ExtensionMode _extensionMode = ExtensionMode.Explicit;
         private RoundingPolicy _roundingPolicy = RoundingPolicy.Nearest;
         private string _selectedBarType = string.Empty;
+        private string _selectedProjectRebarShape = string.Empty;
+        private string _selectedHookType = string.Empty;
         private double _diameterMm = 10;
         private double _spacingMm = 200;
         private double _coverTopMm = 25;
@@ -54,6 +56,8 @@ namespace KL.SlabRebar.UI.ViewModels
         public string ReviewSummaryText { get => _reviewSummaryText; set => SetProperty(ref _reviewSummaryText, value); }
 
         public ObservableCollection<string> BarTypes { get; } = new ObservableCollection<string>();
+        public ObservableCollection<string> ProjectRebarShapes { get; } = new ObservableCollection<string>();
+        public ObservableCollection<string> ProjectHookTypes { get; } = new ObservableCollection<string>();
         public ObservableCollection<ShapeDefinition> Shapes { get; } = new ObservableCollection<ShapeDefinition>(ShapeCatalog.All);
 
         public IReadOnlyList<DirectionOptionItem> DirectionOptions { get; } = new List<DirectionOptionItem>
@@ -78,7 +82,24 @@ namespace KL.SlabRebar.UI.ViewModels
                     OnPropertyChanged(nameof(IsShapeApproved));
                     OnPropertyChanged(nameof(ShapeWarning));
                     OnPropertyChanged(nameof(ShapeTitle));
+                    AutoSelectMatchingProjectShape(value);
                 }
+            }
+        }
+
+        private void AutoSelectMatchingProjectShape(ShapeKey key)
+        {
+            if (key == ShapeKey.BottomHook)
+            {
+                var m01 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, "M_01", System.StringComparison.OrdinalIgnoreCase));
+                if (m01 != null) SelectedProjectRebarShape = m01;
+                var h180 = ProjectHookTypes.FirstOrDefault(h => h.IndexOf("Standard", System.StringComparison.OrdinalIgnoreCase) >= 0 && h.IndexOf("180", System.StringComparison.OrdinalIgnoreCase) >= 0);
+                if (h180 != null) SelectedHookType = h180;
+            }
+            else if (key == ShapeKey.BottomStraight01 || key == ShapeKey.TopStraight)
+            {
+                var m00 = ProjectRebarShapes.FirstOrDefault(s => string.Equals(s, "M_00", System.StringComparison.OrdinalIgnoreCase));
+                if (m00 != null) SelectedProjectRebarShape = m00;
             }
         }
 
@@ -112,6 +133,8 @@ namespace KL.SlabRebar.UI.ViewModels
         public ExtensionMode ExtensionMode { get => _extensionMode; set => SetProperty(ref _extensionMode, value); }
         public RoundingPolicy RoundingPolicy { get => _roundingPolicy; set => SetProperty(ref _roundingPolicy, value); }
         public string SelectedBarType { get => _selectedBarType; set => SetProperty(ref _selectedBarType, value); }
+        public string SelectedProjectRebarShape { get => _selectedProjectRebarShape; set => SetProperty(ref _selectedProjectRebarShape, value); }
+        public string SelectedHookType { get => _selectedHookType; set => SetProperty(ref _selectedHookType, value); }
         public double DiameterMm { get => _diameterMm; set => SetProperty(ref _diameterMm, value); }
         public double SpacingMm { get => _spacingMm; set => SetProperty(ref _spacingMm, value); }
         public double CoverTopMm { get => _coverTopMm; set => SetProperty(ref _coverTopMm, value); }
@@ -134,6 +157,24 @@ namespace KL.SlabRebar.UI.ViewModels
             foreach (var t in types ?? Enumerable.Empty<string>()) BarTypes.Add(t);
             if (BarTypes.Count > 0 && string.IsNullOrEmpty(SelectedBarType))
                 SelectedBarType = BarTypes[0];
+        }
+
+        public void LoadProjectRebarShapes(IEnumerable<string> shapes)
+        {
+            ProjectRebarShapes.Clear();
+            ProjectRebarShapes.Add("(Tự động theo Shape)");
+            foreach (var s in shapes ?? Enumerable.Empty<string>()) ProjectRebarShapes.Add(s);
+            SelectedProjectRebarShape = ProjectRebarShapes[0];
+            AutoSelectMatchingProjectShape(SelectedShape);
+        }
+
+        public void LoadProjectHookTypes(IEnumerable<string> hooks)
+        {
+            ProjectHookTypes.Clear();
+            ProjectHookTypes.Add("(Không móc / Tự động)");
+            foreach (var h in hooks ?? Enumerable.Empty<string>()) ProjectHookTypes.Add(h);
+            SelectedHookType = ProjectHookTypes[0];
+            AutoSelectMatchingProjectShape(SelectedShape);
         }
 
         public BarSpec ToBarSpec()
@@ -190,8 +231,10 @@ namespace KL.SlabRebar.UI.ViewModels
                 L2Mm = L2Mm,
                 EL1Mm = EL1Mm,
                 EL2Mm = EL2Mm,
-                // Default 60mm end bend leg for BottomHook (M_01) when not explicitly overridden.
-                HookLengthMm = SelectedShape == ShapeKey.BottomHook ? 60.0 : 0.0,
+                ProjectRebarShapeName = SelectedProjectRebarShape == "(Tự động theo Shape)" ? string.Empty : (SelectedProjectRebarShape ?? string.Empty),
+                HookStartRef = SelectedHookType == "(Không móc / Tự động)" ? string.Empty : (SelectedHookType ?? string.Empty),
+                HookEndRef = SelectedHookType == "(Không móc / Tự động)" ? string.Empty : (SelectedHookType ?? string.Empty),
+                HookLengthMm = 0.0,
                 LayerOrder = layerOrder,
                 PerpendicularBarDiameterMm = perpDiaMm,
                 ExtensionMode = ExtensionMode,
