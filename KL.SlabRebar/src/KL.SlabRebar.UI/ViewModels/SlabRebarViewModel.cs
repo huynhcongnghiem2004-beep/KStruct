@@ -11,6 +11,7 @@ namespace KL.SlabRebar.UI.ViewModels
         private ShapeKey _selectedShape = ShapeKey.BottomStraight01;
         private LayerRole _selectedRole = LayerRole.BottomX;
         private BarPosition _selectedPosition = BarPosition.Bottom;
+        private DirectionMode _directionMode = DirectionMode.X;
         private SpacingRuleType _spacingRule = SpacingRuleType.MaxSpacing;
         private ExtensionMode _extensionMode = ExtensionMode.Explicit;
         private RoundingPolicy _roundingPolicy = RoundingPolicy.Nearest;
@@ -59,6 +60,8 @@ namespace KL.SlabRebar.UI.ViewModels
 
         public LayerRole SelectedRole { get => _selectedRole; set => SetProperty(ref _selectedRole, value); }
         public BarPosition SelectedPosition { get => _selectedPosition; set => SetProperty(ref _selectedPosition, value); }
+        public DirectionMode DirectionMode { get => _directionMode; set => SetProperty(ref _directionMode, value); }
+        public IEnumerable<DirectionMode> DirectionModes { get; } = new[] { DirectionMode.X, DirectionMode.Y };
         public SpacingRuleType SpacingRule { get => _spacingRule; set => SetProperty(ref _spacingRule, value); }
         public ExtensionMode ExtensionMode { get => _extensionMode; set => SetProperty(ref _extensionMode, value); }
         public RoundingPolicy RoundingPolicy { get => _roundingPolicy; set => SetProperty(ref _roundingPolicy, value); }
@@ -96,6 +99,7 @@ namespace KL.SlabRebar.UI.ViewModels
                 ShapeKey = SelectedShape,
                 Role = SelectedRole,
                 Position = SelectedPosition,
+                DirectionMode = DirectionMode,
                 SpacingRule = SpacingRule,
                 SpacingMm = SpacingMm,
                 CoverTopMm = CoverTopMm,

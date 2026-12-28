@@ -35,6 +35,17 @@ namespace KL.SlabRebar.Revit2024.Rebar
                 return result;
             }
 
+            if (!RebarHostData.IsValidHost(host))
+            {
+                result.Diagnostics.Add(new ReviewResult
+                {
+                    Severity = ReviewSeverity.Error,
+                    Code = "HOST_CANNOT_HOST_REBAR",
+                    Message = $"Phần tử '{host.Name}' không thể chứa Rebar (RebarHostData.IsValidHost = false)."
+                });
+                return result;
+            }
+
             var barType = new FilteredElementCollector(_doc)
                 .OfClass(typeof(RebarBarType))
                 .Cast<RebarBarType>()
@@ -73,6 +84,10 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                             if (curves.Count == 0) continue;
 
+                            // Compute true plane normal for the curve list so bent bars (vertical legs) never fail
+                            // with "normal parallel to bar plane" in Rebar.CreateFromCurves.
+                            XYZ barNormal = ComputeCurvePlaneNormal(curves);
+
                             var rebar = Autodesk.Revit.DB.Structure.Rebar.CreateFromCurves(
                                 _doc,
                                 RebarStyle.Standard,
@@ -80,7 +95,7 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                 null,
                                 null,
                                 host,
-                                XYZ.BasisZ,
+                                barNormal,
                                 curves,
                                 RebarHookOrientation.Left,
                                 RebarHookOrientation.Left,
@@ -116,6 +131,26 @@ namespace KL.SlabRebar.Revit2024.Rebar
             }
 
             return result;
+        }
+
+        private static XYZ ComputeCurvePlaneNormal(IReadOnlyList<Curve> curves)
+        {
+            if (curves.Count >= 2)
+            {
+                XYZ d0 = curves[0].GetEndPoint(1) - curves[0].GetEndPoint(0);
+                for (int i = 1; i < curves.Count; i++)
+                {
+                    XYZ d1 = curves[i].GetEndPoint(1) - curves[i].GetEndPoint(0);
+                    XYZ cross = d0.CrossProduct(d1);
+                    if (cross.GetLength() > 1e-6)
+                        return cross.Normalize();
+                }
+            }
+
+            // Single straight horizontal bar: pick a normal perpendicular to the bar direction and in-plane with Z.
+            XYZ dir = (curves[0].GetEndPoint(1) - curves[0].GetEndPoint(0)).Normalize();
+            XYZ horizNormal = XYZ.BasisZ.CrossProduct(dir);
+            return horizNormal.GetLength() > 1e-6 ? horizNormal.Normalize() : XYZ.BasisX;
         }
     }
 }

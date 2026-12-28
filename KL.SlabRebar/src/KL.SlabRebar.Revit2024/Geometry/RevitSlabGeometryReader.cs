@@ -64,9 +64,17 @@ namespace KL.SlabRebar.Revit2024.Geometry
                 return dto;
             }
 
+            if (Math.Abs(topFace.FaceNormal.Normalize().Z - 1.0) > 1e-4)
+            {
+                dto.SupportStatus = SlabSupportStatus.UnsupportedNonPlanar;
+                dto.Warnings.Add("Sàn nghiêng chưa được hỗ trợ trong phiên bản preview này.");
+                return dto;
+            }
+
             var bottomZ = topFace.Origin.Z - UnitConverter.MmToFeet(dto.ThicknessMm);
             dto.LocalFrame = LocalFrame.WorldXY(UnitConverter.FeetToMm(bottomZ));
 
+            var rawLoops = new List<PolygonLoop>();
             int loopIdx = 0;
             foreach (CurveLoop curveLoop in topFace.GetEdgesAsCurveLoops())
             {
@@ -74,14 +82,22 @@ namespace KL.SlabRebar.Revit2024.Geometry
                 foreach (Curve curve in curveLoop)
                 {
                     if (curve is Arc) poly.IsFromArcTessellation = true;
-                    foreach (var pt in curve.Tessellate().Skip(0))
+                    var pts = curve.Tessellate();
+                    int count = pts.Count > 1 ? pts.Count - 1 : pts.Count;
+                    for (int i = 0; i < count; i++)
                     {
+                        var pt = pts[i];
                         poly.Vertices.Add(new Point2D(UnitConverter.FeetToMm(pt.X), UnitConverter.FeetToMm(pt.Y)));
                     }
                 }
-                if (loopIdx == 1) dto.OuterLoops.Add(poly);
-                else dto.InnerLoops.Add(poly);
+                rawLoops.Add(poly);
             }
+
+            var classified = new KL.SlabRebar.Core.Geometry.BoundaryProcessor().ClassifyLoops(rawLoops, dto.Tolerance);
+            dto.OuterLoops.AddRange(classified.Outers);
+            dto.InnerLoops.AddRange(classified.Holes);
+            foreach (var diag in classified.Diagnostics)
+                dto.Warnings.Add($"{diag.Code}: {diag.Message}");
 
             dto.GeometryHash = OwnershipHasher.ComputeGeometryHash(dto);
             return dto;

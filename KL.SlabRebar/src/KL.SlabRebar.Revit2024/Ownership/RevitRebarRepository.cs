@@ -50,11 +50,18 @@ namespace KL.SlabRebar.Revit2024.Ownership
                 .OfClass(typeof(Autodesk.Revit.DB.Structure.Rebar))
                 .Cast<Autodesk.Revit.DB.Structure.Rebar>();
 
+            var hostElem = _doc.GetElement(hostUniqueId);
+            var hostId = hostElem?.Id ?? ElementId.InvalidElementId;
+
             foreach (var rb in rebars)
             {
                 var entity = rb.GetEntity(schema);
                 if (entity == null || !entity.IsValid())
                 {
+                    // Only include manual bars that actually belong to this host.
+                    if (hostId != ElementId.InvalidElementId && rb.GetHostId() != hostId)
+                        continue;
+
                     results.Add(new OwnershipMetadata
                     {
                         PluginManaged = false,

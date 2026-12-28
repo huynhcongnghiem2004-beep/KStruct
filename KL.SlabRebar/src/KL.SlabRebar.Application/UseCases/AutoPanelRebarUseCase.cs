@@ -45,6 +45,13 @@ namespace KL.SlabRebar.Application.UseCases
             foreach (var panel in (panels ?? new List<PanelDto>()).Where(p => !p.IsSkipped))
             {
                 var pBounds = Polygon2DMath.GetBounds(panel.Boundary);
+                // Only pass holes that lie inside this panel; otherwise BoundaryProcessor.ClassifyLoops
+                // would misclassify an outside hole from another panel as a second outer region!
+                var panelHoles = (slab.InnerLoops ?? new List<PolygonLoop>())
+                    .Where(h => h.Vertices != null && h.Vertices.Count >= 3 &&
+                                Polygon2DMath.ContainsPoint(panel.Boundary, Polygon2DMath.Centroid(h.Vertices), slab.Tolerance?.PointMergeMm ?? 1.0))
+                    .ToList();
+
                 var subSlab = new SlabGeometryDto
                 {
                     HostUniqueId = slab.HostUniqueId,
@@ -53,7 +60,7 @@ namespace KL.SlabRebar.Application.UseCases
                     LocalFrame = slab.LocalFrame,
                     ThicknessMm = slab.ThicknessMm,
                     OuterLoops = new List<PolygonLoop> { new PolygonLoop { Id = panel.PanelId, Vertices = panel.Boundary } },
-                    InnerLoops = slab.InnerLoops,
+                    InnerLoops = panelHoles,
                     Tolerance = slab.Tolerance,
                     SupportStatus = slab.SupportStatus
                 };

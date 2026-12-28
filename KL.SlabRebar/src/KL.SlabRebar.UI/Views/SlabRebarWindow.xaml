@@ -31,14 +31,17 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <TextBlock Text="Bar Type (Revit):" VerticalAlignment="Center" Margin="0,3"/>
                         <ComboBox Grid.Column="1" ItemsSource="{Binding BarTypes}" SelectedItem="{Binding SelectedBarType}" Margin="0,3"/>
                         <TextBlock Grid.Row="1" Text="Shape:" VerticalAlignment="Center" Margin="0,3"/>
                         <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Shapes}" SelectedValue="{Binding SelectedShape}" SelectedValuePath="Key" DisplayMemberPath="DisplayNameVi" Margin="0,3"/>
-                        <TextBlock Grid.Row="2" Text="Đường kính (mm):" VerticalAlignment="Center" Margin="0,3"/>
-                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding DiameterMm}" Margin="0,3"/>
-                        <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Text="{Binding ShapeWarning}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        <TextBlock Grid.Row="2" Text="Phương rải:" VerticalAlignment="Center" Margin="0,3"/>
+                        <ComboBox Grid.Row="2" Grid.Column="1" ItemsSource="{Binding DirectionModes}" SelectedItem="{Binding DirectionMode}" Margin="0,3"/>
+                        <TextBlock Grid.Row="3" Text="Đường kính (mm):" VerticalAlignment="Center" Margin="0,3"/>
+                        <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding DiameterMm}" Margin="0,3"/>
+                        <TextBlock Grid.Row="4" Grid.ColumnSpan="2" Text="{Binding ShapeWarning}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
                     </Grid>
                 </GroupBox>
 

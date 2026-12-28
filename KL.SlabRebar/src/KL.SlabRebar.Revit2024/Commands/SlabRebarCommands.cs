@@ -85,6 +85,16 @@ namespace KL.SlabRebar.Revit2024.Commands
                         vm.StatusMessage = "Hãy bấm 'Xem trước' trước khi tạo Rebar.";
                         return;
                     }
+
+                    // Guard against stale preview if user modified UI parameters after Preview.
+                    var currentSpec = vm.ToBarSpec();
+                    string currentHash = KL.SlabRebar.Core.Ownership.OwnershipHasher.ComputeConfigHash(currentSpec);
+                    if (lastPlan.ConfigHash != currentHash)
+                    {
+                        vm.StatusMessage = "Thông số đã thay đổi sau lần xem trước. Hãy bấm 'Xem trước' lại trước khi tạo Rebar.";
+                        return;
+                    }
+
                     var activeDoc = app.ActiveUIDocument.Document;
                     var repo = new RevitRebarRepository(activeDoc);
                     var useCase = new DrawSlabRebarUseCase(new RevitRebarFactory(activeDoc, repo), null, logger);
