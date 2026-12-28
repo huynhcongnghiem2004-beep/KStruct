@@ -38,6 +38,13 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     beams = picked.Select(x => doc.GetElement(x)).OfType<FamilyInstance>().Where(IsFraming).Distinct().ToList();
                 }
                 if (beams.Count == 0) return Result.Cancelled;
+                var documentedBeamIds = new HashSet<ElementId>();
+                beams = beams.Where(beam =>
+                {
+                    if (documentedBeamIds.Contains(beam.Id)) return false;
+                    documentedBeamIds.UnionWith(CollectContinuousBeamIds(doc, beam));
+                    return true;
+                }).ToList();
                 var catalog = BuildCatalog(doc);
                 catalog.SelectedBeamPreview = BuildSelectedBeamPreview(doc, beams[0], beams.Count);
                 BeamDocumentationOptions options = BeamDocumentationOptionsWindow.Show(data.Application.MainWindowHandle, catalog);
@@ -2575,7 +2582,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         /// <summary>
         /// Collects all structural framing segments belonging to the same continuous beam as <paramref name="beam"/>
-        /// (same non-empty Mark OR collinear/same-elevation segments), so continuous rebar hosted on one segment
+        /// (compatible segments with the same non-empty Mark, or adjacent segments on the same axis),
+        /// so continuous rebar hosted on one segment
         /// is included when documenting, tagging, or dimensioning any segment in that chain (e.g. dx2-1a).
         /// </summary>
         internal static HashSet<ElementId> CollectContinuousBeamIds(Document doc, FamilyInstance beam)
@@ -2590,12 +2598,16 @@ namespace SDK_HD.KStruct.NativeDocumentation
             XYZ baseMid = baseLine != null ? baseLine.Evaluate(0.5, true) : null;
             double perpTolFt = UnitUtils.ConvertToInternalUnits(350.0, UnitTypeId.Millimeters);
             double zTolFt = UnitUtils.ConvertToInternalUnits(150.0, UnitTypeId.Millimeters);
+            double axisTolFt = UnitUtils.ConvertToInternalUnits(10.0, UnitTypeId.Millimeters);
+            double jointGapFt = UnitUtils.ConvertToInternalUnits(600.0, UnitTypeId.Millimeters);
 
             var allBeams = new FilteredElementCollector(doc)
                 .OfCategory(BuiltInCategory.OST_StructuralFraming)
                 .WhereElementIsNotElementType()
                 .Cast<FamilyInstance>()
+                .Where(other => other.StructuralType == Autodesk.Revit.DB.Structure.StructuralType.Beam)
                 .ToList();
+            var alignedSpans = new List<(ElementId Id, double Start, double End)>();
 
             foreach (var other in allBeams)
             {
@@ -2607,6 +2619,21 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     matchedByMark = string.Equals(targetMark, otherMark, StringComparison.OrdinalIgnoreCase);
                 }
 
+                Line oLine = (other.Location as LocationCurve)?.Curve as Line;
+                if (baseLine != null && oLine != null)
+                {
+                    XYZ origin = baseLine.GetEndPoint(0);
+                    XYZ first = oLine.GetEndPoint(0) - origin;
+                    XYZ last = oLine.GetEndPoint(1) - origin;
+                    if (first.CrossProduct(baseDir).GetLength() <= axisTolFt &&
+                        last.CrossProduct(baseDir).GetLength() <= axisTolFt)
+                    {
+                        double a = first.DotProduct(baseDir);
+                        double b = last.DotProduct(baseDir);
+                        alignedSpans.Add((other.Id, Math.Min(a, b), Math.Max(a, b)));
+                    }
+                }
+
                 if (matchedByMark)
                 {
                     if (baseLine == null)
@@ -2614,7 +2641,6 @@ namespace SDK_HD.KStruct.NativeDocumentation
                         ids.Add(other.Id);
                         continue;
                     }
-                    Line oLine = (other.Location as LocationCurve)?.Curve as Line;
                     if (oLine == null) continue;
                     XYZ oDir = oLine.Direction.Normalize();
                     XYZ oMid = oLine.Evaluate(0.5, true);
@@ -2631,6 +2657,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
                             ids.Add(other.Id);
                     }
                 }
+            }
+
+            // Admit adjacent collinear spans regardless of Mark, including chains of more than two.
+            // Keep remote spans on the same infinite axis out unless connected through a joint.
+            if (baseLine != null)
+            {
+                double start = 0;
+                double end = baseLine.Length;
+                bool extended;
+                do
+                {
+                    extended = false;
+                    foreach (var span in alignedSpans)
+                    {
+                        if (span.Start > end + jointGapFt || span.End < start - jointGapFt) continue;
+                        ids.Add(span.Id);
+                        if (span.Start >= start && span.End <= end) continue;
+                        start = Math.Min(start, span.Start);
+                        end = Math.Max(end, span.End);
+                        extended = true;
+                    }
+                } while (extended);
             }
             return ids;
         }
