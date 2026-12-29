@@ -640,6 +640,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                                     {
                                         var tagPt = new XYZ(UnitConverter.MmToFeet(tp.PlacedViewMm.X), UnitConverter.MmToFeet(tp.PlacedViewMm.Y), level.Elevation);
                                         var orientation = tp.IsVertical ? TagOrientation.Vertical : TagOrientation.Horizontal;
+                                        var tagRef = GetTaggableRebarReference(rb);
                                         IndependentTag tag;
                                         if (tagSymbol != null)
                                         {
@@ -647,7 +648,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                                                 _doc,
                                                 tagSymbol.Id,
                                                 planView.Id,
-                                                new Reference(rb),
+                                                tagRef,
                                                 addLeader: false,
                                                 orientation,
                                                 tagPt);
@@ -657,7 +658,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                                             tag = IndependentTag.Create(
                                                 _doc,
                                                 planView.Id,
-                                                new Reference(rb),
+                                                tagRef,
                                                 addLeader: false,
                                                 TagMode.TM_ADDBY_CATEGORY,
                                                 orientation,
@@ -947,6 +948,28 @@ namespace KL.SlabRebar.Revit2024.Plans
                 if (rb == null || rb.Quantity <= 1) continue;
                 try { rb.SetPresentationMode(view, revitMode); } catch { }
             }
+        }
+
+        private static Reference GetTaggableRebarReference(Autodesk.Revit.DB.Structure.Rebar rb)
+        {
+            // Revit 2024 requires a Subelement reference (individual bar in the Rebar set)
+            // for IndependentTag.Create; passing new Reference(rebar) throws
+            // "The reference can not be tagged. Parameter name: referenceToTag".
+            // Prefer the middle bar so it aligns with RebarPresentationMode.Middle.
+            try
+            {
+                var subs = rb.GetSubelements();
+                if (subs != null && subs.Count > 0)
+                {
+                    var midRef = subs[subs.Count / 2].GetReference();
+                    if (midRef != null) return midRef;
+                    var firstRef = subs[0].GetReference();
+                    if (firstRef != null) return firstRef;
+                }
+            }
+            catch { }
+
+            return new Reference(rb);
         }
 
         private HashSet<ElementId> GetAlreadyTaggedRebarIdsInView(View view)
