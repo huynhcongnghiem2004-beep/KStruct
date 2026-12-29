@@ -509,33 +509,79 @@ namespace KL.SlabRebar.Core.Tests
 
         private static void TestPL07()
         {
-            // Bar runs along X (BarDirectionXY = (1,0)), distributed along Y (DistStart=(2000,0) -> DistEnd=(2000,4000)) => distribution line is Vertical
+            // Bar runs along X (BarDirectionXY = (1,0)), distributed along Y => tag MUST be Horizontal (parallel to bar),
+            // tucked below (or above) the bar and offset to the right (or left) of the vertical distribution line at X=2000.
             var xBar = new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
             {
                 ElementUniqueId = "RX",
                 Quantity = 20,
+                RepresentativeStartXYMm = new Point2D(0, 2000),
+                RepresentativeEndXYMm = new Point2D(4000, 2000),
+                RepresentativeMidXYMm = new Point2D(2000, 2000),
                 MidPointXYMm = new Point2D(2000, 2000),
                 BarDirectionXY = new Vector2D(1, 0),
                 DistributionStartXYMm = new Point2D(2000, 0),
                 DistributionEndXYMm = new Point2D(2000, 4000)
             };
             var (xTag, xVert) = KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder.ComputeTagAnchorAlongDistribution(xBar, 50, 2.5);
-            AssertTrue(xVert, "X-bars distributed along Y must produce Vertical distribution tag");
-            AssertTrue(xTag.X < 2000, "Vertical distribution tag should offset perpendicular to the left of distribution line");
+            AssertTrue(!xVert, "Horizontal X-bar must produce Horizontal tag parallel to bar");
+            AssertTrue(xTag.Y < 2000 && xTag.X > 2000, "Horizontal X-bar tag should default to Below-Right quadrant of bar × distribution cross");
 
-            // Bar runs along Y (BarDirectionXY = (0,1)), distributed along X (DistStart=(0,2000) -> DistEnd=(4000,2000)) => distribution line is Horizontal
+            // Bar runs along Y (BarDirectionXY = (0,1)), distributed along X => tag MUST be Vertical (parallel to bar),
+            // tucked immediately to the LEFT of the vertical bar and above (or below) the horizontal distribution line at Y=2000.
             var yBar = new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
             {
                 ElementUniqueId = "RY",
                 Quantity = 20,
+                RepresentativeStartXYMm = new Point2D(2000, 0),
+                RepresentativeEndXYMm = new Point2D(2000, 4000),
+                RepresentativeMidXYMm = new Point2D(2000, 2000),
                 MidPointXYMm = new Point2D(2000, 2000),
                 BarDirectionXY = new Vector2D(0, 1),
                 DistributionStartXYMm = new Point2D(0, 2000),
                 DistributionEndXYMm = new Point2D(4000, 2000)
             };
             var (yTag, yVert) = KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder.ComputeTagAnchorAlongDistribution(yBar, 50, 2.5);
-            AssertTrue(!yVert, "Y-bars distributed along X must produce Horizontal distribution tag");
-            AssertTrue(yTag.Y > 2000, "Horizontal distribution tag should offset perpendicular above distribution line");
+            AssertTrue(yVert, "Vertical Y-bar must produce Vertical tag parallel to bar");
+            AssertTrue(yTag.X < 2000 && yTag.Y > 2000, "Vertical Y-bar tag should default to Left-Above quadrant hugging left of bar");
+
+            // Crossing X + Y bars in same bay + isolated Qty=1 boundary sliver:
+            // Y-bar tag must dodge X-bar (picking Left-Below when X-bar blocks Left-Above), and Qty=1 sliver must be skipped.
+            var crossingItems = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+                {
+                    ElementUniqueId = "SLIVER", LevelUniqueId = "L1", LevelName = "L1",
+                    SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25,
+                    Quantity = 1, SpacingMm = 0, DiameterMm = 10,
+                    RepresentativeStartXYMm = new Point2D(0, 100), RepresentativeEndXYMm = new Point2D(4000, 100)
+                },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+                {
+                    ElementUniqueId = "HX", LevelUniqueId = "L1", LevelName = "L1",
+                    SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25,
+                    Quantity = 18, SpacingMm = 150, DiameterMm = 10,
+                    BarDirectionXY = new Vector2D(1, 0),
+                    RepresentativeStartXYMm = new Point2D(0, 2200), RepresentativeEndXYMm = new Point2D(4000, 2200),
+                    RepresentativeMidXYMm = new Point2D(2000, 2200),
+                    DistributionStartXYMm = new Point2D(2000, 200), DistributionEndXYMm = new Point2D(2000, 3800)
+                },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+                {
+                    ElementUniqueId = "VY", LevelUniqueId = "L1", LevelName = "L1",
+                    SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 35,
+                    Quantity = 18, SpacingMm = 150, DiameterMm = 10,
+                    BarDirectionXY = new Vector2D(0, 1),
+                    RepresentativeStartXYMm = new Point2D(1500, 0), RepresentativeEndXYMm = new Point2D(1500, 4000),
+                    RepresentativeMidXYMm = new Point2D(1500, 2000),
+                    DistributionStartXYMm = new Point2D(200, 2000), DistributionEndXYMm = new Point2D(3800, 2000)
+                }
+            };
+            var tags = KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder.BuildSmartBarTagsForView(crossingItems, null, 50, 2.5);
+            AssertTrue(tags.Count == 2, $"Expected 2 tags (skipping Qty=1 sliver), got {tags.Count}");
+            var vyTag = tags.First(t => t.TargetElementId == "VY");
+            AssertTrue(vyTag.IsVertical && vyTag.PlacedViewMm.X < 1500 && vyTag.PlacedViewMm.Y < 2000,
+                "VY tag must dodge HX at Y=2200 by flipping cleanly to Left-Below quadrant");
         }
 
         private static void TestPL08()

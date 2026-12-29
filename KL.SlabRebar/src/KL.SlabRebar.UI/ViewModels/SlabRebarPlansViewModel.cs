@@ -141,7 +141,7 @@ namespace KL.SlabRebar.UI.ViewModels
             SelectedViewTemplate = ViewTemplates.FirstOrDefault() ?? string.Empty;
 
             Replace(TagTypes, tagTypes);
-            SelectedTagType = TagTypes.FirstOrDefault() ?? string.Empty;
+            SelectedTagType = PickPreferredDefaultTagType(TagTypes);
 
             Replace(MraTypes, mraTypes);
             SelectedMraType = MraTypes.FirstOrDefault() ?? string.Empty;
@@ -209,6 +209,28 @@ namespace KL.SlabRebar.UI.ViewModels
             SummaryText = preview.BbsRows.Count > 0
                 ? $"Dự kiến: {preview.Views.Count} mặt bằng | {preview.Sheets.Count} sheet | {preview.TotalRebarSets} bộ thép | {preview.TotalPlannedTags} tag | BBS: {preview.BbsRows.Count} dòng (~{preview.TotalEstimatedMassKg:0.0} kg)"
                 : $"Dự kiến: {preview.Views.Count} mặt bằng | {preview.Sheets.Count} sheet | {preview.TotalRebarSets} bộ thép | {preview.TotalPlannedTags} tag";
+        }
+
+        private static string PickPreferredDefaultTagType(IReadOnlyList<string> tagTypes)
+        {
+            if (tagTypes == null || tagTypes.Count == 0) return string.Empty;
+
+            // Match Vietnamese slab rebar drawing convention: (RebarNumber) Ø10a150 — Number + Diameter + Spacing (KC / GhiKhoangCach) without total count (SL).
+            var kcTag = tagTypes.FirstOrDefault(t =>
+                t.IndexOf("(KC)", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                t.IndexOf("SL-KC", StringComparison.OrdinalIgnoreCase) < 0);
+            if (!string.IsNullOrEmpty(kcTag)) return kcTag;
+
+            var ghiKc = tagTypes.FirstOrDefault(t =>
+                t.IndexOf("GhiKhoangCach", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!string.IsNullOrEmpty(ghiKc)) return ghiKc;
+
+            var dkKc = tagTypes.FirstOrDefault(t =>
+                t.IndexOf("DK&KC", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                t.IndexOf("_MID", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (!string.IsNullOrEmpty(dkKc)) return dkKc;
+
+            return tagTypes[0];
         }
 
         private static void Replace(ObservableCollection<string> target, IEnumerable<string> values)

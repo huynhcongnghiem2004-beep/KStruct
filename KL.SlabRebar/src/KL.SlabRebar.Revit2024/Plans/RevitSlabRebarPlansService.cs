@@ -261,7 +261,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                             {
                                 mainLenMm = UnitConverter.FeetToMm(mainCurve.Length);
                                 int count = Math.Max(1, rb.NumberOfBarPositions);
-                                int midIdx = count / 2;
+                                int midIdx = (count - 1) / 2;
                                 var accessor = rb.GetShapeDrivenAccessor();
 
                                 Transform midTf = (accessor != null && count > 1) ? accessor.GetBarPositionTransform(midIdx) : Transform.Identity;
@@ -585,16 +585,17 @@ namespace KL.SlabRebar.Revit2024.Plans
                                     _doc, planView, pv.ElevationSpots, markHelper);
                             }
 
-                            // 6. Rebar Tags (oriented along distribution line, no messy bent leader, preserving manual tags on rerun).
+                            // 6. Rebar Tags (oriented parallel to rebar, tucked into 4-quadrant bar × distribution cross, no leader).
                             if (options.CreateTags)
                             {
                                 var alreadyTaggedIds = GetAlreadyTaggedRebarIdsInView(planView);
                                 if (!isNew && options.PreserveManualAnnotations && !options.RebuildManagedTags)
                                     report.PreservedManualTags += alreadyTaggedIds.Count;
 
+                                var newlyCreatedTags = new List<(IndependentTag Tag, ExistingSlabRebarItem Item, bool IsVertical)>();
+
                                 foreach (var tp in pv.TagPlacements)
                                 {
-                                    if (tp.ReviewRequired) report.ReviewRequiredTags++;
                                     var rb = _doc.GetElement(tp.TargetElementId) as Autodesk.Revit.DB.Structure.Rebar;
                                     if (rb == null) continue;
                                     if (alreadyTaggedIds.Contains(rb.Id))
@@ -640,7 +641,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                                     {
                                         var tagPt = new XYZ(UnitConverter.MmToFeet(tp.PlacedViewMm.X), UnitConverter.MmToFeet(tp.PlacedViewMm.Y), level.Elevation);
                                         var orientation = tp.IsVertical ? TagOrientation.Vertical : TagOrientation.Horizontal;
-                                        var tagRef = GetTaggableRebarReference(rb);
+                                        var tagRef = GetTaggableRebarReference(planView, rb);
                                         IndependentTag tag;
                                         if (tagSymbol != null)
                                         {
@@ -668,12 +669,21 @@ namespace KL.SlabRebar.Revit2024.Plans
                                         {
                                             TagManagedElement(tag, pv.OwnershipKey + "|TAG|" + rb.UniqueId);
                                             report.CreatedTags++;
+                                            var rbItem = pv.RebarItems.FirstOrDefault(x => x.ElementUniqueId == rb.UniqueId);
+                                            if (rbItem != null)
+                                                newlyCreatedTags.Add((tag, rbItem, tp.IsVertical));
                                         }
                                     }
                                     catch (Exception ex)
                                     {
                                         report.Warnings.Add($"Không tạo được tag cho Rebar {rb.Id.Value}: {ex.Message}");
                                     }
+                                }
+
+                                if (newlyCreatedTags.Count > 0)
+                                {
+                                    report.ReviewRequiredTags += AlignCreatedTagsToBarCrosses(
+                                        planView, pv, newlyCreatedTags, options.ViewScale, options.TagPaperOffsetMm);
                                 }
                             }
                         }
@@ -704,6 +714,81 @@ namespace KL.SlabRebar.Revit2024.Plans
             return report;
         }
 
+        private int AlignCreatedTagsToBarCrosses(
+            ViewPlan planView,
+            PlannedPlanView pv,
+            IReadOnlyList<(IndependentTag Tag, ExistingSlabRebarItem Item, bool IsVertical)> createdTags,
+            int viewScale,
+            double paperOffsetMm)
+        {
+            _doc.Regenerate();
+
+            var newTagIds = new HashSet<ElementId>(createdTags.Select(x => x.Tag.Id));
+            var placedBoxesMm = new List<BoundingBox2D>();
+
+            // Seed with any preserved/existing tags already in the view so new tags never collide with them.
+            foreach (var existingTag in new FilteredElementCollector(_doc, planView.Id).OfClass(typeof(IndependentTag)).Cast<IndependentTag>())
+            {
+                if (newTagIds.Contains(existingTag.Id)) continue;
+                var ebb = existingTag.get_BoundingBox(planView);
+                if (ebb == null) continue;
+                placedBoxesMm.Add(new BoundingBox2D(
+                    UnitConverter.FeetToMm(ebb.Min.X),
+                    UnitConverter.FeetToMm(ebb.Min.Y),
+                    UnitConverter.FeetToMm(ebb.Max.X),
+                    UnitConverter.FeetToMm(ebb.Max.Y)));
+            }
+
+            var barAndArrowObstacles = SlabRebarPlanBuilder.BuildBarAndArrowObstaclesMm(pv.RebarItems, viewScale);
+            int reviewRequired = 0;
+
+            foreach (var entry in createdTags)
+            {
+                var tag = entry.Tag;
+                var bb = tag.get_BoundingBox(planView);
+                double scale = Math.Max(1, viewScale);
+                double actualWMm = bb != null
+                    ? Math.Max(2.0 * scale, UnitConverter.FeetToMm(bb.Max.X - bb.Min.X))
+                    : (entry.IsVertical ? 3.5 * scale : 13.5 * scale);
+                double actualHMm = bb != null
+                    ? Math.Max(2.0 * scale, UnitConverter.FeetToMm(bb.Max.Y - bb.Min.Y))
+                    : (entry.IsVertical ? 13.5 * scale : 3.5 * scale);
+
+                var bestBoxMm = SlabRebarPlanBuilder.SelectBestTagBoxMm(
+                    entry.Item,
+                    entry.IsVertical,
+                    actualWMm,
+                    actualHMm,
+                    viewScale,
+                    paperOffsetMm,
+                    barAndArrowObstacles,
+                    pv.OpeningRects,
+                    placedBoxesMm,
+                    out bool collided);
+
+                if (collided) reviewRequired++;
+                placedBoxesMm.Add(bestBoxMm);
+
+                XYZ curHead = tag.TagHeadPosition;
+                XYZ headOffsetFt = bb != null
+                    ? new XYZ(curHead.X - (bb.Min.X + bb.Max.X) * 0.5, curHead.Y - (bb.Min.Y + bb.Max.Y) * 0.5, 0)
+                    : XYZ.Zero;
+
+                XYZ targetCenterFt = new XYZ(
+                    UnitConverter.MmToFeet((bestBoxMm.MinX + bestBoxMm.MaxX) * 0.5),
+                    UnitConverter.MmToFeet((bestBoxMm.MinY + bestBoxMm.MaxY) * 0.5),
+                    curHead.Z);
+
+                try
+                {
+                    tag.TagHeadPosition = targetCenterFt + headOffsetFt;
+                }
+                catch { }
+            }
+
+            return reviewRequired;
+        }
+
         private OverrideGraphicSettings IsolateAndStyleLayerRebars(
             ViewPlan view,
             PlannedPlanView pv,
@@ -713,9 +798,15 @@ namespace KL.SlabRebar.Revit2024.Plans
         {
             var visibleSet = new HashSet<ElementId>();
             var visibleRebars = new List<Autodesk.Revit.DB.Structure.Rebar>();
+            bool hasDistributedSets = pv.RebarItems.Any(i => i.Quantity > 1);
 
             foreach (var item in pv.RebarItems)
             {
+                // When distributed sets exist in this plan view, hide isolated 1-bar boundary slivers
+                // so the 2D plan displays a clean 1:1:1 set of Representative Bar + <---•---> + Tag.
+                if (hasDistributedSets && item.Quantity == 1 && item.SpacingMm <= 0)
+                    continue;
+
                 if (_doc.GetElement(item.ElementUniqueId) is Autodesk.Revit.DB.Structure.Rebar rb)
                 {
                     visibleSet.Add(rb.Id);
@@ -950,19 +1041,46 @@ namespace KL.SlabRebar.Revit2024.Plans
             }
         }
 
-        private static Reference GetTaggableRebarReference(Autodesk.Revit.DB.Structure.Rebar rb)
+        private static Reference GetTaggableRebarReference(View view, Autodesk.Revit.DB.Structure.Rebar rb)
         {
-            // Revit 2024 requires a Subelement reference (individual bar in the Rebar set)
-            // for IndependentTag.Create; passing new Reference(rebar) throws
-            // "The reference can not be tagged. Parameter name: referenceToTag".
-            // Prefer the middle bar so it aligns with RebarPresentationMode.Middle.
+            // Revit 2024 requires a Subelement reference (individual bar in the Rebar set) for IndependentTag.Create,
+            // AND hides the tag if the referenced bar index is hidden in the view by RebarPresentationMode.Middle!
+            // Always pick a visible bar index in `view` (preferring (count - 1) / 2 which matches Revit Middle mode).
             try
             {
                 var subs = rb.GetSubelements();
                 if (subs != null && subs.Count > 0)
                 {
-                    var midRef = subs[subs.Count / 2].GetReference();
-                    if (midRef != null) return midRef;
+                    int preferred = (subs.Count - 1) / 2;
+                    if (view != null && preferred < rb.NumberOfBarPositions &&
+                        rb.DoesBarExistAtPosition(preferred) && !rb.IsBarHidden(view, preferred))
+                    {
+                        var prefRef = subs[preferred].GetReference();
+                        if (prefRef != null) return prefRef;
+                    }
+
+                    if (view != null)
+                    {
+                        int bestIdx = -1;
+                        int bestDist = int.MaxValue;
+                        int limit = Math.Min(subs.Count, rb.NumberOfBarPositions);
+                        for (int i = 0; i < limit; i++)
+                        {
+                            if (rb.DoesBarExistAtPosition(i) && !rb.IsBarHidden(view, i))
+                            {
+                                int d = Math.Abs(i - preferred);
+                                if (d < bestDist) { bestDist = d; bestIdx = i; }
+                            }
+                        }
+                        if (bestIdx >= 0)
+                        {
+                            var visRef = subs[bestIdx].GetReference();
+                            if (visRef != null) return visRef;
+                        }
+                    }
+
+                    var fallbackMid = subs[preferred].GetReference();
+                    if (fallbackMid != null) return fallbackMid;
                     var firstRef = subs[0].GetReference();
                     if (firstRef != null) return firstRef;
                 }
