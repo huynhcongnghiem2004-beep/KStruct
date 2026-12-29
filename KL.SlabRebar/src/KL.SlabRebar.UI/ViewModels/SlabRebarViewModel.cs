@@ -39,9 +39,10 @@ namespace KL.SlabRebar.UI.ViewModels
         private string _selectedHookType = string.Empty;
         private double _diameterMm = 10;
         private double _spacingMm = 200;
-        private double _coverTopMm = 20;
-        private double _coverBottomMm = 20;
+        private double _coverTopMm = 25;
+        private double _coverBottomMm = 25;
         private double _coverSideMm = 25;
+        private double _minBarLengthMm = 350;
         private double _l1Mm = 50;
         private double _l2Mm = 50;
         private double _el1Mm = 0;
@@ -178,6 +179,7 @@ namespace KL.SlabRebar.UI.ViewModels
         public double CoverTopMm { get => _coverTopMm; set => SetProperty(ref _coverTopMm, value); }
         public double CoverBottomMm { get => _coverBottomMm; set => SetProperty(ref _coverBottomMm, value); }
         public double CoverSideMm { get => _coverSideMm; set => SetProperty(ref _coverSideMm, value); }
+        public double MinBarLengthMm { get => _minBarLengthMm; set => SetProperty(ref _minBarLengthMm, value); }
         public double L1Mm
         {
             get => _l1Mm;
@@ -282,6 +284,7 @@ namespace KL.SlabRebar.UI.ViewModels
                 CoverTopMm = CoverTopMm,
                 CoverBottomMm = CoverBottomMm,
                 CoverSideMm = CoverSideMm,
+                MinBarLengthMm = MinBarLengthMm,
                 L1Mm = L1Mm,
                 L2Mm = L2Mm,
                 EL1Mm = EL1Mm,

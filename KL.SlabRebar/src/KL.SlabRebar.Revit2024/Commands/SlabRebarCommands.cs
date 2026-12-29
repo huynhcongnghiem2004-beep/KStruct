@@ -23,6 +23,14 @@ namespace KL.SlabRebar.Revit2024.Commands
     [Transaction(TransactionMode.Manual)]
     public sealed class SlabRebarCommand : IExternalCommand
     {
+        private static double ReadFloorCoverMm(Document doc, Floor floor, BuiltInParameter coverParam)
+        {
+            var p = floor.get_Parameter(coverParam);
+            if (p == null) return 0;
+            var coverType = doc.GetElement(p.AsElementId()) as RebarCoverType;
+            return coverType != null ? KL.SlabRebar.Core.Units.UnitConverter.FeetToMm(coverType.CoverDistance) : 0;
+        }
+
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
             try
@@ -109,6 +117,21 @@ namespace KL.SlabRebar.Revit2024.Commands
                         }
 
                         var specs = vm.ToBarSpecs();
+                        // Sync minimum cover with the host Floor's Revit Rebar Cover so Revit's
+                        // Rebar Constraint Manager cannot push Layer 1 up into Layer 2.
+                        double hostCoverTopMm = ReadFloorCoverMm(activeUiDoc.Document, floor, BuiltInParameter.CLEAR_COVER_TOP);
+                        double hostCoverBotMm = ReadFloorCoverMm(activeUiDoc.Document, floor, BuiltInParameter.CLEAR_COVER_BOTTOM);
+                        double hostCoverSideMm = ReadFloorCoverMm(activeUiDoc.Document, floor, BuiltInParameter.CLEAR_COVER_OTHER);
+                        bool coverSynced = false;
+                        foreach (var sp in specs)
+                        {
+                            if (hostCoverTopMm > sp.CoverTopMm) { sp.CoverTopMm = hostCoverTopMm; coverSynced = true; }
+                            if (hostCoverBotMm > sp.CoverBottomMm) { sp.CoverBottomMm = hostCoverBotMm; coverSynced = true; }
+                            if (hostCoverSideMm > sp.CoverSideMm) { sp.CoverSideMm = hostCoverSideMm; coverSynced = true; }
+                        }
+                        if (coverSynced)
+                            clampNote += $" (đã đồng bộ cover theo Floor: trên {hostCoverTopMm:0}/dưới {hostCoverBotMm:0}/cạnh {hostCoverSideMm:0} mm)";
+
                         lastPlans.Clear();
                         var combinedPreview = new RebarPlan
                         {

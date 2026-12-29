@@ -92,6 +92,7 @@ namespace KL.SlabRebar.Core.Models
         public double CoverTopMm { get; set; } = 25.0;
         public double CoverBottomMm { get; set; } = 25.0;
         public double CoverSideMm { get; set; } = 25.0;
+        public double MinBarLengthMm { get; set; } = 0.0;
         public SpacingRuleType SpacingRule { get; set; } = SpacingRuleType.MaxSpacing;
         public double SpacingMm { get; set; } = 200.0;
         public int NumberOfPositions { get; set; }

@@ -93,6 +93,20 @@ namespace KL.SlabRebar.Application.UseCases
 
                 foreach (var seg2d in clipped.Segments)
                 {
+                    if (spec.MinBarLengthMm > 0 && seg2d.Length < spec.MinBarLengthMm)
+                    {
+                        plan.Diagnostics.Add(new ReviewResult
+                        {
+                            Severity = ReviewSeverity.Warning,
+                            Code = "CLIP_SHORT_BAR_SKIPPED",
+                            Message = $"Bỏ qua đoạn thép vụn {seg2d.Length:F0} mm (< {spec.MinBarLengthMm:F0} mm).",
+                            ActualValue = seg2d.Length,
+                            ExpectedValue = spec.MinBarLengthMm,
+                            Unit = "mm"
+                        });
+                        continue;
+                    }
+
                     var p0 = slab.LocalFrame.ToWorld(seg2d.Start, zCenter);
                     var p1 = slab.LocalFrame.ToWorld(seg2d.End, zCenter);
                     var shape = _shapeFactory.BuildCurves(new Segment3D(p0, p1), slab.LocalFrame.Normal, spec, slab.ThicknessMm);

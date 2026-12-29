@@ -46,6 +46,7 @@ namespace KL.SlabRebar.Application.Tests
             Run("A02 AutoPanelRebarUseCase idempotency & manual preservation", TestA02);
             Run("A03 GenerateShopDrawingUseCase BBS + real .xlsx export", TestA03);
             Run("A04 BuildFromExisting + SimpleXlsxWriter produces valid OOXML", TestA04);
+            Run("A05 DrawSlabRebarUseCase skips short fragments below MinBarLengthMm", TestA05);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -162,6 +163,36 @@ namespace KL.SlabRebar.Application.Tests
             {
                 if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
             }
+        }
+
+        private static void TestA05()
+        {
+            var slab = MakeSlab();
+            // Opening near right edge leaves a ~200mm sliver on the right of each clipped scanline.
+            slab.InnerLoops.Add(new PolygonLoop
+            {
+                Id = "OPEN1",
+                Vertices = new List<Point2D>
+                {
+                    new Point2D(4000, 1000), new Point2D(4740, 1000),
+                    new Point2D(4740, 3000), new Point2D(4000, 3000)
+                }
+            });
+            var useCase = new DrawSlabRebarUseCase();
+            var spec = new BarSpec
+            {
+                BarTypeRef = "D10",
+                ModelDiameterMm = 10,
+                NominalDiameterMm = 10,
+                CoverSideMm = 25,
+                CoverBottomMm = 25,
+                SpacingMm = 200,
+                MinBarLengthMm = 350,
+                ShapeKey = ShapeKey.BottomStraight01
+            };
+            var plan = useCase.BuildPlan(slab, null, spec);
+            AssertTrue(plan.Candidates.All(c => c.ExpectedLengthMm >= 350), "No candidate shorter than MinBarLengthMm should be emitted");
+            AssertTrue(plan.Diagnostics.Any(d => d.Code == "CLIP_SHORT_BAR_SKIPPED"), "Skipped short fragments must emit CLIP_SHORT_BAR_SKIPPED diagnostic");
         }
     }
 }

@@ -153,6 +153,19 @@ namespace KL.SlabRebar.Revit2024.Rebar
 
                             if (rebar == null) continue;
 
+                            // Ensure hooks (e.g. M_01 180-deg hooks) fold INWARD into the slab so
+                            // clear cover is never reduced by a downward-pointing bottom hook
+                            // or an upward-pointing top hook.
+                            if (startHook != null || endHook != null)
+                            {
+                                _doc.Regenerate();
+                                EnsureHooksFoldInward(rebar, plan.Spec.Position == BarPosition.Bottom);
+                            }
+
+                            var partParam = rebar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
+                            if (partParam != null && !partParam.IsReadOnly)
+                                partParam.Set($"KL_SLAB_{plan.Spec.Role}");
+
                             if (group.Count >= 2)
                             {
                                 var lastCurves = BuildCurves(group[group.Count - 1]);
@@ -338,6 +351,41 @@ namespace KL.SlabRebar.Revit2024.Rebar
             }
 
             return true;
+        }
+
+        private void EnsureHooksFoldInward(Autodesk.Revit.DB.Structure.Rebar rebar, bool foldUp)
+        {
+            var curves = rebar.GetCenterlineCurves(
+                adjustForSelfIntersection: false,
+                suppressHooks: false,
+                suppressBendRadius: false,
+                MultiplanarOption.IncludeAllMultiplanarCurves,
+                0);
+            if (curves == null || curves.Count < 2) return;
+
+            var mainSeg = curves.OrderByDescending(c => c.Length).First();
+            double mainZ = 0.5 * (mainSeg.GetEndPoint(0).Z + mainSeg.GetEndPoint(1).Z);
+            double tolFeet = UnitConverter.MmToFeet(0.5);
+
+            bool changed = false;
+            var startPt = curves[0].GetEndPoint(0);
+            var endPt = curves[curves.Count - 1].GetEndPoint(1);
+
+            if ((foldUp && startPt.Z < mainZ - tolFeet) || (!foldUp && startPt.Z > mainZ + tolFeet))
+            {
+                var cur = rebar.GetHookOrientation(0);
+                rebar.SetHookOrientation(0, cur == RebarHookOrientation.Left ? RebarHookOrientation.Right : RebarHookOrientation.Left);
+                changed = true;
+            }
+
+            if ((foldUp && endPt.Z < mainZ - tolFeet) || (!foldUp && endPt.Z > mainZ + tolFeet))
+            {
+                var cur = rebar.GetHookOrientation(1);
+                rebar.SetHookOrientation(1, cur == RebarHookOrientation.Left ? RebarHookOrientation.Right : RebarHookOrientation.Left);
+                changed = true;
+            }
+
+            if (changed) _doc.Regenerate();
         }
 
         private RebarHookType ResolveHookType(string hookName, bool prefer180 = false)
