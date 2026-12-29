@@ -27,8 +27,8 @@ namespace KL.SlabRebar.Revit2024.Plans
 
         private const string DistributionFamilyBot = "BS_TSLD-Solid Line";
         private const string DistributionFamilyBotFallback = "BS_TSLD-Nét Liền";
-        private const string DistributionFamilyTop = "BS_TSLD-Dashed Line";
-        private const string DistributionFamilyTopFallback = "BS_TSLD-Nét Đứt";
+        private const string DistributionFamilyTop = "BS_Symbol Top Bar Solid Line";
+        private const string DistributionFamilyTopFallback = "BS_TSLD-Dashed Line";
 
         private FamilySymbol FindDistributionSymbol(IReadOnlyList<FamilySymbol> detailSymbols, bool isTopOrHat, out string expectedName)
         {

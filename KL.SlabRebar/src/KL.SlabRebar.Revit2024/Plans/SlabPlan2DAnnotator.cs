@@ -70,7 +70,8 @@ namespace KL.SlabRebar.Revit2024.Plans
                     SetInstanceLength(instance, "L2", halfBar);
                     SetInstanceLength(instance, "S1", Math.Max(0, -Math.Min(spreadA, spreadB)));
                     SetInstanceLength(instance, "S2", Math.Max(0, Math.Max(spreadA, spreadB)));
-                    var showSpread = instance.LookupParameter("Nét Rải Thép");
+                    var showSpread = instance.LookupParameter("Nét Rải Thép")
+                        ?? instance.LookupParameter("Distribution Line");
                     if (showSpread != null && !showSpread.IsReadOnly && showSpread.StorageType == StorageType.Integer)
                         showSpread.Set(1);
                     markManaged(instance);
