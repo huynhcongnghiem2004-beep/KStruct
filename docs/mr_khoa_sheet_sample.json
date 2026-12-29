@@ -1,0 +1,644 @@
+{
+  "documentTitle": "Mr.Khoa - pa2",
+  "activeViewType": "DrawingSheet",
+  "activeViewName": "CHI TIẾT DẦM DLX-10, DLY-1",
+  "sheet": {
+    "sheetNumber": "STR.04.07",
+    "sheetName": "CHI TIẾT DẦM DLX-10, DLY-1",
+    "widthMm": 420,
+    "heightMm": 297,
+    "titleBlockFamily": "KHUNG TEN-COS-A3-TRAI",
+    "titleBlockType": "Khung tên COS A3"
+  },
+  "views": [
+    {
+      "name": "CHI TIẾT DẦM  DLX-10",
+      "viewType": "Section",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-23-MCD-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 260,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MB, MĐ",
+        "centerXmm": 185.32,
+        "centerYmm": 254.97,
+        "widthMm": 317.73,
+        "heightMm": 82.25,
+        "labelWidthMm": 47.78
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588424,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[300,550,2,598,200,298,52,500,300,777,23,1500,23,777,300,700,200],"refCategories":["Structural Columns","Structural Columns","Structural Rebar","Structural Rebar","Structural Framing","Structural Framing","Structural Rebar","Structural Rebar","Structural Columns","Structural Columns","Structural Rebar","Structural Rebar","Structural Rebar","Structural Rebar","Structural Columns","Structural Columns","Structural Framing","Structural Framing"]},
+        {"id":12588425,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200,100,276,874,200,574,276,100,200,390,2320,390,300,700,200],"refCategories":["Structural Columns","Grids","Structural Columns","Structural Rebar","Structural Framing","Structural Framing","Structural Rebar","Structural Columns","Grids","Structural Columns","Structural Rebar","Structural Rebar","Structural Columns","Structural Columns","Structural Framing","Structural Framing"]},
+        {"id":12588426,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200,2400,3600,900],"refCategories":["Structural Columns","Grids","Grids","Grids","Structural Framing"]},
+        {"id":12588427,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588429,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588384,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_P_RT_DK&KC_MID","tagText":"9Ø8.0a50.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1446,"v":700},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588385,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_P_RT_DK&KC_MID","tagText":"10Ø8.0a50.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":2055.91,"v":700},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588386,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"9Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":640.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588387,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"9Ø8.0a200.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1115.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588388,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":2265.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588389,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":3265.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588390,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a200.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":4390.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588391,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":5515.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588392,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a50.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6896,"v":700},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588393,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_T_RT_DK&KC_MID","tagText":"10Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6440.47,"v":1325},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588394,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"62Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1130.55,"v":1050},"elbowViewMm":{"u":875.55,"v":1050},"endViewMm":null},
+        {"id":12588395,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1130.55,"v":1147.33},"elbowViewMm":{"u":875.55,"v":1147.33},"endViewMm":null},
+        {"id":12588396,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":935,"v":350},"elbowViewMm":{"u":680,"v":350},"endViewMm":null},
+        {"id":12588397,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1260,"v":1047.33},"elbowViewMm":{"u":1540,"v":1047.33},"endViewMm":null},
+        {"id":12588398,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"32Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1260,"v":350},"elbowViewMm":{"u":1540,"v":350},"endViewMm":null},
+        {"id":12588399,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1260,"v":250},"elbowViewMm":{"u":1540,"v":250},"endViewMm":null},
+        {"id":12588400,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"72Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":2080,"v":1040},"elbowViewMm":{"u":2360,"v":1040},"endViewMm":null},
+        {"id":12588401,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":2080,"v":1147.33},"elbowViewMm":{"u":2360,"v":1147.33},"endViewMm":null},
+        {"id":12588402,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":2015.79,"v":370.7},"elbowViewMm":{"u":2295.79,"v":370.7},"endViewMm":null},
+        {"id":12588403,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"72Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":3863.42,"v":1040},"elbowViewMm":{"u":3608.42,"v":1040},"endViewMm":null},
+        {"id":12588404,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":3863.42,"v":1147.33},"elbowViewMm":{"u":3608.42,"v":1147.33},"endViewMm":null},
+        {"id":12588405,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":3525,"v":350},"elbowViewMm":{"u":3270,"v":350},"endViewMm":null},
+        {"id":12588406,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":4210,"v":1047.33},"elbowViewMm":{"u":4490,"v":1047.33},"endViewMm":null},
+        {"id":12588407,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"52Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":4210,"v":350},"elbowViewMm":{"u":4490,"v":350},"endViewMm":null},
+        {"id":12588408,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":4210,"v":250},"elbowViewMm":{"u":4490,"v":250},"endViewMm":null},
+        {"id":12588409,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"82Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":5291.59,"v":1040},"elbowViewMm":{"u":5571.59,"v":1040},"endViewMm":null},
+        {"id":12588410,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":5291.59,"v":1147.33},"elbowViewMm":{"u":5571.59,"v":1147.33},"endViewMm":null},
+        {"id":12588411,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":5291.59,"v":345.86},"elbowViewMm":{"u":5571.59,"v":345.86},"endViewMm":null},
+        {"id":12588412,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"82Ø16.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6510,"v":1040},"elbowViewMm":{"u":6790,"v":1040},"endViewMm":null},
+        {"id":12588413,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"23Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6510,"v":1147.33},"elbowViewMm":{"u":6790,"v":1147.33},"endViewMm":null},
+        {"id":12588414,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6510,"v":350},"elbowViewMm":{"u":6790,"v":350},"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588370,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588371,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588372,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588373,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588374,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588375,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12588415,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":262.3,"v":542}},
+        {"id":12588416,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":718.3,"v":567}},
+        {"id":12588417,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":2381.7,"v":567}},
+        {"id":12588418,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":3332.3,"v":567}},
+        {"id":12588419,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":5667.7,"v":567}},
+        {"id":12588420,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":1009.7,"v":833}},
+        {"id":12588421,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":2090.3,"v":833}},
+        {"id":12588422,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":3734.7,"v":833}},
+        {"id":12588423,"family":"BS_DAUTHEP","type":"BS_DAUTHEP","locationViewMm":{"u":5265.3,"v":833}}
+      ],
+      "visibleRebarCount": 17
+    },
+    {
+      "name": "DLX-10",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 48.42,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588753,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588756,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588759,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588763,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588764,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588766,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588754,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588757,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":470},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588760,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588762,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na50.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":350},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588755,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588758,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588761,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588752,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 4
+    },
+    {
+      "name": "DLX-10 - 1",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 96.47,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588768,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588771,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588774,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588777,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588781,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588782,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588784,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588769,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588772,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":470},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588775,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588778,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":320},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588780,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":410},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588770,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588773,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588776,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588779,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588767,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 5
+    },
+    {
+      "name": "DLX-10 - 2",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 100,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 144.81,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588786,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588789,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588792,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588796,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588797,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588799,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588787,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588790,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":470},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588793,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588795,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":350},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588788,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588791,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588794,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588785,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 4
+    },
+    {
+      "name": "DLX-10 - 3",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 187.21,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588801,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588804,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588807,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588811,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588812,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588814,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588802,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588805,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588808,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":320},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588810,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na200.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":470},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588803,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588806,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588809,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588800,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 4
+    },
+    {
+      "name": "DLX-10 - 4",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 226.32,
+        "centerYmm": 194.52,
+        "widthMm": 50.32,
+        "heightMm": 47.32,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588815,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588818,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588821,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588824,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588828,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588829,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588831,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588816,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":760.72},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588819,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":648.1},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588822,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588825,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":301.32},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588827,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"9Ø8.0\na100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":400},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588817,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588820,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588823,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588826,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+      ],
+      "visibleRebarCount": 5
+    },
+    {
+      "name": "DLX-10 - 5",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 100,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 267.96,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588833,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588836,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588839,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588843,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588844,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588846,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588834,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588837,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":470},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588840,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588842,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":350},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588835,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588838,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588841,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588832,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 4
+    },
+    {
+      "name": "DLX-10 - 6",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-24-MCN-CT-Dầm PX",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 313.32,
+        "centerYmm": 192.66,
+        "widthMm": 54.21,
+        "heightMm": 43.59,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12588848,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588851,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12588854,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[110],"refCategories":["Structural Rebar","Structural Rebar"]},
+        {"id":12588858,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[400],"refCategories":["Structural Framing","Floors"]},
+        {"id":12588859,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12588861,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12588849,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":634.15,"v":667.33},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588852,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":668.81,"v":130},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588855,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670.81,"v":320},"elbowViewMm":null,"endViewMm":null},
+        {"id":12588857,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"10Ø8.0\na50.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":720,"v":470},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12588850,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588853,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12588856,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12588847,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 4
+    },
+    {
+      "name": "CHI TIẾT DẦM DLY-1",
+      "viewType": "Section",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Coarse",
+      "discipline": "Structural",
+      "viewTemplate": "BS-25-MCD-CT-Dầm PY",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 400,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MB, MĐ",
+        "centerXmm": 180.68,
+        "centerYmm": 107.93,
+        "widthMm": 327.5,
+        "heightMm": 80.36,
+        "labelWidthMm": 44.02
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12589292,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[3600,3900],"refCategories":["Grids","Grids","Grids"]},
+        {"id":12589293,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[1900,1700,2000,1900],"refCategories":["Grids","Structural Rebar","Grids","Structural Rebar","Grids"]},
+        {"id":12589294,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200,3300,100,100,3600,200],"refCategories":["Grids","Structural Framing","Structural Columns","Structural Columns","Structural Columns","Detail Items","Grids"]},
+        {"id":12589295,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[300],"refCategories":["Structural Framing","Floors"]},
+        {"id":12589347,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Floors"]}
+      ],
+      "independentTags": [
+        {"id":12589296,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_P_RT_DK&KC_MID","tagText":"3Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1214.85,"v":945},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589297,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_P_RT_DK&KC_MID","tagText":"4Ø8.0a100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":6784.85,"v":945},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589298,"category":"Structural Rebar Tags","family":"@BSA3-RT_MID","type":"A3_P_RT_DK&KC_MID","tagText":"4Ø8.0a200.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":false,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":4908.88,"v":935},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589299,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_T_RT_DK&KC_BOT","tagText":"2Ø18.0\na","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":5081.26,"v":775},"elbowViewMm":{"u":5331.26,"v":775},"endViewMm":null},
+        {"id":12589300,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_SL&DK_BOT","tagText":"13Ø18.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":true,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":1525,"v":120},"elbowViewMm":{"u":1300,"v":120},"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12589287,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12589288,"family":"BS_BreakLine","type":"1-25","locationViewMm":null},
+        {"id":12589375,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 5
+    },
+    {
+      "name": "DLY-1",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-26-MCN-CT-Dầm PY",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 57.35,
+        "centerYmm": 52.99,
+        "widthMm": 50.21,
+        "heightMm": 40.5,
+        "labelWidthMm": 16.03
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12589521,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12589524,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12589528,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[300],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12589529,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12589531,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12589522,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":620.81,"v":620},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589525,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":618.81,"v":180},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589527,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"3Ø8.0\na100.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670,"v":355},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12589523,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12589526,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12589520,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 3
+    },
+    {
+      "name": "DLY-1 - 1",
+      "viewType": "Detail",
+      "isCallout": false,
+      "scale": 25,
+      "detailLevel": "Medium",
+      "discipline": "Structural",
+      "viewTemplate": "BS-26-MCN-CT-Dầm PY",
+      "farClippingMode": 2,
+      "farClipOffsetMm": 200,
+      "cropBoxActive": true,
+      "annotationCropActive": false,
+      "annotationCropOffsetsMm": {
+        "left": 25.4,
+        "right": 25.4,
+        "top": 25.4,
+        "bottom": 25.4
+      },
+      "viewport": {
+        "typeName": "BS - Tên view MC",
+        "centerXmm": 97.45,
+        "centerYmm": 52.99,
+        "widthMm": 50.21,
+        "heightMm": 40.5,
+        "labelWidthMm": 21.01
+      },
+      "foundations": [
+      ],
+      "dimensions": [
+        {"id":12589533,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[55,55],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12589536,"typeName":"BS - Dim thép MCN Cột, Vách, Dầm","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[57,57],"refCategories":["Structural Rebar","Structural Rebar","Structural Rebar"]},
+        {"id":12589540,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Vertical","paperOffsetFromFootingMm":0,"segmentsMm":[300],"refCategories":["Structural Framing","Floors"]},
+        {"id":12589541,"typeName":"@BS-Dim A3","styleType":"Linear","orientation":"Horizontal","paperOffsetFromFootingMm":0,"segmentsMm":[200],"refCategories":["Structural Framing","Structural Framing"]},
+        {"id":12589543,"typeName":"BS-2-Cao độ mặt đứng","styleType":"SpotElevation","orientation":"Other","paperOffsetFromFootingMm":0,"segmentsMm":[],"refCategories":["Lines"]}
+      ],
+      "independentTags": [
+        {"id":12589534,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":620.81,"v":620},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589537,"category":"Structural Rebar Tags","family":"@BSA3-MRA_SL&DK_BOT1","type":"A3_P_MRA_SL&DK_BOT 2","tagText":"Ø","taggedCategory":"Dimensions","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":618.81,"v":180},"elbowViewMm":null,"endViewMm":null},
+        {"id":12589539,"category":"Structural Rebar Tags","family":"@BSA3-RT_BOT","type":"A3_P_RT_DK&KC_BOT","tagText":"4Ø8.0\na200.0","taggedCategory":"Structural Rebar","orientation":"Horizontal","hasLeader":true,"leaderEndCondition":"Attached","hasElbow":false,"headPaperOffsetFromFootingMm":{"du":0,"dv":0},"headViewMm":{"u":670,"v":365},"elbowViewMm":null,"endViewMm":null}
+      ],
+      "multiReferenceAnnotations": [
+        {"id":12589535,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"},
+        {"id":12589538,"typeName":"BS-A3_SL & DK (MCN)-P","dimensionStyle":"BS - Dim thép MCN Cột, Vách, Dầm","tagFamily":"@BSA3-MRA_SL&DK_BOT1","tagType":"A3_P_MRA_SL&DK_BOT 2"}
+      ],
+      "textNotes": [
+      ],
+      "detailItems": [
+        {"id":12589532,"family":"BS_BreakLine","type":"1-25","locationViewMm":null}
+      ],
+      "visibleRebarCount": 3
+    }
+  ]
+}
