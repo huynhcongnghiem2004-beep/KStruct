@@ -53,8 +53,20 @@ namespace KL.SlabRebar.UI.Views
                         var writerSettings = new XamlObjectWriterSettings { RootObjectInstance = target };
                         using (var writer = new XamlObjectWriter(bamlReader.SchemaContext, writerSettings))
                         {
+                            bool rootStartHandled = false;
                             while (bamlReader.Read())
                             {
+                                // Under Hot-Reload, Baml2006Reader can resolve x:Class to an earlier loaded
+                                // copy of KL.SlabRebar.UI.dll. Rewrite the root StartObject to target.GetType()
+                                // so XamlObjectWriter always populates RootObjectInstance instead of trying
+                                // to invoke a parameterless constructor on the stale type.
+                                if (!rootStartHandled && bamlReader.NodeType == XamlNodeType.StartObject)
+                                {
+                                    rootStartHandled = true;
+                                    var targetXamlType = new XamlType(target.GetType(), bamlReader.SchemaContext);
+                                    writer.WriteStartObject(targetXamlType);
+                                    continue;
+                                }
                                 writer.WriteNode(bamlReader);
                             }
                         }
