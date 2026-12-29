@@ -56,6 +56,7 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL11 GridDimensionPlanner 4x3 grid produces 8 chains and crop margin", TestPL11);
             Run("PL12 GridDimensionPlanner filters far, duplicate, out-of-extent, and 2-grid axes", TestPL12);
             Run("PL13 GridDimensionPlanner respects AllFourSides=false", TestPL13);
+            Run("PL14 GridDimensionPlanner includes outer grids beyond slab and anchors outside them", TestPL14);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -669,7 +670,7 @@ namespace KL.SlabRebar.Core.Tests
                 new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2", IsVertical = true, CoordMm = 4000, ExtentMinMm = 0, ExtentMaxMm = 6000 },
                 new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2DUP", IsVertical = true, CoordMm = 4000.5, ExtentMinMm = 0, ExtentMaxMm = 6000 },
                 new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "VFAR", IsVertical = true, CoordMm = 30000, ExtentMinMm = 0, ExtentMaxMm = 6000 },
-                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "VOUT", IsVertical = true, CoordMm = 2000, ExtentMinMm = 9000, ExtentMaxMm = 12000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "VOUT", IsVertical = true, CoordMm = 2000, ExtentMinMm = 12000, ExtentMaxMm = 15000 },
                 // Only 1 valid horizontal grid -> no horizontal chains
                 new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "H1", IsVertical = false, CoordMm = 0, ExtentMinMm = 0, ExtentMaxMm = 6000 }
             };
@@ -700,6 +701,32 @@ namespace KL.SlabRebar.Core.Tests
             AssertTrue(chains.Count == 4, $"Expected 4 chains (Bottom+Left tiers 1&2), got {chains.Count}");
             AssertTrue(chains.All(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom || c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Left),
                 "AllFourSides=false must only generate Bottom and Left chains");
+        }
+
+        private static void TestPL14()
+        {
+            // Mirrors real House_MrsHuyen roof slab where grids 1 (-11079) and 6 (291) sit 1000-1200 mm beyond the rebar-hosting slab.
+            var grids = new List<KL.SlabRebar.Core.Plans.GridAxisDto>
+            {
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "1", Name = "1", IsVertical = true, CoordMm = -11079, ExtentMinMm = -8473, ExtentMaxMm = -951 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "2", Name = "2", IsVertical = true, CoordMm = -8679, ExtentMinMm = -8473, ExtentMaxMm = -951 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "3", Name = "3", IsVertical = true, CoordMm = -5559, ExtentMinMm = -8473, ExtentMaxMm = -951 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "5", Name = "5", IsVertical = true, CoordMm = -709, ExtentMinMm = -8473, ExtentMaxMm = -951 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "6", Name = "6", IsVertical = true, CoordMm = 291, ExtentMinMm = -8473, ExtentMaxMm = -951 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "A", Name = "A", IsVertical = false, CoordMm = -1503, ExtentMinMm = -12546, ExtentMaxMm = 784 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "B", Name = "B", IsVertical = false, CoordMm = -6205, ExtentMinMm = -12546, ExtentMaxMm = 784 }
+            };
+            var slab = new BoundingBox2D(-9879, -6205, -709, -1503);
+            var chains = KL.SlabRebar.Core.Plans.GridDimensionPlanner.Plan(grids, slab, 50,
+                new KL.SlabRebar.Core.Plans.GridDimensionSettings { AllFourSides = true });
+
+            var bot1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom && c.Tier == 1);
+            AssertTrue(bot1.GridIds.Count == 5 && bot1.GridIds[0] == "1" && bot1.GridIds[4] == "6",
+                $"Expected all 5 vertical grids [1..6], got [{string.Join(",", bot1.GridIds)}]");
+            var left1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Left && c.Tier == 1);
+            AssertNear(left1.StartMm.X, -11079 - 400, 1e-6, "Left tier 1 must sit outside Grid 1 (-11079)");
+            var right1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Right && c.Tier == 1);
+            AssertNear(right1.StartMm.X, 291 + 400, 1e-6, "Right tier 1 must sit outside Grid 6 (291)");
         }
     }
 }

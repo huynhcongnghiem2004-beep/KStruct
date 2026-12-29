@@ -42,7 +42,7 @@ namespace KL.SlabRebar.Core.Plans
         public double FirstOffsetPaperMm { get; set; } = 8.0;
         public double TierGapPaperMm { get; set; } = 7.0;
         public double BubbleClearancePaperMm { get; set; } = 12.0;
-        public double CaptureToleranceMm { get; set; } = 600.0;
+        public double CaptureToleranceMm { get; set; } = 6000.0;
         public double DuplicateToleranceMm { get; set; } = 1.0;
         public bool AllFourSides { get; set; } = true;
     }
@@ -89,6 +89,23 @@ namespace KL.SlabRebar.Core.Plans
                 extentMax: slabBoundsMm.MaxX + tol,
                 dupTol);
 
+            // Anchor dimension lines outside the union of slab bounds and included grids
+            // so dims never land inside a cantilever bay or cross another grid line.
+            double anchorMinX = slabBoundsMm.MinX;
+            double anchorMaxX = slabBoundsMm.MaxX;
+            double anchorMinY = slabBoundsMm.MinY;
+            double anchorMaxY = slabBoundsMm.MaxY;
+            if (vertGrids.Count > 0)
+            {
+                anchorMinX = Math.Min(anchorMinX, vertGrids.First().CoordMm);
+                anchorMaxX = Math.Max(anchorMaxX, vertGrids.Last().CoordMm);
+            }
+            if (horizGrids.Count > 0)
+            {
+                anchorMinY = Math.Min(anchorMinY, horizGrids.First().CoordMm);
+                anchorMaxY = Math.Max(anchorMaxY, horizGrids.Last().CoordMm);
+            }
+
             if (vertGrids.Count >= 2)
             {
                 double x0 = vertGrids.First().CoordMm;
@@ -97,7 +114,7 @@ namespace KL.SlabRebar.Core.Plans
                 var overallIds = new List<string> { vertGrids.First().Id, vertGrids.Last().Id };
 
                 // Bottom (always)
-                double yBot1 = slabBoundsMm.MinY - off1;
+                double yBot1 = anchorMinY - off1;
                 result.Add(new GridDimChainPlan
                 {
                     Side = GridDimSide.Bottom,
@@ -108,7 +125,7 @@ namespace KL.SlabRebar.Core.Plans
                 });
                 if (vertGrids.Count > 2)
                 {
-                    double yBot2 = slabBoundsMm.MinY - off2;
+                    double yBot2 = anchorMinY - off2;
                     result.Add(new GridDimChainPlan
                     {
                         Side = GridDimSide.Bottom,
@@ -122,7 +139,7 @@ namespace KL.SlabRebar.Core.Plans
                 // Top (when AllFourSides)
                 if (s.AllFourSides)
                 {
-                    double yTop1 = slabBoundsMm.MaxY + off1;
+                    double yTop1 = anchorMaxY + off1;
                     result.Add(new GridDimChainPlan
                     {
                         Side = GridDimSide.Top,
@@ -133,7 +150,7 @@ namespace KL.SlabRebar.Core.Plans
                     });
                     if (vertGrids.Count > 2)
                     {
-                        double yTop2 = slabBoundsMm.MaxY + off2;
+                        double yTop2 = anchorMaxY + off2;
                         result.Add(new GridDimChainPlan
                         {
                             Side = GridDimSide.Top,
@@ -154,7 +171,7 @@ namespace KL.SlabRebar.Core.Plans
                 var overallIds = new List<string> { horizGrids.First().Id, horizGrids.Last().Id };
 
                 // Left (always)
-                double xLeft1 = slabBoundsMm.MinX - off1;
+                double xLeft1 = anchorMinX - off1;
                 result.Add(new GridDimChainPlan
                 {
                     Side = GridDimSide.Left,
@@ -165,7 +182,7 @@ namespace KL.SlabRebar.Core.Plans
                 });
                 if (horizGrids.Count > 2)
                 {
-                    double xLeft2 = slabBoundsMm.MinX - off2;
+                    double xLeft2 = anchorMinX - off2;
                     result.Add(new GridDimChainPlan
                     {
                         Side = GridDimSide.Left,
@@ -179,7 +196,7 @@ namespace KL.SlabRebar.Core.Plans
                 // Right (when AllFourSides)
                 if (s.AllFourSides)
                 {
-                    double xRight1 = slabBoundsMm.MaxX + off1;
+                    double xRight1 = anchorMaxX + off1;
                     result.Add(new GridDimChainPlan
                     {
                         Side = GridDimSide.Right,
@@ -190,7 +207,7 @@ namespace KL.SlabRebar.Core.Plans
                     });
                     if (horizGrids.Count > 2)
                     {
-                        double xRight2 = slabBoundsMm.MaxX + off2;
+                        double xRight2 = anchorMaxX + off2;
                         result.Add(new GridDimChainPlan
                         {
                             Side = GridDimSide.Right,
