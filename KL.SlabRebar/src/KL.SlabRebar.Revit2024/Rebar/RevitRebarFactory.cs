@@ -170,12 +170,20 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                         {
                                             if (plan.Spec.SpacingRule == SpacingRuleType.MaxSpacing && plan.Spec.SpacingMm > 0)
                                             {
-                                                accessor.SetLayoutAsMaximumSpacing(
-                                                    UnitConverter.MmToFeet(plan.Spec.SpacingMm),
+                                                double spacingFeet = UnitConverter.MmToFeet(plan.Spec.SpacingMm);
+                                                double safeArrayLenFeet = KL.SlabRebar.Core.Distribution.MaxSpacingLayoutHelper.NormalizeArrayLength(
                                                     arrayLenFeet,
+                                                    spacingFeet,
+                                                    group.Count,
+                                                    AlignmentTolFeet);
+                                                // DistributionEngine already applied IncludeFirst/IncludeLast and
+                                                // clipped subgroups define their own first/last bars.
+                                                accessor.SetLayoutAsMaximumSpacing(
+                                                    spacingFeet,
+                                                    safeArrayLenFeet,
                                                     onNormalSide,
-                                                    plan.Spec.IncludeFirst,
-                                                    plan.Spec.IncludeLast);
+                                                    includeFirstBar: true,
+                                                    includeLastBar: true);
                                                 // Clipping at an opening can interleave several runs. Never
                                                 // silently replace the planned bars with a different count.
                                                 _doc.Regenerate();
@@ -189,8 +197,12 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                                     group.Count,
                                                     UnitConverter.MmToFeet(plan.Spec.SpacingMm),
                                                     onNormalSide,
-                                                    plan.Spec.IncludeFirst,
-                                                    plan.Spec.IncludeLast);
+                                                    includeFirstBar: true,
+                                                    includeLastBar: true);
+                                                _doc.Regenerate();
+                                                if (rebar.Quantity != group.Count)
+                                                    throw new InvalidOperationException(
+                                                        $"Number With Spacing produced {rebar.Quantity} bars instead of {group.Count}.");
                                             }
                                         }
                                     }

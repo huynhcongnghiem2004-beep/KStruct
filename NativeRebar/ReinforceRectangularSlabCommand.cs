@@ -378,6 +378,16 @@ namespace SDK_HD.KStruct.NativeRebar
             return created;
         }
 
+        private sealed class SlabIntervalRun
+        {
+            public double BarStart;
+            public double BarEnd;
+            public double FirstDistribution;
+            public double LastDistribution;
+            public int RowCount;
+            public int LastRowIndex;
+        }
+
         private static int CreateDirectionBars(Document doc, Floor floor, SlabFrame f, RebarBarType type,
             double maxSpacing, double edge, bool alongX, double normalOffset, string partition)
         {
@@ -391,30 +401,74 @@ namespace SDK_HD.KStruct.NativeRebar
             foreach (ModuleZone zone in f.ModuleZones)
                 if (barZ + barRadius > zone.MinZ && barZ - barRadius < zone.MaxZ)
                     boundaries.Add(zone.Boundary);
-            int rows = Math.Max(1, (int)Math.Ceiling(span / maxSpacing) + 1);
+            int intervals = Math.Max(1, (int)Math.Ceiling((span / maxSpacing) - 1e-9));
+            int rows = intervals + 1;
             if (rows > 2000) throw new InvalidOperationException("Khoảng cách yêu cầu tạo trên 2000 hàng thép theo phương " + partition + ".");
-            int created = 0;
+
+            double tol = Math.Max(doc.Application.ShortCurveTolerance, 1e-4);
+            var runs = new List<SlabIntervalRun>();
             for (int row = 0; row < rows; row++)
             {
                 double distribution = rows == 1 ? (minDistribution + maxDistribution) / 2.0 :
                     minDistribution + span * row / (rows - 1.0);
                 foreach (Tuple<double, double> interval in FindIntervals(boundaries, alongX, distribution, edge))
                 {
-                    XYZ a = alongX
-                        ? f.Center + f.X * interval.Item1 + f.Y * distribution + f.Normal * normalOffset
-                        : f.Center + f.X * distribution + f.Y * interval.Item1 + f.Normal * normalOffset;
-                    XYZ b = alongX
-                        ? f.Center + f.X * interval.Item2 + f.Y * distribution + f.Normal * normalOffset
-                        : f.Center + f.X * distribution + f.Y * interval.Item2 + f.Normal * normalOffset;
-                    if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
-                    Rebar rebar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, null, null, floor,
-                        f.Normal, new List<Curve> { Line.CreateBound(a, b) },
-                        RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
-                    if (rebar == null) throw new InvalidOperationException("Revit không tạo được Rebar theo phương " + partition + ".");
-                    Parameter p = rebar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                    if (p != null && !p.IsReadOnly) p.Set("KSTR_SLAB_" + floor.Id.Value + "_" + partition);
-                    created++;
+                    if (interval.Item2 - interval.Item1 <= doc.Application.ShortCurveTolerance) continue;
+                    SlabIntervalRun match = runs.FirstOrDefault(r =>
+                        r.LastRowIndex == row - 1 &&
+                        Math.Abs(r.BarStart - interval.Item1) <= tol &&
+                        Math.Abs(r.BarEnd - interval.Item2) <= tol);
+                    if (match != null)
+                    {
+                        match.LastDistribution = distribution;
+                        match.RowCount++;
+                        match.LastRowIndex = row;
+                    }
+                    else
+                    {
+                        runs.Add(new SlabIntervalRun
+                        {
+                            BarStart = interval.Item1,
+                            BarEnd = interval.Item2,
+                            FirstDistribution = distribution,
+                            LastDistribution = distribution,
+                            RowCount = 1,
+                            LastRowIndex = row
+                        });
+                    }
                 }
+            }
+
+            int created = 0;
+            XYZ distributionNormal = alongX ? f.Y : f.X;
+            foreach (SlabIntervalRun run in runs)
+            {
+                XYZ a = alongX
+                    ? f.Center + f.X * run.BarStart + f.Y * run.FirstDistribution + f.Normal * normalOffset
+                    : f.Center + f.X * run.FirstDistribution + f.Y * run.BarStart + f.Normal * normalOffset;
+                XYZ b = alongX
+                    ? f.Center + f.X * run.BarEnd + f.Y * run.FirstDistribution + f.Normal * normalOffset
+                    : f.Center + f.X * run.FirstDistribution + f.Y * run.BarEnd + f.Normal * normalOffset;
+                if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
+                Rebar rebar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, null, null, floor,
+                    distributionNormal, new List<Curve> { Line.CreateBound(a, b) },
+                    RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
+                if (rebar == null) throw new InvalidOperationException("Revit không tạo được Rebar theo phương " + partition + ".");
+                if (run.RowCount > 1)
+                {
+                    double arrayLength = run.LastDistribution - run.FirstDistribution;
+                    double maxAllowed = (run.RowCount - 1) * maxSpacing;
+                    if (arrayLength >= maxAllowed - 1e-12 && arrayLength <= maxAllowed + tol)
+                        arrayLength = maxAllowed * (1.0 - 1e-11);
+                    if (arrayLength > doc.Application.ShortCurveTolerance)
+                    {
+                        using (RebarShapeDrivenAccessor accessor = rebar.GetShapeDrivenAccessor())
+                            accessor.SetLayoutAsMaximumSpacing(maxSpacing, arrayLength, true, true, true);
+                    }
+                }
+                Parameter p = rebar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
+                if (p != null && !p.IsReadOnly) p.Set("KSTR_SLAB_" + floor.Id.Value + "_" + partition);
+                created += Math.Max(1, rebar.NumberOfBarPositions);
             }
             return created;
         }

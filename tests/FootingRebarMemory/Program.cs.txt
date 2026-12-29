@@ -110,6 +110,19 @@ internal static class Program
                   retainingFootingSource.Contains("SetLayoutAsMaximumSpacing(") &&
                   !retainingFootingSource.Contains("SetLayoutAsFixedNumber("),
                 "Strip/retaining-wall footing reinforcement must group uniform runs as Maximum Spacing sets");
+            string rectSlabSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceRectangularSlabCommand.cs"));
+            Check(rectSlabSource.Contains("SetLayoutAsMaximumSpacing(") && !rectSlabSource.Contains("SetLayoutAsFixedNumber("),
+                "ReinforceRectangularSlabCommand.cs must group uniform slab runs as Maximum Spacing sets");
+            string regionSlabSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceSlabRegionCommand.cs"));
+            Check(regionSlabSource.Contains("SetLayoutAsMaximumSpacing(") && !regionSlabSource.Contains("SetLayoutAsFixedNumber("),
+                "ReinforceSlabRegionCommand.cs must group uniform region runs as Maximum Spacing sets");
+            string dropPanelSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceMushroomDropPanelsCommand.cs"));
+            Check(dropPanelSource.Contains("SetLayoutAsMaximumSpacing(") && !dropPanelSource.Contains("SetLayoutAsFixedNumber("),
+                "ReinforceMushroomDropPanelsCommand.cs must group uniform drop-panel runs as Maximum Spacing sets");
+            string klSlabFactorySource = File.ReadAllText(Path.Combine(root.FullName, "KL.SlabRebar/src/KL.SlabRebar.Revit2024/Rebar/RevitRebarFactory.cs"));
+            Check(klSlabFactorySource.Contains("SetLayoutAsMaximumSpacing(") &&
+                  klSlabFactorySource.Contains("MaxSpacingLayoutHelper.NormalizeArrayLength("),
+                "KL.SlabRebar RevitRebarFactory.cs must normalize array length before SetLayoutAsMaximumSpacing");
             var changed = builder.Build(new FootingModel(2400,2600,700), read);
             Check(first.Sets.Single(s=>s.Name=="Bottom-X").Count != changed.Sets.Single(s=>s.Name=="Bottom-X").Count, "Restoring settings must use fresh host geometry");
             var edit = FootingRebarPreference.From(read);

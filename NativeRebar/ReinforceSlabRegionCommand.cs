@@ -125,27 +125,75 @@ namespace SDK_HD.KStruct.NativeRebar
                         sub.Start();
                         try
                         {
-                            foreach (Tuple<double, List<Tuple<double, double>>> row in rows)
+                            double spacingFeet = UnitUtils.ConvertToInternalUnits(options.SpacingMm, UnitTypeId.Millimeters);
+                            double tol = Math.Max(doc.Application.ShortCurveTolerance, 1e-4);
+                            var runs = new List<RegionIntervalRun>();
+                            for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
+                            {
+                                var row = rows[rowIndex];
                                 foreach (Tuple<double, double> interval in row.Item2)
                                 {
-                                    XYZ a, b;
-                                    if (options.Direction == Direction.AlongX)
+                                    if (interval.Item2 - interval.Item1 <= doc.Application.ShortCurveTolerance) continue;
+                                    RegionIntervalRun match = runs.FirstOrDefault(r =>
+                                        r.LastRowIndex == rowIndex - 1 &&
+                                        Math.Abs(r.BarStart - interval.Item1) <= tol &&
+                                        Math.Abs(r.BarEnd - interval.Item2) <= tol);
+                                    if (match != null)
                                     {
-                                        a = FromLocal(frame, interval.Item1, row.Item1, LayerElevation(frame, options, cover));
-                                        b = FromLocal(frame, interval.Item2, row.Item1, LayerElevation(frame, options, cover));
+                                        match.LastCoordinate = row.Item1;
+                                        match.RowCount++;
+                                        match.LastRowIndex = rowIndex;
                                     }
                                     else
                                     {
-                                        a = FromLocal(frame, row.Item1, interval.Item1, LayerElevation(frame, options, cover));
-                                        b = FromLocal(frame, row.Item1, interval.Item2, LayerElevation(frame, options, cover));
+                                        runs.Add(new RegionIntervalRun
+                                        {
+                                            BarStart = interval.Item1,
+                                            BarEnd = interval.Item2,
+                                            FirstCoordinate = row.Item1,
+                                            LastCoordinate = row.Item1,
+                                            RowCount = 1,
+                                            LastRowIndex = rowIndex
+                                        });
                                     }
-                                    Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, options.BarType,
-                                        null, null, floor, frame.Normal, new List<Curve> { Line.CreateBound(a, b) },
-                                        RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
-                                    if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh trong vùng '" + options.RegionName + "'.");
-                                    SetRegionTag(bar, schema, floor.UniqueId, options.RegionName);
-                                    created++;
                                 }
+                            }
+
+                            XYZ distributionNormal = options.Direction == Direction.AlongX ? frame.Y : frame.X;
+                            double z = LayerElevation(frame, options, cover);
+                            foreach (RegionIntervalRun run in runs)
+                            {
+                                XYZ a, b;
+                                if (options.Direction == Direction.AlongX)
+                                {
+                                    a = FromLocal(frame, run.BarStart, run.FirstCoordinate, z);
+                                    b = FromLocal(frame, run.BarEnd, run.FirstCoordinate, z);
+                                }
+                                else
+                                {
+                                    a = FromLocal(frame, run.FirstCoordinate, run.BarStart, z);
+                                    b = FromLocal(frame, run.FirstCoordinate, run.BarEnd, z);
+                                }
+                                if (a.DistanceTo(b) <= doc.Application.ShortCurveTolerance) continue;
+                                Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, options.BarType,
+                                    null, null, floor, distributionNormal, new List<Curve> { Line.CreateBound(a, b) },
+                                    RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
+                                if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh trong vùng '" + options.RegionName + "'.");
+                                if (run.RowCount > 1)
+                                {
+                                    double arrayLength = run.LastCoordinate - run.FirstCoordinate;
+                                    double maxAllowed = (run.RowCount - 1) * spacingFeet;
+                                    if (arrayLength >= maxAllowed - 1e-12 && arrayLength <= maxAllowed + tol)
+                                        arrayLength = maxAllowed * (1.0 - 1e-11);
+                                    if (arrayLength > doc.Application.ShortCurveTolerance)
+                                    {
+                                        using (RebarShapeDrivenAccessor accessor = bar.GetShapeDrivenAccessor())
+                                            accessor.SetLayoutAsMaximumSpacing(spacingFeet, arrayLength, true, true, true);
+                                    }
+                                }
+                                SetRegionTag(bar, schema, floor.UniqueId, options.RegionName);
+                                created += Math.Max(1, bar.NumberOfBarPositions);
+                            }
                             if (created == 0) throw new InvalidOperationException("Không tạo được thanh Rebar nào trong vùng.");
                             if (oldBars.Count > 0) doc.Delete(oldBars);
                             if (sub.Commit() != TransactionStatus.Committed)
@@ -286,6 +334,16 @@ namespace SDK_HD.KStruct.NativeRebar
         private static double Cross(Point2 a, Point2 b, Point2 c) =>
             (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
 
+        private sealed class RegionIntervalRun
+        {
+            public double BarStart;
+            public double BarEnd;
+            public double FirstCoordinate;
+            public double LastCoordinate;
+            public int RowCount;
+            public int LastRowIndex;
+        }
+
         private static List<Tuple<double, List<Tuple<double, double>>>> BuildRows(SlabFrame frame, Options options,
             IList<Point2> region, double minX, double maxX, double minY, double maxY, double edge)
         {
@@ -297,11 +355,14 @@ namespace SDK_HD.KStruct.NativeRebar
             double parallelMax = (alongX ? maxX : maxY);
             double span = perpendicularMax - perpendicularMin;
             if (span <= 0 || parallelMax <= parallelMin) return new List<Tuple<double, List<Tuple<double, double>>>>();
-            int count = Math.Max(1, (int)Math.Floor(span / spacing) + 1);
+            int intervalsCount = span <= 1e-6 ? 0 : Math.Max(1, (int)Math.Ceiling((span / spacing) - 1e-9));
+            int count = intervalsCount + 1;
             var rows = new List<Tuple<double, List<Tuple<double, double>>>>();
             for (int i = 0; i < count; i++)
             {
-                double coordinate = perpendicularMin + i * spacing;
+                double coordinate = intervalsCount == 0
+                    ? (perpendicularMin + perpendicularMax) / 2.0
+                    : perpendicularMin + span * i / intervalsCount;
                 List<Tuple<double, double>> regionIntervals = ScanlineIntervals(
                     new List<List<Point2>> { region.ToList() }, coordinate, alongX);
                 List<Tuple<double, double>> floorIntervals = ScanlineIntervals(frame.Boundaries, coordinate, alongX);

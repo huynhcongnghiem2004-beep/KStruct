@@ -289,8 +289,8 @@ namespace SDK_HD.KStruct.NativeRebar
                 throw new InvalidOperationException("Chiều dày drop panel không đủ cho cover và các lớp thép.");
 
             double edgeX = coverSide + radiusX, edgeY = coverSide + radiusY;
-            int countY = Math.Max(2, (int)Math.Ceiling((frame.MaxY - frame.MinY - 2 * edgeY) / spacingY) + 1);
-            int countX = Math.Max(2, (int)Math.Ceiling((frame.MaxX - frame.MinX - 2 * edgeX) / spacingX) + 1);
+            int countY = Math.Max(2, (int)Math.Ceiling(((frame.MaxY - frame.MinY - 2 * edgeY) / spacingY) - 1e-9) + 1);
+            int countX = Math.Max(2, (int)Math.Ceiling(((frame.MaxX - frame.MinX - 2 * edgeX) / spacingX) - 1e-9) + 1);
             if ((long)(countX + countY) * ((options.Bottom ? 1 : 0) + (options.Top ? 1 : 0)) > 2000)
                 throw new InvalidOperationException("Khoảng cách yêu cầu tạo trên 2000 hàng thép cho một panel.");
             int created = 0;
@@ -298,15 +298,15 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 double bottomX = frame.Top - frame.Thickness + coverBottom + radiusX;
                 double bottomY = frame.Top - frame.Thickness + coverBottom + 2 * radiusX + radiusY;
-                created += CreateDirectionBars(doc, panel, frame, options.TypeX, countY, edgeY, true, bottomX, "BOT_X");
-                created += CreateDirectionBars(doc, panel, frame, options.TypeY, countX, edgeX, false, bottomY, "BOT_Y");
+                created += CreateDirectionBars(doc, panel, frame, options.TypeX, countY, spacingY, edgeY, true, bottomX, "BOT_X");
+                created += CreateDirectionBars(doc, panel, frame, options.TypeY, countX, spacingX, edgeX, false, bottomY, "BOT_Y");
             }
             if (options.Top)
             {
                 double topY = frame.Top - coverTop - radiusY;
                 double topX = frame.Top - coverTop - 2 * radiusY - radiusX;
-                created += CreateDirectionBars(doc, panel, frame, options.TypeX, countY, edgeY, true, topX, "TOP_X");
-                created += CreateDirectionBars(doc, panel, frame, options.TypeY, countX, edgeX, false, topY, "TOP_Y");
+                created += CreateDirectionBars(doc, panel, frame, options.TypeX, countY, spacingY, edgeY, true, topX, "TOP_X");
+                created += CreateDirectionBars(doc, panel, frame, options.TypeY, countX, spacingX, edgeX, false, topY, "TOP_Y");
             }
             return created;
         }
@@ -337,23 +337,34 @@ namespace SDK_HD.KStruct.NativeRebar
                 throw new InvalidOperationException("U-bar yêu cầu trên 2000 thanh cho một drop panel.");
 
             int created = 0;
-            foreach (double y in yPositions)
+            double tol = Math.Max(doc.Application.ShortCurveTolerance, 1e-4);
+            if (yPositions.Count > 0)
             {
-                XYZ p0 = ToWorld(frame, column.MinX, y, top - frame.Top);
-                XYZ p1 = ToWorld(frame, column.MinX, y, zX - frame.Top);
-                XYZ p2 = ToWorld(frame, column.MaxX, y, zX - frame.Top);
-                XYZ p3 = ToWorld(frame, column.MaxX, y, top - frame.Top);
-                created += CreateUBar(doc, panel, options.UBarType, frame.Y,
-                    new[] { p0, p1, p2, p3 }, "UBAR_X");
+                double y0 = yPositions[0];
+                XYZ p0 = ToWorld(frame, column.MinX, y0, top - frame.Top);
+                XYZ p1 = ToWorld(frame, column.MinX, y0, zX - frame.Top);
+                XYZ p2 = ToWorld(frame, column.MaxX, y0, zX - frame.Top);
+                XYZ p3 = ToWorld(frame, column.MaxX, y0, top - frame.Top);
+                double arrayLength = yPositions.Count > 1 ? yPositions[yPositions.Count - 1] - y0 : 0;
+                double maxAllowed = (yPositions.Count - 1) * spacing;
+                if (yPositions.Count > 1 && arrayLength >= maxAllowed - 1e-12 && arrayLength <= maxAllowed + tol)
+                    arrayLength = maxAllowed * (1.0 - 1e-11);
+                created += CreateUBarSet(doc, panel, options.UBarType, frame.Y,
+                    new[] { p0, p1, p2, p3 }, spacing, arrayLength, yPositions.Count > 1, "UBAR_X");
             }
-            foreach (double x in xPositions)
+            if (xPositions.Count > 0)
             {
-                XYZ p0 = ToWorld(frame, x, column.MinY, top - frame.Top);
-                XYZ p1 = ToWorld(frame, x, column.MinY, zY - frame.Top);
-                XYZ p2 = ToWorld(frame, x, column.MaxY, zY - frame.Top);
-                XYZ p3 = ToWorld(frame, x, column.MaxY, top - frame.Top);
-                created += CreateUBar(doc, panel, options.UBarType, frame.X,
-                    new[] { p0, p1, p2, p3 }, "UBAR_Y");
+                double x0 = xPositions[0];
+                XYZ p0 = ToWorld(frame, x0, column.MinY, top - frame.Top);
+                XYZ p1 = ToWorld(frame, x0, column.MinY, zY - frame.Top);
+                XYZ p2 = ToWorld(frame, x0, column.MaxY, zY - frame.Top);
+                XYZ p3 = ToWorld(frame, x0, column.MaxY, top - frame.Top);
+                double arrayLength = xPositions.Count > 1 ? xPositions[xPositions.Count - 1] - x0 : 0;
+                double maxAllowed = (xPositions.Count - 1) * spacing;
+                if (xPositions.Count > 1 && arrayLength >= maxAllowed - 1e-12 && arrayLength <= maxAllowed + tol)
+                    arrayLength = maxAllowed * (1.0 - 1e-11);
+                created += CreateUBarSet(doc, panel, options.UBarType, frame.X,
+                    new[] { p0, p1, p2, p3 }, spacing, arrayLength, xPositions.Count > 1, "UBAR_Y");
             }
             return created;
         }
@@ -361,15 +372,15 @@ namespace SDK_HD.KStruct.NativeRebar
         private static List<double> Distribute(double minimum, double maximum, double maximumSpacing)
         {
             double span = maximum - minimum;
-            int count = span <= maximumSpacing ? 1 : (int)Math.Ceiling(span / maximumSpacing) + 1;
+            int count = span <= maximumSpacing ? 1 : (int)Math.Ceiling((span / maximumSpacing) - 1e-9) + 1;
             var points = new List<double>();
             for (int index = 0; index < count; index++)
                 points.Add(count == 1 ? (minimum + maximum) / 2.0 : minimum + span * index / (count - 1.0));
             return points;
         }
 
-        private static int CreateUBar(Document doc, Floor panel, RebarBarType type, XYZ normal,
-            IList<XYZ> points, string direction)
+        private static int CreateUBarSet(Document doc, Floor panel, RebarBarType type, XYZ normal,
+            IList<XYZ> points, double maxSpacing, double arrayLength, bool isArray, string direction)
         {
             var curves = new List<Curve>();
             for (int index = 0; index + 1 < points.Count; index++)
@@ -381,10 +392,15 @@ namespace SDK_HD.KStruct.NativeRebar
             Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, null, null, panel,
                 normal, curves, RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
             if (bar == null) throw new InvalidOperationException("Revit không tạo được U-bar phương " + direction + ".");
+            if (isArray && arrayLength > doc.Application.ShortCurveTolerance)
+            {
+                using (RebarShapeDrivenAccessor accessor = bar.GetShapeDrivenAccessor())
+                    accessor.SetLayoutAsMaximumSpacing(maxSpacing, arrayLength, true, true, true);
+            }
             Parameter partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
             if (partition != null && !partition.IsReadOnly)
                 partition.Set(SteelPrefix + panel.Id.Value + "_" + direction);
-            return 1;
+            return Math.Max(1, bar.NumberOfBarPositions);
         }
 
         private static XYZ ToWorld(PanelFrame frame, double x, double y, double verticalOffset)
@@ -392,35 +408,87 @@ namespace SDK_HD.KStruct.NativeRebar
             return frame.Origin + frame.X * x + frame.Y * y + XYZ.BasisZ * verticalOffset;
         }
 
+        private sealed class PanelIntervalRun
+        {
+            public double BarStart;
+            public double BarEnd;
+            public double FirstCoordinate;
+            public double LastCoordinate;
+            public int RowCount;
+            public int LastRowIndex;
+        }
+
         private static int CreateDirectionBars(Document doc, Floor panel, PanelFrame frame, RebarBarType type,
-            int rows, double edge, bool alongX, double z, string mark)
+            int rows, double maxSpacing, double edge, bool alongX, double z, string mark)
         {
             double minDistribution = (alongX ? frame.MinY : frame.MinX) + edge;
             double maxDistribution = (alongX ? frame.MaxY : frame.MaxX) - edge;
             double span = maxDistribution - minDistribution;
             if (span <= doc.Application.ShortCurveTolerance) return 0;
             int count = Math.Max(2, rows);
-            int created = 0;
+            double tol = Math.Max(doc.Application.ShortCurveTolerance, 1e-4);
+            var runs = new List<PanelIntervalRun>();
             for (int row = 0; row < count; row++)
             {
                 double coordinate = minDistribution + span * row / (count - 1.0);
                 foreach (Tuple<double, double> interval in FindIntervals(frame.Boundaries, alongX, coordinate, edge))
                 {
-                    XYZ start = alongX
-                        ? frame.Origin + frame.X * interval.Item1 + frame.Y * coordinate + XYZ.BasisZ * z
-                        : frame.Origin + frame.X * coordinate + frame.Y * interval.Item1 + XYZ.BasisZ * z;
-                    XYZ end = alongX
-                        ? frame.Origin + frame.X * interval.Item2 + frame.Y * coordinate + XYZ.BasisZ * z
-                        : frame.Origin + frame.X * coordinate + frame.Y * interval.Item2 + XYZ.BasisZ * z;
-                    if (start.DistanceTo(end) <= doc.Application.ShortCurveTolerance) continue;
-                    Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, null, null, panel, XYZ.BasisZ,
-                        new List<Curve> { Line.CreateBound(start, end) }, RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
-                    if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh " + mark + ".");
-                    Parameter partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
-                    if (partition != null && !partition.IsReadOnly)
-                        partition.Set(SteelPrefix + panel.Id.Value + "_" + mark);
-                    created++;
+                    if (interval.Item2 - interval.Item1 <= doc.Application.ShortCurveTolerance) continue;
+                    PanelIntervalRun match = runs.FirstOrDefault(r =>
+                        r.LastRowIndex == row - 1 &&
+                        Math.Abs(r.BarStart - interval.Item1) <= tol &&
+                        Math.Abs(r.BarEnd - interval.Item2) <= tol);
+                    if (match != null)
+                    {
+                        match.LastCoordinate = coordinate;
+                        match.RowCount++;
+                        match.LastRowIndex = row;
+                    }
+                    else
+                    {
+                        runs.Add(new PanelIntervalRun
+                        {
+                            BarStart = interval.Item1,
+                            BarEnd = interval.Item2,
+                            FirstCoordinate = coordinate,
+                            LastCoordinate = coordinate,
+                            RowCount = 1,
+                            LastRowIndex = row
+                        });
+                    }
                 }
+            }
+
+            int created = 0;
+            XYZ distributionNormal = alongX ? frame.Y : frame.X;
+            foreach (PanelIntervalRun run in runs)
+            {
+                XYZ start = alongX
+                    ? frame.Origin + frame.X * run.BarStart + frame.Y * run.FirstCoordinate + XYZ.BasisZ * z
+                    : frame.Origin + frame.X * run.FirstCoordinate + frame.Y * run.BarStart + XYZ.BasisZ * z;
+                XYZ end = alongX
+                    ? frame.Origin + frame.X * run.BarEnd + frame.Y * run.FirstCoordinate + XYZ.BasisZ * z
+                    : frame.Origin + frame.X * run.FirstCoordinate + frame.Y * run.BarEnd + XYZ.BasisZ * z;
+                if (start.DistanceTo(end) <= doc.Application.ShortCurveTolerance) continue;
+                Rebar bar = NativeRebarFactory.CreateFromCurves(doc, RebarStyle.Standard, type, null, null, panel, distributionNormal,
+                    new List<Curve> { Line.CreateBound(start, end) }, RebarHookOrientation.Left, RebarHookOrientation.Right, true, true);
+                if (bar == null) throw new InvalidOperationException("Revit không tạo được thanh " + mark + ".");
+                if (run.RowCount > 1)
+                {
+                    double arrayLength = run.LastCoordinate - run.FirstCoordinate;
+                    double maxAllowed = (run.RowCount - 1) * maxSpacing;
+                    if (arrayLength >= maxAllowed - 1e-12 && arrayLength <= maxAllowed + tol)
+                        arrayLength = maxAllowed * (1.0 - 1e-11);
+                    if (arrayLength > doc.Application.ShortCurveTolerance)
+                    {
+                        using (RebarShapeDrivenAccessor accessor = bar.GetShapeDrivenAccessor())
+                            accessor.SetLayoutAsMaximumSpacing(maxSpacing, arrayLength, true, true, true);
+                    }
+                }
+                Parameter partition = bar.get_Parameter(BuiltInParameter.NUMBER_PARTITION_PARAM);
+                if (partition != null && !partition.IsReadOnly)
+                    partition.Set(SteelPrefix + panel.Id.Value + "_" + mark);
+                created += Math.Max(1, bar.NumberOfBarPositions);
             }
             return created;
         }

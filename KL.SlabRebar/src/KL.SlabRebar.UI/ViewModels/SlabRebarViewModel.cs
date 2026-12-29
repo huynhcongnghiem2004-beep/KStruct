@@ -19,6 +19,12 @@ namespace KL.SlabRebar.UI.ViewModels
         public string DisplayName { get; set; } = string.Empty;
     }
 
+    public sealed class SpacingRuleOptionItem
+    {
+        public SpacingRuleType Value { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+    }
+
     public sealed class SlabRebarViewModel : ViewModelBase
     {
         private ShapeKey _selectedShape = ShapeKey.BottomStraight01;
@@ -69,6 +75,12 @@ namespace KL.SlabRebar.UI.ViewModels
             new DirectionOptionItem { Value = SlabDirectionOption.X, DisplayName = "Phương X" },
             new DirectionOptionItem { Value = SlabDirectionOption.Y, DisplayName = "Phương Y" },
             new DirectionOptionItem { Value = SlabDirectionOption.BothXY, DisplayName = "Cả 2 phương (X + Y)" }
+        };
+
+        public IReadOnlyList<SpacingRuleOptionItem> SpacingRuleOptions { get; } = new List<SpacingRuleOptionItem>
+        {
+            new SpacingRuleOptionItem { Value = SpacingRuleType.MaxSpacing, DisplayName = "Maximum Spacing (a ≤ a_max)" },
+            new SpacingRuleOptionItem { Value = SpacingRuleType.NumberWithSpacing, DisplayName = "Number With Spacing (N × a)" }
         };
 
         public ShapeKey SelectedShape

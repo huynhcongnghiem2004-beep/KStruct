@@ -31,6 +31,7 @@ namespace KL.SlabRebar.Core.Tests
             Run("G10 Multiple holes, tangent grazing, sliver skipped", TestG10);
             Run("G11 Offset collapse & self-intersecting loop diagnostics", TestG11);
             Run("G12 Arc tessellation within sagitta tolerance", TestG12);
+            Run("G13 MaxSpacingLayoutHelper exact multiple & subgroup clamping", TestG13);
             Run("E01 Span 4000/5000, L/4 => 1000/1250", TestE01);
             Run("E02 Span 4000/5000, L/5 => 800/1000", TestE02);
             Run("E03 Rounding policies & explicit mode", TestE03);
@@ -257,6 +258,34 @@ namespace KL.SlabRebar.Core.Tests
                 double sag = r - mid.DistanceTo(new Point2D(0, 0));
                 AssertTrue(sag <= maxSag + 0.01, $"Sagitta {sag:F3} exceeded {maxSag}");
             }
+        }
+
+        private static void TestG13()
+        {
+            // Exact multiple 4000 / 200 (21 bars) perturbed upward by floating-point noise.
+            double clampedFull = MaxSpacingLayoutHelper.NormalizeArrayLength(4000.0 + 1e-7, 200.0, 21, 1.0);
+            AssertTrue(MaxSpacingLayoutHelper.PredictMaxSpacingBarCount(clampedFull, 200.0) == 21,
+                "Exact multiple 4000/200 with +1e-7 noise must yield 21 bars");
+
+            // Clipped subgroup next to an opening: 1000 / 200 (6 bars).
+            double clampedSub = MaxSpacingLayoutHelper.NormalizeArrayLength(1000.0 + 1e-7, 200.0, 6, 1.0);
+            AssertTrue(MaxSpacingLayoutHelper.PredictMaxSpacingBarCount(clampedSub, 200.0) == 6,
+                "Clipped subgroup 1000/200 with +1e-7 noise must yield 6 bars");
+
+            // Non-exact spacing: 3938 / 200 => actual 196.9 mm, subgroup of 6 bars spans 984.5 mm.
+            double actual = MaxSpacingLayoutHelper.NormalizeArrayLength(984.5, 200.0, 6, 1.0);
+            AssertNear(actual, 984.5, 1e-9, "Non-exact subgroup length must stay unchanged");
+            AssertTrue(MaxSpacingLayoutHelper.PredictMaxSpacingBarCount(actual, 200.0) == 6,
+                "Non-exact subgroup 984.5/200 must yield 6 bars");
+
+            // DistributionEngine with IncludeFirst=false, IncludeLast=false on 4000 / 200 => 19 bars spanning 3600 mm.
+            var dist = new DistributionEngine().Compute(4000.0, SpacingRuleType.MaxSpacing, 200.0,
+                includeFirst: false, includeLast: false);
+            AssertTrue(dist.Count == 19, $"Expected 19 interior bars, got {dist.Count}");
+            double interiorSpan = dist.StationsMm[dist.StationsMm.Count - 1] - dist.StationsMm[0];
+            double clampedInterior = MaxSpacingLayoutHelper.NormalizeArrayLength(interiorSpan + 1e-7, 200.0, dist.Count, 1.0);
+            AssertTrue(MaxSpacingLayoutHelper.PredictMaxSpacingBarCount(clampedInterior, 200.0) == 19,
+                "Interior subgroup span 3600/200 must yield 19 bars");
         }
 
         private static void TestE01()
