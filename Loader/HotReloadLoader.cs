@@ -200,15 +200,60 @@ namespace SDK_HD.KStruct.Loader
                     try { CopyDirectory(slabModulesSrc, Path.Combine(versionDir, "Resources", "SlabModules")); } catch { }
                 }
 
-                // Clear cached dependencies and set _currentVersionDir; OnAssemblyResolve lazily
-                // loads each companion DLL at most ONCE per shadow folder (avoiding duplicate
-                // Assembly.LoadFile instances of KL.SlabRebar.Core!).
+                // Pre-load ALL companion plugin DLLs (e.g. KL.SlabRebar.*.dll) from this isolated
+                // shadow folder into _loadedDependencies BEFORE loading KStruct.dll, AND track
+                // them in dependency order so OnAssemblyResolve always binds the newest copy
+                // instead of letting CLR reuse a stale version from an earlier shadow folder.
                 _loadedDependencies.Clear();
                 _currentVersionDir = versionDir;
+                var orderedCompanions = companionPaths
+                    .Where(ShouldReloadCompanionDll)
+                    .OrderBy(p => GetCompanionLoadOrder(Path.GetFileName(p)))
+                    .ThenBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (string depPath in orderedCompanions)
+                {
+                    try
+                    {
+                        string depName = Path.GetFileNameWithoutExtension(depPath);
+                        Assembly depAsm = Assembly.LoadFile(depPath);
+                        _loadedDependencies[depName] = depAsm;
+                    }
+                    catch { }
+                }
+
                 _currentAssembly = Assembly.LoadFile(shadowDll);
                 _loadedSignature = currentSig;
                 return _currentAssembly;
             }
+        }
+
+        private static bool ShouldReloadCompanionDll(string dllPath)
+        {
+            string name = Path.GetFileNameWithoutExtension(dllPath) ?? string.Empty;
+            if (name.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "System", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "netstandard", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "mscorlib", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "PresentationCore", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "PresentationFramework", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "WindowsBase", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static int GetCompanionLoadOrder(string fileName)
+        {
+            if (fileName.IndexOf(".Core.", StringComparison.OrdinalIgnoreCase) >= 0) return 0;
+            if (fileName.IndexOf(".Application.", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+            if (fileName.IndexOf(".UI.", StringComparison.OrdinalIgnoreCase) >= 0) return 2;
+            if (fileName.IndexOf(".Revit", StringComparison.OrdinalIgnoreCase) >= 0) return 3;
+            return 4;
         }
 
         private static string ComputeDirectorySignature(string dir)
