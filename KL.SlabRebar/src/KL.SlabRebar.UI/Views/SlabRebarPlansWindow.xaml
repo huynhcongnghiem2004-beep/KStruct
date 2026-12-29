@@ -84,7 +84,7 @@
 
                     <GroupBox Header="3. Đường phân bố (&lt;---•---&gt;), Tag &amp; Dim Lưới 4 phía" Padding="8">
                         <StackPanel>
-                            <CheckBox Content="Vẽ đường phân bố mũi tên 2 đầu + chấm tròn giao điểm (•)" IsChecked="{Binding DrawDistributionArrowsAndDot}" FontWeight="SemiBold" Margin="0,2"/>
+                            <CheckBox Content="Đặt family đường phân bố (Bot: Solid Line, Top: Dashed Line)" IsChecked="{Binding DrawDistributionArrowsAndDot}" FontWeight="SemiBold" Margin="0,2"/>
                             <CheckBox Content="Vẽ nét gập mỏ 2D ở hai đầu thanh mũ (M_17/M_17A) &amp; móc 180° (M_01)" IsChecked="{Binding Draw2DEndFolds}" Margin="0,2,0,6"/>
 
                             <Grid>

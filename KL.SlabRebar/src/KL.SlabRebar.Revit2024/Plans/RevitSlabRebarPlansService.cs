@@ -25,7 +25,26 @@ namespace KL.SlabRebar.Revit2024.Plans
             _doc = doc ?? throw new ArgumentNullException(nameof(doc));
         }
 
-        private const string DistributionFamilyName = "BS_TSLD-Nét Liền";
+        private const string DistributionFamilyBot = "BS_TSLD-Solid Line";
+        private const string DistributionFamilyBotFallback = "BS_TSLD-Nét Liền";
+        private const string DistributionFamilyTop = "BS_TSLD-Dashed Line";
+        private const string DistributionFamilyTopFallback = "BS_TSLD-Nét Đứt";
+
+        private FamilySymbol FindDistributionSymbol(IReadOnlyList<FamilySymbol> detailSymbols, bool isTopOrHat, out string expectedName)
+        {
+            expectedName = isTopOrHat ? DistributionFamilyTop : DistributionFamilyBot;
+            string fallbackName = isTopOrHat ? DistributionFamilyTopFallback : DistributionFamilyBotFallback;
+            return detailSymbols
+                .Where(s => string.Equals(s.FamilyName, isTopOrHat ? DistributionFamilyTop : DistributionFamilyBot, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(s => string.Equals(s.Name, isTopOrHat ? DistributionFamilyTop : DistributionFamilyBot, StringComparison.OrdinalIgnoreCase))
+                .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault()
+                ?? detailSymbols
+                    .Where(s => string.Equals(s.FamilyName, fallbackName, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(s => string.Equals(s.Name, fallbackName, StringComparison.OrdinalIgnoreCase))
+                    .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+        }
 
         private IEnumerable<ViewFamilyType> GetPlanViewTypes()
         {
@@ -358,14 +377,12 @@ namespace KL.SlabRebar.Revit2024.Plans
             bool hasSelectedViewType = !string.IsNullOrWhiteSpace(options.PlanViewTypeName);
             var structuralPlanType = GetPlanViewTypes().FirstOrDefault(t =>
                 !hasSelectedViewType || PlanViewTypeLabel(t) == options.PlanViewTypeName);
-            var distributionSymbol = options.DrawDistributionArrowsAndDot && !options.UseMultiReferenceAnnotation
+            var detailComponentSymbols = options.DrawDistributionArrowsAndDot && !options.UseMultiReferenceAnnotation
                 ? new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_DetailComponents)
-                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
-                    .Where(s => string.Equals(s.FamilyName, DistributionFamilyName, StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(s => string.Equals(s.Name, DistributionFamilyName, StringComparison.OrdinalIgnoreCase))
-                    .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault()
-                : null;
-            bool warnedDistributionFallback = false;
+                    .OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().ToList()
+                : new List<FamilySymbol>();
+            bool warnedBotFallback = false;
+            bool warnedTopFallback = false;
 
             if (structuralPlanType == null)
             {
@@ -501,6 +518,10 @@ namespace KL.SlabRebar.Revit2024.Plans
 
                             if (options.DrawDistributionArrowsAndDot && !options.UseMultiReferenceAnnotation)
                             {
+                                bool isTopOrHat = pv.Layer == SlabPlanLayer.Top || pv.Layer == SlabPlanLayer.Hat;
+                                string expectedFamily;
+                                var distributionSymbol = FindDistributionSymbol(detailComponentSymbols, isTopOrHat, out expectedFamily);
+
                                 foreach (var rbItem in pv.RebarItems)
                                 {
                                     if (rbItem.Quantity > 1)
@@ -513,12 +534,14 @@ namespace KL.SlabRebar.Revit2024.Plans
                                             report.CreatedDistributionSymbols++;
                                         else
                                         {
-                                            if (!warnedDistributionFallback)
+                                            bool alreadyWarned = isTopOrHat ? warnedTopFallback : warnedBotFallback;
+                                            if (!alreadyWarned)
                                             {
                                                 report.Warnings.Add(distributionSymbol == null
-                                                    ? $"Chưa nạp family '{DistributionFamilyName}'; dùng ký hiệu nét 2D."
-                                                    : $"Không đặt được family '{DistributionFamilyName}': {placementError} Dùng ký hiệu nét 2D.");
-                                                warnedDistributionFallback = true;
+                                                    ? $"Chưa nạp family '{expectedFamily}'; dùng ký hiệu nét 2D."
+                                                    : $"Không đặt được family '{expectedFamily}': {placementError} Dùng ký hiệu nét 2D.");
+                                                if (isTopOrHat) warnedTopFallback = true;
+                                                else warnedBotFallback = true;
                                             }
                                             report.CreatedDistributionSymbols += SlabPlan2DAnnotator.DrawDistributionArrowAndDot(
                                                 _doc, planView, rbItem, solidBlackFillId, markHelper);
