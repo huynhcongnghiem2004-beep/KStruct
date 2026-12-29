@@ -34,7 +34,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             canvas.Children.Clear();
 
             bool dark = input.IsDark;
-            Brush bg = dark ? RevitDraftingPrimitives.Brush("#0F172A") : RevitDraftingPrimitives.Brush("#FFFFFF");
+            Brush bg = dark ? RevitDraftingPrimitives.Brush("#090E1A") : RevitDraftingPrimitives.Brush("#FFFFFF");
             Brush ink = dark ? RevitDraftingPrimitives.Brush("#E2E8F0") : RevitDraftingPrimitives.Brush("#1E293B");
             Brush muted = dark ? RevitDraftingPrimitives.Brush("#94A3B8") : RevitDraftingPrimitives.Brush("#64748B");
             Brush gridBrush = dark ? RevitDraftingPrimitives.Brush("#475569") : RevitDraftingPrimitives.Brush("#94A3B8");
@@ -260,9 +260,18 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 }
             }
 
-            // Footer View Title matching Revit viewport title
+            // Footer View Title matching Revit viewport title (theme-aware for negative/dark mode)
             string title = string.IsNullOrWhiteSpace(input.ViewTitle) ? "MẶT CẮT THÉP SÀN" : input.ViewTitle;
-            RevitDraftingPrimitives.DrawViewportTitleRef(canvas, 24, h - 22, 1, title, "1:" + Math.Max(1, input.ViewScale), Math.Min(280, w * 0.48));
+            string scaleStr = "Tỷ lệ 1:" + Math.Max(1, input.ViewScale);
+            double fy = h - 22;
+            double fx = 24;
+            double lineW = Math.Min(290, w * 0.48);
+            Brush accentRing = dark ? RevitDraftingPrimitives.Brush("#38BDF8") : ink;
+            RevitDraftingPrimitives.DrawCircle(canvas, fx, fy, 7.5, bg, accentRing, 1.1);
+            RevitDraftingPrimitives.DrawText(canvas, fx - 3, fy - 6.5, "1", 8.5, ink, true);
+            RevitDraftingPrimitives.DrawLine(canvas, fx + 9.5, fy, fx + lineW, fy, accentRing, 0.9);
+            RevitDraftingPrimitives.DrawText(canvas, fx + 13, fy - 12, title, 8.5, ink, true);
+            RevitDraftingPrimitives.DrawText(canvas, fx + 13, fy + 1.5, scaleStr, 7.5, muted, false);
         }
 
         private static void DrawThemedDimH(Canvas canvas, double x1, double x2, double y, string label, Brush brush)

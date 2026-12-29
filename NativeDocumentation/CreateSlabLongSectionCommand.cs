@@ -14,6 +14,7 @@ using Autodesk.Revit.UI.Selection;
 using KL.SlabRebar.Core.Models;
 using KL.SlabRebar.Core.Section;
 using KL.SlabRebar.Core.Units;
+using KL.SlabRebar.UI.Themes;
 using ComboBox = System.Windows.Controls.ComboBox;
 using Grid = Autodesk.Revit.DB.Grid;
 using TextBox = System.Windows.Controls.TextBox;
@@ -1598,9 +1599,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         private ComboBox _cbLeftTag;
         private ComboBox _cbRightTag;
         private CheckBox _chkOpenView;
+        private ComboBox _cbTheme;
         private CheckBox _chkDarkPreview;
         private TextBlock _txtSummary;
         private Canvas _previewCanvas;
+        private bool _isDark = true;
         private bool _suppressRefresh = true;
 
         public bool RequestPickFloorsInModel { get; private set; }
@@ -1632,12 +1635,15 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 .ToList();
 
             Title = "KStruct — Tạo mặt cắt sàn theo cạnh dài (Detail Section)";
-            Width = 1140;
-            Height = 730;
-            MinWidth = 960;
-            MinHeight = 620;
+            Width = 1160;
+            Height = 760;
+            MinWidth = 980;
+            MinHeight = 640;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = new SolidColorBrush((System.Windows.Media.Color)ColorConverter.ConvertFromString("#F8FAFC"));
+            FontFamily = new FontFamily("Segoe UI");
+
+            _isDark = SlabModernTheme.LoadIsDark();
+            SlabModernTheme.Apply(this, _isDark);
 
             BuildLayout();
             PopulateDefaults();
@@ -1647,12 +1653,56 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private void BuildLayout()
         {
-            var root = new WpfGrid { Margin = new Thickness(12) };
-            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(430) });
+            var root = new WpfGrid { Margin = new Thickness(14) };
+            root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(438) });
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            // Top Modern Header Banner with Negative/Dark Theme Switcher
+            var headerBorder = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 10, 14, 10),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            headerBorder.SetResourceReference(Border.BackgroundProperty, "SlabHeaderBg");
+            headerBorder.SetResourceReference(Border.BorderBrushProperty, "SlabHeaderBorder");
+
+            var headerDock = new DockPanel();
+            _cbTheme = new ComboBox { Width = 158, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            _cbTheme.Items.Add("Giao diện Âm bản");
+            _cbTheme.Items.Add("Giao diện Sáng");
+            _cbTheme.SelectedIndex = _isDark ? 0 : 1;
+            _cbTheme.SelectionChanged += OnThemeSelectionChanged;
+            DockPanel.SetDock(_cbTheme, Dock.Right);
+            headerDock.Children.Add(_cbTheme);
+
+            var titleStack = new StackPanel();
+            var titleBlock = new TextBlock
+            {
+                Text = "KSTRUCT — MẶT CẮT SÀN THEO CẠNH DÀI (DETAIL SECTION)",
+                FontSize = 15,
+                FontWeight = FontWeights.Bold
+            };
+            titleBlock.SetResourceReference(TextBlock.ForegroundProperty, "SlabHeaderTitle");
+            var subBlock = new TextBlock
+            {
+                Text = "ViewFamily.Detail • View Template • Dim trục 2 lớp • Dim giật cấp sàn • Cao độ mặt sàn • Tag thép L-leader 90°",
+                FontSize = 11.2,
+                Margin = new Thickness(0, 2, 0, 0)
+            };
+            subBlock.SetResourceReference(TextBlock.ForegroundProperty, "SlabHeaderSub");
+            titleStack.Children.Add(titleBlock);
+            titleStack.Children.Add(subBlock);
+            headerDock.Children.Add(titleStack);
+            headerBorder.Child = headerDock;
+            WpfGrid.SetRow(headerBorder, 0);
+            WpfGrid.SetColumnSpan(headerBorder, 3);
+            root.Children.Add(headerBorder);
 
             // Left settings scroll pane
             var leftScroll = new ScrollViewer
@@ -1789,26 +1839,28 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             leftScroll.Content = leftStack;
             WpfGrid.SetColumn(leftScroll, 0);
-            WpfGrid.SetRow(leftScroll, 0);
+            WpfGrid.SetRow(leftScroll, 1);
             root.Children.Add(leftScroll);
 
             // Right Pane: Interactive Revit Simulation Preview ("Review mô phỏng Revit")
             var rightGroup = new GroupBox
             {
                 Header = "Review mô phỏng Revit (cập nhật trực tiếp theo mô hình thật)",
-                Padding = new Thickness(8),
+                Padding = new Thickness(10),
                 FontWeight = FontWeights.SemiBold
             };
             var rightGrid = new WpfGrid();
             rightGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             rightGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-            var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             _chkDarkPreview = new CheckBox
             {
-                Content = "Nền tối (Dark Canvas)",
+                Content = "Canvas Âm bản",
+                IsChecked = _isDark,
                 FontWeight = FontWeights.Normal,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 0, 0, 0)
             };
             _chkDarkPreview.Checked += OnAnyOptionChanged;
             _chkDarkPreview.Unchecked += OnAnyOptionChanged;
@@ -1817,10 +1869,10 @@ namespace SDK_HD.KStruct.NativeDocumentation
             _txtSummary = new TextBlock
             {
                 FontWeight = FontWeights.Normal,
-                Foreground = new SolidColorBrush((System.Windows.Media.Color)ColorConverter.ConvertFromString("#334155")),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
+            _txtSummary.SetResourceReference(TextBlock.ForegroundProperty, "SlabTextMuted");
             toolbar.Children.Add(_chkDarkPreview);
             toolbar.Children.Add(_txtSummary);
             WpfGrid.SetRow(toolbar, 0);
@@ -1828,10 +1880,12 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             var canvasBorder = new Border
             {
-                BorderBrush = new SolidColorBrush((System.Windows.Media.Color)ColorConverter.ConvertFromString("#CBD5E1")),
                 BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6),
                 ClipToBounds = true
             };
+            canvasBorder.SetResourceReference(Border.BorderBrushProperty, "SlabCardBorder");
+            canvasBorder.SetResourceReference(Border.BackgroundProperty, "SlabCanvasBg");
             _previewCanvas = new Canvas();
             _previewCanvas.SizeChanged += (_, __) => { if (!_suppressRefresh) RefreshPreview(); };
             canvasBorder.Child = _previewCanvas;
@@ -1840,11 +1894,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
             rightGroup.Content = rightGrid;
             WpfGrid.SetColumn(rightGroup, 2);
-            WpfGrid.SetRow(rightGroup, 0);
+            WpfGrid.SetRow(rightGroup, 1);
             root.Children.Add(rightGroup);
 
             // Bottom Action Bar
-            var bottomBar = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var bottomBar = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
             _chkOpenView = new CheckBox
             {
                 Content = "Mở view mặt cắt ngay sau khi tạo",
@@ -1853,28 +1907,38 @@ namespace SDK_HD.KStruct.NativeDocumentation
             };
             var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             DockPanel.SetDock(btnPanel, Dock.Right);
-            var btnCancel = new Button { Content = "Hủy", Width = 96, Height = 32, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+            var btnCancel = new Button { Content = "Hủy", Width = 96, Height = 34, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
             var btnCreate = new Button
             {
                 Content = "Tạo mặt cắt Detail",
-                Width = 165,
-                Height = 32,
-                FontWeight = FontWeights.SemiBold,
-                Background = new SolidColorBrush((System.Windows.Media.Color)ColorConverter.ConvertFromString("#173047")),
-                Foreground = Brushes.White,
+                Width = 172,
+                Height = 34,
                 IsDefault = true
             };
+            SlabModernTheme.StylePrimaryButton(btnCreate);
             btnCreate.Click += OnCreateClicked;
             btnPanel.Children.Add(btnCancel);
             btnPanel.Children.Add(btnCreate);
             bottomBar.Children.Add(btnPanel);
             bottomBar.Children.Add(_chkOpenView);
 
-            WpfGrid.SetRow(bottomBar, 1);
+            WpfGrid.SetRow(bottomBar, 2);
             WpfGrid.SetColumnSpan(bottomBar, 3);
             root.Children.Add(bottomBar);
 
             Content = root;
+        }
+
+        private void OnThemeSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressRefresh) return;
+            _isDark = _cbTheme.SelectedIndex == 0;
+            SlabModernTheme.ApplyPalette(Resources, _isDark);
+            SlabModernTheme.SaveIsDark(_isDark);
+            _suppressRefresh = true;
+            _chkDarkPreview.IsChecked = _isDark;
+            _suppressRefresh = false;
+            RefreshPreview();
         }
 
         private void PopulateDefaults()
