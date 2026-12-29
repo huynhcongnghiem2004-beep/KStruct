@@ -72,7 +72,11 @@ namespace KL.SlabRebar.Revit2024.Commands
                     detectedShapes.StraightHook180Both,
                     detectedShapes.HatTwoLegs90,
                     detectedShapes.HatOneLeg90);
+                KL.SlabRebar.UI.Services.UiSettingsStore.LoadSlabRebarSettings(vm);
                 var window = new SlabRebarWindow(vm);
+                window.PreviewRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabRebarSettings(vm);
+                window.CreateRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabRebarSettings(vm);
+                window.Closed += (_, __) => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabRebarSettings(vm);
                 var runner = new ExternalEventRunner();
                 List<RebarPlan> lastPlans = new List<RebarPlan>();
                 RevitPreviewService previewService = null;
@@ -363,8 +367,15 @@ namespace KL.SlabRebar.Revit2024.Commands
                     service.GetMraTypeNames(),
                     service.GetDimensionTypeNames(),
                     service.GetTitleBlockNames());
+                KL.SlabRebar.UI.Services.UiSettingsStore.LoadSlabPlansSettings(vm);
 
                 var window = new SlabRebarPlansWindow(vm);
+                window.PreviewRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.GenerateRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.ExportBbsRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.ExportPdfRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.ExportDwgRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.Closed += (_, __) => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
                 var runner = new ExternalEventRunner();
                 var builder = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder();
                 KL.SlabRebar.Core.Plans.SlabRebarPlansPreview lastPreview = null;
