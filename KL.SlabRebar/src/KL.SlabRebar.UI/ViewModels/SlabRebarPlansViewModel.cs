@@ -37,7 +37,7 @@ namespace KL.SlabRebar.UI.ViewModels
 
         private bool _createTags = true;
         private bool _drawDistributionArrowsAndDot = true;
-        private bool _draw2DEndFolds = true;
+        private bool _draw2DEndFolds;
         private bool _useMra;
         private string _selectedTagType = string.Empty;
         private string _selectedMraType = string.Empty;

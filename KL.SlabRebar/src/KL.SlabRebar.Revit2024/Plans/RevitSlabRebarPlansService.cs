@@ -397,10 +397,29 @@ namespace KL.SlabRebar.Revit2024.Plans
                 : new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
                     .FirstOrDefault(v => v.IsTemplate && v.Name == options.ViewTemplateName);
 
-            var tagSymbol = string.IsNullOrWhiteSpace(options.TagTypeName)
-                ? new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_RebarTags).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().FirstOrDefault()
-                : new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_RebarTags).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
-                    .FirstOrDefault(s => (s.FamilyName + " : " + s.Name) == options.TagTypeName);
+            var allRebarTagSymbols = new FilteredElementCollector(_doc)
+                .OfCategory(BuiltInCategory.OST_RebarTags)
+                .OfClass(typeof(FamilySymbol))
+                .Cast<FamilySymbol>()
+                .ToList();
+            FamilySymbol tagSymbol = null;
+            if (string.IsNullOrWhiteSpace(options.TagTypeName))
+            {
+                tagSymbol = allRebarTagSymbols.FirstOrDefault();
+            }
+            else
+            {
+                string targetTag = options.TagTypeName.Trim();
+                tagSymbol = allRebarTagSymbols.FirstOrDefault(s =>
+                    string.Equals((s.FamilyName + " : " + s.Name).Trim(), targetTag, StringComparison.OrdinalIgnoreCase))
+                    ?? allRebarTagSymbols.FirstOrDefault(s =>
+                        string.Equals((s.Name ?? string.Empty).Trim(), targetTag, StringComparison.OrdinalIgnoreCase));
+                if (tagSymbol == null)
+                {
+                    report.Warnings.Add($"Không tìm thấy Rebar Tag Type '{options.TagTypeName}' trong dự án; dùng tag mặc định.");
+                    tagSymbol = allRebarTagSymbols.FirstOrDefault();
+                }
+            }
 
             var mraType = string.IsNullOrWhiteSpace(options.MraTypeName)
                 ? null
@@ -538,19 +557,12 @@ namespace KL.SlabRebar.Revit2024.Plans
                                             if (!alreadyWarned)
                                             {
                                                 report.Warnings.Add(distributionSymbol == null
-                                                    ? $"Chưa nạp family '{expectedFamily}'; dùng ký hiệu nét 2D."
-                                                    : $"Không đặt được family '{expectedFamily}': {placementError} Dùng ký hiệu nét 2D.");
+                                                    ? $"Chưa nạp family '{expectedFamily}'; bỏ qua vẽ Detail Line thay thế."
+                                                    : $"Không đặt được family '{expectedFamily}': {placementError} Bỏ qua vẽ Detail Line thay thế.");
                                                 if (isTopOrHat) warnedTopFallback = true;
                                                 else warnedBotFallback = true;
                                             }
-                                            report.CreatedDistributionSymbols += SlabPlan2DAnnotator.DrawDistributionArrowAndDot(
-                                                _doc, planView, rbItem, solidBlackFillId, markHelper);
                                         }
-                                    }
-                                    if (options.Draw2DEndFolds)
-                                    {
-                                        SlabPlan2DAnnotator.DrawRepresentative2DEndFolds(
-                                            _doc, planView, rbItem, barStyleOgs, markHelper);
                                     }
                                 }
                             }
@@ -585,7 +597,13 @@ namespace KL.SlabRebar.Revit2024.Plans
                                     if (tp.ReviewRequired) report.ReviewRequiredTags++;
                                     var rb = _doc.GetElement(tp.TargetElementId) as Autodesk.Revit.DB.Structure.Rebar;
                                     if (rb == null) continue;
-                                    if (alreadyTaggedIds.Contains(rb.Id)) continue;
+                                    if (alreadyTaggedIds.Contains(rb.Id))
+                                    {
+                                        // Keep existing tag position, but sync tag type if the user picked a new one in settings.
+                                        if (tagSymbol != null)
+                                            SyncManagedTagTypeInView(planView, rb.Id, tagSymbol.Id, pv.OwnershipKey);
+                                        continue;
+                                    }
 
                                     if (options.UseMultiReferenceAnnotation && mraType != null && rb.Quantity > 1)
                                     {
@@ -622,17 +640,31 @@ namespace KL.SlabRebar.Revit2024.Plans
                                     {
                                         var tagPt = new XYZ(UnitConverter.MmToFeet(tp.PlacedViewMm.X), UnitConverter.MmToFeet(tp.PlacedViewMm.Y), level.Elevation);
                                         var orientation = tp.IsVertical ? TagOrientation.Vertical : TagOrientation.Horizontal;
-                                        var tag = IndependentTag.Create(
-                                            _doc,
-                                            planView.Id,
-                                            new Reference(rb),
-                                            addLeader: false,
-                                            TagMode.TM_ADDBY_CATEGORY,
-                                            orientation,
-                                            tagPt);
+                                        IndependentTag tag;
+                                        if (tagSymbol != null)
+                                        {
+                                            tag = IndependentTag.Create(
+                                                _doc,
+                                                tagSymbol.Id,
+                                                planView.Id,
+                                                new Reference(rb),
+                                                addLeader: false,
+                                                orientation,
+                                                tagPt);
+                                        }
+                                        else
+                                        {
+                                            tag = IndependentTag.Create(
+                                                _doc,
+                                                planView.Id,
+                                                new Reference(rb),
+                                                addLeader: false,
+                                                TagMode.TM_ADDBY_CATEGORY,
+                                                orientation,
+                                                tagPt);
+                                        }
                                         if (tag != null)
                                         {
-                                            if (tagSymbol != null) tag.ChangeTypeId(tagSymbol.Id);
                                             TagManagedElement(tag, pv.OwnershipKey + "|TAG|" + rb.UniqueId);
                                             report.CreatedTags++;
                                         }
@@ -957,6 +989,30 @@ namespace KL.SlabRebar.Revit2024.Plans
             if (toDelete.Count > 0)
             {
                 try { _doc.Delete(toDelete); } catch { }
+            }
+        }
+
+        private void SyncManagedTagTypeInView(ViewPlan view, ElementId rebarId, ElementId desiredTagTypeId, string ownershipKey)
+        {
+            var schema = Schema.Lookup(DrawingOwnershipGuid);
+            if (schema == null) return;
+            string expectedKey = ownershipKey + "|TAG|" + (_doc.GetElement(rebarId)?.UniqueId ?? string.Empty);
+            var managedTag = new FilteredElementCollector(_doc, view.Id)
+                .OfClass(typeof(IndependentTag))
+                .Cast<IndependentTag>()
+                .FirstOrDefault(t =>
+                {
+                    try
+                    {
+                        var ent = t.GetEntity(schema);
+                        return ent != null && ent.IsValid() && ent.Get<bool>("PluginManaged") &&
+                               string.Equals(ent.Get<string>("OwnershipKey"), expectedKey, StringComparison.Ordinal);
+                    }
+                    catch { return false; }
+                });
+            if (managedTag != null && managedTag.GetTypeId() != desiredTagTypeId)
+            {
+                try { managedTag.ChangeTypeId(desiredTagTypeId); } catch { }
             }
         }
 

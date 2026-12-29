@@ -95,7 +95,7 @@ namespace KL.SlabRebar.Core.Plans
 
         public bool CreateTags { get; set; } = true;
         public bool DrawDistributionArrowsAndDot { get; set; } = true;
-        public bool Draw2DEndFolds { get; set; } = true;
+        public bool Draw2DEndFolds { get; set; } = false;
         public double TagPaperOffsetMm { get; set; } = 2.5;
         public bool UseMultiReferenceAnnotation { get; set; } = false;
         public string TagTypeName { get; set; } = string.Empty;
