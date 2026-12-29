@@ -167,11 +167,18 @@
         <ProgressBar Grid.Row="2" Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,8,0,4" Foreground="#B45309"/>
         <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Foreground="#334155" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button x:Name="BtnPreview" Content="Xem trước" Width="105" Height="32" Margin="0,0,8,0"/>
-            <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="130" Height="32" Margin="0,0,8,0"
-                    Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
-            <Button x:Name="BtnCancel" Content="Hủy / Đóng" Width="95" Height="32" IsCancel="True"/>
-        </StackPanel>
+        <Grid Grid.Row="4">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                <Button x:Name="BtnExportBbs" Content="Xuất BBS (.xlsx)" Width="118" Height="32" Margin="0,0,8,0"/>
+                <Button x:Name="BtnExportPdf" Content="Xuất PDF" Width="86" Height="32" Margin="0,0,8,0"/>
+                <Button x:Name="BtnExportDwg" Content="Xuất DWG" Width="86" Height="32"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="BtnPreview" Content="Xem trước" Width="105" Height="32" Margin="0,0,8,0"/>
+                <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="130" Height="32" Margin="0,0,8,0"
+                        Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
+                <Button x:Name="BtnCancel" Content="Hủy / Đóng" Width="95" Height="32" IsCancel="True"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>

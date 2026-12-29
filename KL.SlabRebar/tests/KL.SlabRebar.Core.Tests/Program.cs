@@ -50,6 +50,8 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL06 SlabRebarPlanBuilder packs BOT + TOP views on 1 sheet per level", TestPL06);
             Run("PL07 SlabRebarPlanBuilder orients tag along distribution line", TestPL07);
             Run("PL08 SlabRebarClassifier reads KStruct_Layer / shape M_17", TestPL08);
+            Run("PL09 BbsCalculator.BuildFromExisting groups sets and computes mass", TestPL09);
+            Run("PL10 SlabRebarPlanBuilder populates BBS without double counting", TestPL10);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -514,6 +516,34 @@ namespace KL.SlabRebar.Core.Tests
             AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { LayerParamText = "SLAB_TOP" }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Top, "KStruct_Layer SLAB_TOP");
             AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { LayerParamText = "SLAB_HAT" }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Hat, "KStruct_Layer SLAB_HAT");
             AssertTrue(clf.Classify(new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, RebarShapeName = "M_17A", IsHatShape = true }) == KL.SlabRebar.Core.Plans.SlabPlanLayer.Hat, "M_17A hat shape");
+        }
+
+        private static void TestPL09()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R1", LevelName = "Lầu 1", RebarShapeName = "M_00", DiameterMm = 10, BarLengthMm = 4000, Quantity = 15, RebarNumber = "1" },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R2", LevelName = "Lầu 1", RebarShapeName = "M_00", DiameterMm = 10, BarLengthMm = 4000, Quantity = 5, RebarNumber = "1" },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "R3", LevelName = "Lầu 1", RebarShapeName = "M_17", IsHatShape = true, DiameterMm = 12, BarLengthMm = 2000, Quantity = 10 }
+            };
+            var bbs = new BbsCalculator().BuildFromExisting(items, 7850);
+            AssertTrue(bbs.Count == 2, $"Expected 2 BBS rows, got {bbs.Count}");
+            AssertTrue(bbs[0].BarMark == "1" && bbs[0].Quantity == 20, "Matching RebarNumber should be preserved and quantities summed");
+            AssertNear(bbs[0].TotalLengthM, 80.0, 1e-3, "80 m total for 20 x 4000mm");
+            AssertTrue(bbs[1].ShapeKey == ShapeKey.TopHat01 && bbs[1].BarMark == "S02", "Hat shape should map to TopHat01 with fallback mark");
+        }
+
+        private static void TestPL10()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "B1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, DiameterMm = 10, BarLengthMm = 5000, Quantity = 10, MidPointXYMm = new Point2D(2000, 2000) },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "H1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, RebarShapeName = "M_17", IsHatShape = true, DiameterMm = 12, BarLengthMm = 2500, Quantity = 8, MidPointXYMm = new Point2D(2000, 2000) }
+            };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items,
+                new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { MergeHatIntoTopPlan = true });
+            AssertTrue(preview.BbsRows.Count == 2, "Preview should populate BBS rows for included items");
+            AssertTrue(preview.TotalEstimatedMassKg > 48 && preview.TotalEstimatedMassKg < 50, $"Unexpected mass: {preview.TotalEstimatedMassKg}");
         }
     }
 }

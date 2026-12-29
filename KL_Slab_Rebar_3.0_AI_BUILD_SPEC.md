@@ -1,7 +1,7 @@
 # KL SLAB REBAR 3.0 — MASTER BUILD SPECIFICATION
-**Tài liệu giao việc cho AI Coding Agent | Revit 2024 | v1.0 của đặc tả**  
-**Ngôn ngữ:** Tiếng Việt (UI và tài liệu), English (identifiers, mã nguồn)  
-**Ngày:** 28/12/2026  
+**Tài liệu giao việc cho AI Coding Agent | Revit 2024 | v1.0 của đặc tả**
+**Ngôn ngữ:** Tiếng Việt (UI và tài liệu), English (identifiers, mã nguồn)
+**Ngày:** 28/12/2026
 **Đích:** Bộ plugin độc lập triển khai cốt thép sàn BIM, Auto Panel và Shop Drawing.
 
 > Đây là đặc tả xây dựng phần mềm, không phải hồ sơ thiết kế kết cấu. Mọi đường kính, bước thép, chiều dài neo, cấu tạo chịu lực phải do kỹ sư cung cấp và phê duyệt. Không tự suy ra khả năng chịu lực từ việc sinh được Rebar.

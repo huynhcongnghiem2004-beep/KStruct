@@ -723,6 +723,9 @@ namespace KL.SlabRebar.Revit2024.Plans
                     report.CreatedSheets++;
                 }
 
+                if (!string.IsNullOrEmpty(sheet.SheetNumber) && !report.GeneratedSheetNumbers.Contains(sheet.SheetNumber))
+                    report.GeneratedSheetNumbers.Add(sheet.SheetNumber);
+
                 _doc.Regenerate();
                 BoundingBoxUV outline = sheet.Outline;
                 double left = outline.Min.U + UnitConverter.MmToFeet(12);

@@ -345,6 +345,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                 var runner = new ExternalEventRunner();
                 var builder = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder();
                 KL.SlabRebar.Core.Plans.SlabRebarPlansPreview lastPreview = null;
+                List<string> lastGeneratedSheetNumbers = new List<string>();
                 System.Threading.CancellationTokenSource cts = null;
 
                 window.PreviewRequested += () => runner.Run(app =>
@@ -378,6 +379,7 @@ namespace KL.SlabRebar.Revit2024.Commands
                         var items = svc.ScanExistingSlabRebar();
                         var (openings, spots) = svc.ScanOpeningsAndSpots();
                         var preview = builder.BuildPreview(items, opts, svc.GetExistingManagedViewKeys(), openings, spots);
+                        lastPreview = preview;
                         vm.ApplyPreview(preview);
 
                         var report = svc.Execute(preview, opts, (pct, msg) =>
@@ -385,6 +387,9 @@ namespace KL.SlabRebar.Revit2024.Commands
                             vm.ProgressPercent = pct;
                             vm.StatusMessage = msg;
                         }, cts.Token);
+
+                        if (report.Success)
+                            lastGeneratedSheetNumbers = report.GeneratedSheetNumbers.ToList();
 
                         vm.StatusMessage = report.Cancelled
                             ? "Đã hủy thao tác (rollback an toàn)."
@@ -399,6 +404,87 @@ namespace KL.SlabRebar.Revit2024.Commands
                         vm.StatusMessage = $"Lỗi tạo bản vẽ: {ex.Message}";
                     }
                 });
+
+                window.ExportBbsRequested += () => runner.Run(app =>
+                {
+                    try
+                    {
+                        var activeDoc = app.ActiveUIDocument.Document;
+                        var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
+                        if (lastPreview == null || lastPreview.BbsRows.Count == 0)
+                        {
+                            var items = svc.ScanExistingSlabRebar();
+                            var (openings, spots) = svc.ScanOpeningsAndSpots();
+                            lastPreview = builder.BuildPreview(items, vm.ToOptions(), svc.GetExistingManagedViewKeys(), openings, spots);
+                            vm.ApplyPreview(lastPreview);
+                        }
+                        if (lastPreview.BbsRows.Count == 0)
+                        {
+                            vm.StatusMessage = "Không có dữ liệu thép sàn để xuất BBS.";
+                            return;
+                        }
+
+                        var dlg = new Microsoft.Win32.SaveFileDialog
+                        {
+                            Title = "Xuất Bảng Thống Kê Thép Sàn (BBS)",
+                            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                            FileName = $"{(string.IsNullOrWhiteSpace(vm.SheetPrefix) ? "KC" : vm.SheetPrefix.Trim())}_BBS_SlabRebar.xlsx"
+                        };
+                        if (dlg.ShowDialog() != true) return;
+
+                        var exporter = new KL.SlabRebar.Revit2024.Documentation.RevitExportService(activeDoc);
+                        string written = exporter.ExportBbsExcel(lastPreview.BbsRows, dlg.FileName);
+                        vm.StatusMessage = $"Đã xuất BBS ({lastPreview.BbsRows.Count} dòng, ~{lastPreview.TotalEstimatedMassKg:0.0} kg): {written}";
+                    }
+                    catch (Exception ex)
+                    {
+                        vm.StatusMessage = $"Lỗi xuất BBS: {ex.Message}";
+                    }
+                });
+
+                void ExportSheets(bool isPdf)
+                {
+                    runner.Run(app =>
+                    {
+                        try
+                        {
+                            var activeDoc = app.ActiveUIDocument.Document;
+                            var sheetNumbers = lastGeneratedSheetNumbers.Count > 0
+                                ? lastGeneratedSheetNumbers
+                                : (lastPreview?.Sheets.Select(s => s.SheetNumber).Where(n => !string.IsNullOrEmpty(n)).ToList() ?? new List<string>());
+                            if (sheetNumbers.Count == 0)
+                            {
+                                vm.StatusMessage = "Chưa có Sheet nào được tạo. Hãy nhấn 'Tạo / Cập nhật' trước khi xuất.";
+                                return;
+                            }
+
+                            string ext = isPdf ? "pdf" : "dwg";
+                            var dlg = new Microsoft.Win32.SaveFileDialog
+                            {
+                                Title = isPdf ? "Chọn thư mục lưu file PDF" : "Chọn thư mục lưu file DWG",
+                                Filter = isPdf ? "PDF Files (*.pdf)|*.pdf" : "DWG Files (*.dwg)|*.dwg",
+                                FileName = $"{(string.IsNullOrWhiteSpace(vm.SheetPrefix) ? "KC" : vm.SheetPrefix.Trim())}_SlabRebar.{ext}"
+                            };
+                            if (dlg.ShowDialog() != true) return;
+
+                            string outDir = System.IO.Path.GetDirectoryName(dlg.FileName);
+                            var exporter = new KL.SlabRebar.Revit2024.Documentation.RevitExportService(activeDoc);
+                            var files = isPdf
+                                ? exporter.ExportSheetsPdf(sheetNumbers, outDir)
+                                : exporter.ExportSheetsDwg(sheetNumbers, outDir);
+                            vm.StatusMessage = files.Count > 0
+                                ? $"Đã xuất {files.Count} file {ext.ToUpperInvariant()} vào {outDir}"
+                                : $"Không tìm thấy Sheet khớp ({string.Join(", ", sheetNumbers)}) trong mô hình để xuất {ext.ToUpperInvariant()}.";
+                        }
+                        catch (Exception ex)
+                        {
+                            vm.StatusMessage = $"Lỗi xuất { (isPdf ? "PDF" : "DWG") }: {ex.Message}";
+                        }
+                    });
+                }
+
+                window.ExportPdfRequested += () => ExportSheets(isPdf: true);
+                window.ExportDwgRequested += () => ExportSheets(isPdf: false);
 
                 window.CancelRequested += () => cts?.Cancel();
                 window.Show();

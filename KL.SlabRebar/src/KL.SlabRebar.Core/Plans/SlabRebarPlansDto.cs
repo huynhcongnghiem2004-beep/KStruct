@@ -138,6 +138,8 @@ namespace KL.SlabRebar.Core.Plans
     {
         public List<PlannedPlanView> Views { get; set; } = new List<PlannedPlanView>();
         public List<SheetLayoutResult> Sheets { get; set; } = new List<SheetLayoutResult>();
+        public List<BbsRow> BbsRows { get; set; } = new List<BbsRow>();
+        public double TotalEstimatedMassKg { get; set; }
         public int TotalRebarSets { get; set; }
         public int TotalPlannedTags { get; set; }
         public int ReviewRequiredTags { get; set; }
@@ -151,6 +153,7 @@ namespace KL.SlabRebar.Core.Plans
         public int CreatedViews { get; set; }
         public int UpdatedViews { get; set; }
         public int CreatedSheets { get; set; }
+        public List<string> GeneratedSheetNumbers { get; set; } = new List<string>();
         public int CreatedTags { get; set; }
         public int CreatedDistributionSymbols { get; set; }
         public int PreservedManualTags { get; set; }

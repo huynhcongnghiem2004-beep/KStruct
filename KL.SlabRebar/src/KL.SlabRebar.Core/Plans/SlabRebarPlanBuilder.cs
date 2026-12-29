@@ -195,6 +195,14 @@ namespace KL.SlabRebar.Core.Plans
                 });
             }
 
+            var includedItems = preview.Views
+                .SelectMany(v => v.RebarItems)
+                .GroupBy(i => string.IsNullOrEmpty(i.ElementUniqueId) ? Guid.NewGuid().ToString("N") : i.ElementUniqueId)
+                .Select(g => g.First())
+                .ToList();
+            preview.BbsRows = new BbsCalculator().BuildFromExisting(includedItems);
+            preview.TotalEstimatedMassKg = Math.Round(preview.BbsRows.Sum(r => r.EstimatedMassKg), 2);
+
             return preview;
         }
 

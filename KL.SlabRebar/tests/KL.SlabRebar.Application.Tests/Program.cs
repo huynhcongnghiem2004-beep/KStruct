@@ -45,6 +45,7 @@ namespace KL.SlabRebar.Application.Tests
             Run("A01 DrawSlabRebarUseCase end-to-end", TestA01);
             Run("A02 AutoPanelRebarUseCase idempotency & manual preservation", TestA02);
             Run("A03 GenerateShopDrawingUseCase BBS + real .xlsx export", TestA03);
+            Run("A04 BuildFromExisting + SimpleXlsxWriter produces valid OOXML", TestA04);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -123,6 +124,39 @@ namespace KL.SlabRebar.Application.Tests
                 var res = useCase.Execute(new DrawingGenerationRequest { SheetPrefix = "KC", OutputDirectory = tempDir, ExportExcel = true }, candidates);
                 AssertTrue(res.Success && res.BbsRows.Count == 1 && res.ExportedFiles.Count == 1, "Should generate BBS and XLSX");
                 AssertTrue(File.Exists(res.ExportedFiles[0]) && new FileInfo(res.ExportedFiles[0]).Length > 200, "XLSX file must exist and be non-empty");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        private static void TestA04()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "KL_SlabRebar_BbsTest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+                {
+                    new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem
+                    {
+                        ElementUniqueId = "E1",
+                        LevelName = "Lầu 1",
+                        RebarShapeName = "M_01",
+                        HasEndHook180 = true,
+                        DiameterMm = 10,
+                        BarLengthMm = 4500,
+                        Quantity = 12
+                    }
+                };
+                var rows = new KL.SlabRebar.Core.Documentation.BbsCalculator().BuildFromExisting(items);
+                string xlsxPath = Path.Combine(tempDir, "Slab_BBS.xlsx");
+                string written = KL.SlabRebar.Application.Services.SimpleXlsxWriter.WriteBbsWorkbook(rows, xlsxPath);
+                AssertTrue(File.Exists(written) && new FileInfo(written).Length > 200, "Written .xlsx must exist");
+                using (var archive = System.IO.Compression.ZipFile.OpenRead(written))
+                {
+                    AssertTrue(archive.GetEntry("xl/worksheets/sheet1.xml") != null, "XLSX must contain sheet1.xml");
+                }
             }
             finally
             {

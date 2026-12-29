@@ -206,7 +206,9 @@ namespace KL.SlabRebar.UI.ViewModels
             foreach (var d in preview.Diagnostics)
                 PreviewLines.Add($"[{d.Severity}] {d.Message}");
 
-            SummaryText = $"Dự kiến: {preview.Views.Count} mặt bằng | {preview.Sheets.Count} sheet | {preview.TotalRebarSets} bộ thép | {preview.TotalPlannedTags} tag";
+            SummaryText = preview.BbsRows.Count > 0
+                ? $"Dự kiến: {preview.Views.Count} mặt bằng | {preview.Sheets.Count} sheet | {preview.TotalRebarSets} bộ thép | {preview.TotalPlannedTags} tag | BBS: {preview.BbsRows.Count} dòng (~{preview.TotalEstimatedMassKg:0.0} kg)"
+                : $"Dự kiến: {preview.Views.Count} mặt bằng | {preview.Sheets.Count} sheet | {preview.TotalRebarSets} bộ thép | {preview.TotalPlannedTags} tag";
         }
 
         private static void Replace(ObservableCollection<string> target, IEnumerable<string> values)
