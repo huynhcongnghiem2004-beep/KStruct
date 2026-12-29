@@ -176,6 +176,12 @@ namespace KL.SlabRebar.Revit2024.Rebar
                                                     onNormalSide,
                                                     plan.Spec.IncludeFirst,
                                                     plan.Spec.IncludeLast);
+                                                // Clipping at an opening can interleave several runs. Never
+                                                // silently replace the planned bars with a different count.
+                                                _doc.Regenerate();
+                                                if (rebar.Quantity != group.Count)
+                                                    throw new InvalidOperationException(
+                                                        $"Maximum Spacing produced {rebar.Quantity} bars instead of {group.Count}.");
                                             }
                                             else if (plan.Spec.SpacingMm > 0)
                                             {
@@ -261,9 +267,12 @@ namespace KL.SlabRebar.Revit2024.Rebar
                 if (curves.Count == 0) continue;
 
                 bool added = false;
-                if (groups.Count > 0)
+                // One station may yield several clipped segments (for example,
+                // on both sides of an opening). Their compatible neighbours are
+                // interleaved in station order, not necessarily in the last group.
+                for (int i = groups.Count - 1; i >= 0; i--)
                 {
-                    var current = groups[groups.Count - 1];
+                    var current = groups[i];
                     var anchor = current[0];
                     var anchorCurves = BuildCurves(anchor);
 
@@ -271,6 +280,7 @@ namespace KL.SlabRebar.Revit2024.Rebar
                     {
                         current.Add(cand);
                         added = true;
+                        break;
                     }
                 }
 
