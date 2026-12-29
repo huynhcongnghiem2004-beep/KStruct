@@ -35,9 +35,16 @@ namespace KL.SlabRebar.UI.Views
                 using (var reader = new ResourceReader(resStream))
                 {
                     Stream bamlStream = null;
+                    string normalizedKey = (bamlResourceKey ?? string.Empty).Replace('\\', '/').TrimStart('/');
+                    string fileName = Path.GetFileName(normalizedKey);
                     foreach (DictionaryEntry entry in reader)
                     {
-                        if (string.Equals((string)entry.Key, bamlResourceKey, StringComparison.OrdinalIgnoreCase))
+                        string entryKey = ((string)entry.Key ?? string.Empty).Replace('\\', '/').TrimStart('/');
+                        if (string.Equals(entryKey, normalizedKey, StringComparison.OrdinalIgnoreCase) ||
+                            entryKey.EndsWith("/" + normalizedKey, StringComparison.OrdinalIgnoreCase) ||
+                            (!string.IsNullOrEmpty(fileName) &&
+                             (string.Equals(entryKey, fileName, StringComparison.OrdinalIgnoreCase) ||
+                              entryKey.EndsWith("/" + fileName, StringComparison.OrdinalIgnoreCase))))
                         {
                             bamlStream = entry.Value as Stream;
                             break;
@@ -45,7 +52,7 @@ namespace KL.SlabRebar.UI.Views
                     }
 
                     if (bamlStream == null)
-                        throw new IOException($"Cannot find BAML '{bamlResourceKey}' inside '{resName}'.");
+                        throw new IOException($"Cannot find BAML '{bamlResourceKey}' inside '{resName}' of '{asm.FullName}'.");
 
                     var settings = new XamlReaderSettings { LocalAssembly = asm };
                     using (var bamlReader = new Baml2006Reader(bamlStream, settings))

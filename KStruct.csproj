@@ -25,6 +25,7 @@
     </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Drawing" />
@@ -51,10 +52,14 @@
     <Page Remove="KL.SlabRebar\**\*.xaml" />
     <EmbeddedResource Remove="KL.SlabRebar\**\*" />
     <None Remove="KL.SlabRebar\**\*" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="KL.SlabRebar\src\KL.SlabRebar.Revit2024\KL.SlabRebar.Revit2024.csproj" />
+    <!-- Compile KL.SlabRebar directly into KStruct.dll so Hot-Reload always loads
+         the latest slab rebar & plans code in the same shadow Assembly instead of
+         .NET Framework 4.8 permanently binding stale KL.SlabRebar.*.dll copies. -->
+    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Core\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Core\bin\**;KL.SlabRebar\src\KL.SlabRebar.Core\obj\**" />
+    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Application\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Application\bin\**;KL.SlabRebar\src\KL.SlabRebar.Application\obj\**" />
+    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.UI\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.UI\bin\**;KL.SlabRebar\src\KL.SlabRebar.UI\obj\**" />
+    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Revit2024\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Revit2024\bin\**;KL.SlabRebar\src\KL.SlabRebar.Revit2024\obj\**;KL.SlabRebar\src\KL.SlabRebar.Revit2024\App.cs" />
+    <Page Include="KL.SlabRebar\src\KL.SlabRebar.UI\Views\*.xaml" Link="KLSlabRebarViews\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Icon nhúng vào KStruct.dll -->
