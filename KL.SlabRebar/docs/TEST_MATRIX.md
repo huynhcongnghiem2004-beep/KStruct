@@ -29,6 +29,9 @@
 | D01 | BBS grouping, varying-length, mass estimate | PASS | `KL.SlabRebar.Core.Tests` |
 | D02 | Tag layout non-overlap & ReviewRequired | PASS | `KL.SlabRebar.Core.Tests` |
 | D03 | Sheet packing no overlap | PASS | `KL.SlabRebar.Core.Tests` |
+| PL11 | `GridDimensionPlanner` 4×3 grid → 8 chains (2-tier, 4 sides) & `RequiredCropMarginMm(50) == 1350` | PASS | `KL.SlabRebar.Core.Tests` |
+| PL12 | `GridDimensionPlanner` filters far/duplicate/out-of-extent grids & 2-grid tier-1 only | PASS | `KL.SlabRebar.Core.Tests` |
+| PL13 | `GridDimensionPlanner` respects `AllFourSides = false` (Bottom + Left only) | PASS | `KL.SlabRebar.Core.Tests` |
 | A01 | DrawSlabRebarUseCase end-to-end (in-memory adapters) | PASS | `KL.SlabRebar.Application.Tests` |
 | A02 | AutoPanelRebarUseCase idempotency & manual preservation | PASS | `KL.SlabRebar.Application.Tests` |
 | A03 | GenerateShopDrawingUseCase BBS + real `.xlsx` export | PASS | `KL.SlabRebar.Application.Tests` |

@@ -53,6 +53,9 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL08 SlabRebarClassifier reads KStruct_Layer / shape M_17", TestPL08);
             Run("PL09 BbsCalculator.BuildFromExisting groups sets and computes mass", TestPL09);
             Run("PL10 SlabRebarPlanBuilder populates BBS without double counting", TestPL10);
+            Run("PL11 GridDimensionPlanner 4x3 grid produces 8 chains and crop margin", TestPL11);
+            Run("PL12 GridDimensionPlanner filters far, duplicate, out-of-extent, and 2-grid axes", TestPL12);
+            Run("PL13 GridDimensionPlanner respects AllFourSides=false", TestPL13);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -619,6 +622,84 @@ namespace KL.SlabRebar.Core.Tests
                 new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { MergeHatIntoTopPlan = true });
             AssertTrue(preview.BbsRows.Count == 2, "Preview should populate BBS rows for included items");
             AssertTrue(preview.TotalEstimatedMassKg > 48 && preview.TotalEstimatedMassKg < 50, $"Unexpected mass: {preview.TotalEstimatedMassKg}");
+        }
+
+        private static void TestPL11()
+        {
+            var grids = new List<KL.SlabRebar.Core.Plans.GridAxisDto>
+            {
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V1", Name = "1", IsVertical = true, CoordMm = 0, ExtentMinMm = -1000, ExtentMaxMm = 11000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2", Name = "2", IsVertical = true, CoordMm = 4000, ExtentMinMm = -1000, ExtentMaxMm = 11000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V3", Name = "3", IsVertical = true, CoordMm = 8000, ExtentMinMm = -1000, ExtentMaxMm = 11000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V4", Name = "4", IsVertical = true, CoordMm = 12000, ExtentMinMm = -1000, ExtentMaxMm = 11000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "HA", Name = "A", IsVertical = false, CoordMm = 0, ExtentMinMm = -1000, ExtentMaxMm = 13000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "HB", Name = "B", IsVertical = false, CoordMm = 5000, ExtentMinMm = -1000, ExtentMaxMm = 13000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "HC", Name = "C", IsVertical = false, CoordMm = 10000, ExtentMinMm = -1000, ExtentMaxMm = 13000 }
+            };
+            var slab = new BoundingBox2D(-100, -100, 12100, 10100);
+            var settings = new KL.SlabRebar.Core.Plans.GridDimensionSettings { AllFourSides = true };
+            var chains = KL.SlabRebar.Core.Plans.GridDimensionPlanner.Plan(grids, slab, 50, settings);
+
+            AssertTrue(chains.Count == 8, $"Expected 8 chains, got {chains.Count}");
+            var bot1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom && c.Tier == 1);
+            AssertTrue(bot1.GridIds.Count == 4 && bot1.GridIds[0] == "V1" && bot1.GridIds[3] == "V4", "Bottom tier 1 should list all 4 vertical grids");
+            AssertNear(bot1.StartMm.X, 0, 1e-6, "Bottom tier 1 start X");
+            AssertNear(bot1.EndMm.X, 12000, 1e-6, "Bottom tier 1 end X");
+            AssertNear(bot1.StartMm.Y, -500, 1e-6, "Bottom tier 1 Y = -100 - 8*50");
+
+            var bot2 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom && c.Tier == 2);
+            AssertTrue(bot2.GridIds.Count == 2 && bot2.GridIds[0] == "V1" && bot2.GridIds[1] == "V4", "Bottom tier 2 should be overall");
+            AssertNear(bot2.StartMm.Y, -850, 1e-6, "Bottom tier 2 Y = -100 - 15*50");
+
+            var top1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Top && c.Tier == 1);
+            AssertNear(top1.StartMm.Y, 10500, 1e-6, "Top tier 1 Y = 10100 + 8*50");
+            var left1 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Left && c.Tier == 1);
+            AssertNear(left1.StartMm.X, -500, 1e-6, "Left tier 1 X = -100 - 8*50");
+            var right2 = chains.First(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Right && c.Tier == 2);
+            AssertNear(right2.StartMm.X, 12850, 1e-6, "Right tier 2 X = 12100 + 15*50");
+
+            AssertNear(KL.SlabRebar.Core.Plans.GridDimensionPlanner.RequiredCropMarginMm(50, settings), 1350.0, 1e-6, "RequiredCropMarginMm(50)");
+        }
+
+        private static void TestPL12()
+        {
+            var grids = new List<KL.SlabRebar.Core.Plans.GridAxisDto>
+            {
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V1", IsVertical = true, CoordMm = 0, ExtentMinMm = 0, ExtentMaxMm = 6000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2", IsVertical = true, CoordMm = 4000, ExtentMinMm = 0, ExtentMaxMm = 6000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2DUP", IsVertical = true, CoordMm = 4000.5, ExtentMinMm = 0, ExtentMaxMm = 6000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "VFAR", IsVertical = true, CoordMm = 30000, ExtentMinMm = 0, ExtentMaxMm = 6000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "VOUT", IsVertical = true, CoordMm = 2000, ExtentMinMm = 9000, ExtentMaxMm = 12000 },
+                // Only 1 valid horizontal grid -> no horizontal chains
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "H1", IsVertical = false, CoordMm = 0, ExtentMinMm = 0, ExtentMaxMm = 6000 }
+            };
+            var slab = new BoundingBox2D(0, 0, 5000, 5000);
+            var chains = KL.SlabRebar.Core.Plans.GridDimensionPlanner.Plan(grids, slab, 50,
+                new KL.SlabRebar.Core.Plans.GridDimensionSettings { AllFourSides = true });
+
+            AssertTrue(chains.Count == 2, $"Expected 2 tier-1 vertical chains (no tier 2, no horizontal), got {chains.Count}");
+            AssertTrue(chains.All(c => c.Tier == 1 && c.GridIds.Count == 2), "Only tier-1 with 2 deduplicated grids");
+            AssertTrue(chains.All(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom || c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Top), "Vertical grids only");
+        }
+
+        private static void TestPL13()
+        {
+            var grids = new List<KL.SlabRebar.Core.Plans.GridAxisDto>
+            {
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V1", IsVertical = true, CoordMm = 0, ExtentMinMm = 0, ExtentMaxMm = 10000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V2", IsVertical = true, CoordMm = 4000, ExtentMinMm = 0, ExtentMaxMm = 10000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "V3", IsVertical = true, CoordMm = 8000, ExtentMinMm = 0, ExtentMaxMm = 10000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "H1", IsVertical = false, CoordMm = 0, ExtentMinMm = 0, ExtentMaxMm = 10000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "H2", IsVertical = false, CoordMm = 5000, ExtentMinMm = 0, ExtentMaxMm = 10000 },
+                new KL.SlabRebar.Core.Plans.GridAxisDto { Id = "H3", IsVertical = false, CoordMm = 10000, ExtentMinMm = 0, ExtentMaxMm = 10000 }
+            };
+            var slab = new BoundingBox2D(0, 0, 8000, 10000);
+            var chains = KL.SlabRebar.Core.Plans.GridDimensionPlanner.Plan(grids, slab, 50,
+                new KL.SlabRebar.Core.Plans.GridDimensionSettings { AllFourSides = false });
+
+            AssertTrue(chains.Count == 4, $"Expected 4 chains (Bottom+Left tiers 1&2), got {chains.Count}");
+            AssertTrue(chains.All(c => c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Bottom || c.Side == KL.SlabRebar.Core.Plans.GridDimSide.Left),
+                "AllFourSides=false must only generate Bottom and Left chains");
         }
     }
 }

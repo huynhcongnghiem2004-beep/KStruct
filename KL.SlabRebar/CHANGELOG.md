@@ -10,6 +10,9 @@
 - **M4 Shop Drawing (3.0 RC)**: `BbsCalculator`, `TagLayoutEngine`, `SheetPacker`, `GenerateShopDrawingUseCase`, `ReviewRebarUseCase`, `RevitDrawingService`, `RevitExportService` (PDF/DWG via Revit API + pure OOXML `.xlsx` writer).
 - **M5 Packaging & Tests**: Zero-dependency automated suites `KL.SlabRebar.Core.Tests` and `KL.SlabRebar.Application.Tests`, integration checklist `I01`–`I18`.
 
+### Fixed
+- **Automatic Grid Dimensions in Slab Rebar Plans ("Bản vẽ thép sàn")**: Added pure core `GridDimensionPlanner` (`PL11`–`PL13`) to filter/deduplicate orthogonal grids against slab bounds and compute 2-tier span/overall chains; rewrote `SlabPlan2DAnnotator.CreateGridDimensions` to collect document grids, skip curved/hidden grids, use `new Reference(grid)`, report per-chain warnings, and warn when fewer than 2 grids cross the slab (linked-model grids not yet supported); auto-expanded view crop margin when grid dimensions are enabled and regenerated before dimensioning.
+
 ### Status Notes
 - Automated pure core and application tests run on .NET 9 without Revit.
 - Revit 2024 assembly builds against local `RevitAPI.dll` / `RevitAPIUI.dll` (`Private=false`).
