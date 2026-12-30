@@ -66,16 +66,18 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             // Đầu dưới (chân vế):
             if (g.StartLandingLengthMm <= 0)
             {
-                // Không có chiếu tới phía trước chân vế: neo trong phạm vi đầu bản vế hoặc móc thẳng xuống dầm chân thang tại u = CoverSide
-                double uStart = opt.CoverSideMm;
+                // Không có chiếu tới phía trước chân vế: nếu có dầm chân thang thì neo móc xuống tại mép dầm (u = -CoverSide), không thì neo tại u = CoverSide
                 if (g.HasStartBeam)
                 {
+                    double uBeamHook = -Math.Min(opt.CoverSideMm, Math.Max(0.0, startAvail - opt.CoverSideMm));
                     double hookDown = Math.Max(150.0, Math.Min(g.StartBeamDepthMm - 2 * opt.CoverBottomMm, 12 * opt.MainBarDiameterMm));
-                    bottomFlightPts2D.Add((uStart, zStartBotBar - hookDown));
-                    bottomFlightPts2D.Add((uStart, zStartBotBar));
+                    bottomFlightPts2D.Add((uBeamHook, zStartBotBar - hookDown));
+                    bottomFlightPts2D.Add((uBeamHook, zStartBotBar));
+                    bottomFlightPts2D.Add((0.0, zStartBotBar));
                 }
                 else
                 {
+                    double uStart = opt.CoverSideMm;
                     double hookUp = Math.Max(0.0, Math.Min(100.0, zStartTopFlight - zStartBotBar));
                     if (hookUp > 20.0)
                         bottomFlightPts2D.Add((uStart, zStartBotBar + hookUp));
@@ -85,33 +87,31 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             else
             {
                 double uStartAnchor = -Math.Max(0.0, Math.Min(startAvail - opt.CoverSideMm, lNeoMain));
-                if (g.HasStartBeam)
-                {
-                    double hookDown = Math.Max(150.0, Math.Min(g.StartBeamDepthMm - 2 * opt.CoverBottomMm, 12 * opt.MainBarDiameterMm));
-                    bottomFlightPts2D.Add((uStartAnchor, zStartBotBar - hookDown));
-                    bottomFlightPts2D.Add((uStartAnchor, zStartBotBar));
-                }
-                else
-                {
-                    // Cắt chéo kéo lên vùng nén mặt trên chiếu tới (góc lõm), nhưng nếu chiếu tới thấp hơn chân vế thì đi ngang rồi bẻ đứng tại u=0
-                    double zTopStartLandingBar = g.StartTopZMm - opt.CoverTopMm - 0.5 * opt.MainBarDiameterMm;
-                    bottomFlightPts2D.Add((uStartAnchor, zTopStartLandingBar));
-                    if (zTopStartLandingBar < zStartBotBar - 10.0)
-                        bottomFlightPts2D.Add((0.0, zTopStartLandingBar));
-                    bottomFlightPts2D.Add((0.0, zStartBotBar));
-                }
+                // Có chiếu tới: luôn neo vào bản chiếu tới (không móc xuống giữa bản chiếu tới khi dầm nằm ở mép ngoài)
+                double zTopStartLandingBar = g.StartTopZMm - opt.CoverTopMm - 0.5 * opt.MainBarDiameterMm;
+                bottomFlightPts2D.Add((uStartAnchor, zTopStartLandingBar));
+                if (zTopStartLandingBar < zStartBotBar - 10.0)
+                    bottomFlightPts2D.Add((0.0, zTopStartLandingBar));
+                bottomFlightPts2D.Add((0.0, zStartBotBar));
             }
 
             // Đầu trên (giao vế thang - chiếu nghỉ trên):
-            if (!hasEndSupport)
+            if (g.EndLandingLengthMm <= 0)
             {
-                // Không có chiếu nghỉ trên hay dầm đỉnh thang: kết thúc trong phạm vi đỉnh bản vế (u <= L - CoverSide)
+                // Không có chiếu nghỉ trên: kết thúc trong phạm vi đỉnh bản vế (u <= L - CoverSide), móc xuống nếu có dầm đỉnh
                 double uEnd = Math.Max(opt.CoverSideMm + 10.0, L - opt.CoverSideMm);
                 double zEndAtU = zStartBotBar + (uEnd / Math.Max(1.0, L)) * (zEndBotBar - zStartBotBar);
                 double zEndTopAtU = zStartTopFlight + (uEnd / Math.Max(1.0, L)) * (zEndTopFlight - zStartTopFlight);
                 bottomFlightPts2D.Add((uEnd, zEndAtU));
-                if (zEndTopAtU - zEndAtU > 20.0)
+                if (g.HasEndBeam)
+                {
+                    double hookDownEnd = Math.Max(120.0, Math.Min(g.EndBeamDepthMm - 2 * opt.CoverBottomMm, 12 * opt.MainBarDiameterMm));
+                    bottomFlightPts2D.Add((uEnd, zEndAtU - hookDownEnd));
+                }
+                else if (zEndTopAtU - zEndAtU > 20.0)
+                {
                     bottomFlightPts2D.Add((uEnd, zEndTopAtU));
+                }
             }
             else
             {
@@ -267,7 +267,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 double uEndHatStart = L - hatHorizLen;
                 double zHatEndStart = zEndTopFlight - ratio * (zEndTopFlight - zStartTopFlight);
                 var topHatEndPts = new List<(double u, double z)>();
-                if (!hasEndSupport)
+                if (g.EndLandingLengthMm <= 0)
                 {
                     double uEndHat = Math.Max(uEndHatStart + 10.0, L - opt.CoverSideMm);
                     double zEndHat = zStartTopFlight + (uEndHat / Math.Max(1.0, L)) * (zEndTopFlight - zStartTopFlight);
