@@ -27,8 +27,8 @@ namespace KL.SlabRebar.Revit2024.Plans
 
         private const string DistributionFamilyBot = "BS_TSLD-Solid Line";
         private const string DistributionFamilyBotFallback = "BS_TSLD-Nét Liền";
-        private const string DistributionFamilyTop = "BS_TSLD-Dashed Line";
-        private const string DistributionFamilyTopFallback = "BS_TSLD-Nét Đứt";
+        private const string DistributionFamilyTop = "BS_Symbol Top Bar Solid Line";
+        private const string DistributionFamilyTopFallback = "BS_TSLD-Dashed Line";
 
         private FamilySymbol FindDistributionSymbol(IReadOnlyList<FamilySymbol> detailSymbols, bool isTopOrHat, out string expectedName)
         {
@@ -431,6 +431,13 @@ namespace KL.SlabRebar.Revit2024.Plans
                 : new FilteredElementCollector(_doc).OfClass(typeof(DimensionType)).Cast<DimensionType>()
                     .FirstOrDefault(t => t.StyleType == DimensionStyleType.Linear && t.Name == options.DimensionTypeName);
 
+            var gridDimSettings = new GridDimensionSettings
+            {
+                FirstOffsetPaperMm = options.GridDimFirstOffsetPaperMm,
+                TierGapPaperMm = options.GridDimTierGapPaperMm,
+                AllFourSides = options.DimensionAllFourSides
+            };
+
             var titleBlock = string.IsNullOrWhiteSpace(options.TitleBlockName)
                 ? new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>().FirstOrDefault()
                 : new FilteredElementCollector(_doc).OfCategory(BuiltInCategory.OST_TitleBlocks).OfClass(typeof(FamilySymbol)).Cast<FamilySymbol>()
@@ -519,7 +526,10 @@ namespace KL.SlabRebar.Revit2024.Plans
                             try { planView.Scale = options.ViewScale; } catch { }
                             try { planView.DetailLevel = ViewDetailLevel.Medium; } catch { }
 
-                            var slabBoundsMm = ApplyCropAndViewRange(planView, pv, options.CropMarginMm);
+                            double cropMarginMm = options.CreateDimensions
+                                ? Math.Max(options.CropMarginMm, GridDimensionPlanner.RequiredCropMarginMm(options.ViewScale, gridDimSettings))
+                                : options.CropMarginMm;
+                            var slabBoundsMm = ApplyCropAndViewRange(planView, pv, cropMarginMm);
 
                             // 3. STRICT LAYER ISOLATION + Graphic Overrides (Magenta Dashed for TOP, Solid Blue for BOT).
                             var barStyleOgs = IsolateAndStyleLayerRebars(
@@ -575,8 +585,9 @@ namespace KL.SlabRebar.Revit2024.Plans
 
                             if (options.CreateDimensions)
                             {
+                                _doc.Regenerate();
                                 report.CreatedDimensions += SlabPlan2DAnnotator.CreateGridDimensions(
-                                    _doc, planView, slabBoundsMm, dimType, options.DimensionAllFourSides, markHelper);
+                                    _doc, planView, slabBoundsMm, dimType, gridDimSettings, markHelper, report.Warnings);
                             }
 
                             if (options.PlaceSlabSpotElevations && pv.ElevationSpots.Count > 0)
@@ -1002,6 +1013,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                 crop.Min = new XYZ(minX - m, minY - m, crop.Min.Z);
                 crop.Max = new XYZ(maxX + m, maxY + m, crop.Max.Z);
                 view.CropBox = crop;
+                try { view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)?.Set(0); } catch { }
             }
 
             try

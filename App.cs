@@ -85,9 +85,10 @@ namespace SDK_HD.KStruct
                 Add(beamDrawingMenu, dll, "KStruct_CheckCurvedBeamRebar", "Kiểm tra thép dầm cong", typeof(global::SDK_HD.KStruct.NativeRebar.CheckCurvedBeamRebarCommand), "RebarColumnV3");
 
                 var slabWallPanel = Panel(app, tab, "Sàn & Tường");
-                var slabMenu = Pulldown(slabWallPanel, "KStruct_SlabRebarMenu", "Thép\nsàn", "KStruct_KLSlabRebarClassic", "Floor", "KStruct - Tạo thép sàn 3.0, Bản vẽ thép sàn & Sàn đặc biệt");
+                var slabMenu = Pulldown(slabWallPanel, "KStruct_SlabRebarMenu", "Thép\nsàn", "KStruct_KLSlabRebarClassic", "Floor", "KStruct - Tạo thép sàn 3.0, Bản vẽ thép sàn, Mặt cắt sàn & Sàn đặc biệt");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarClassic", "Tạo thép sàn 3.0", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarClassicWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "Bản vẽ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarShopDrawingWrapperCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_SlabLongSection", "Mặt cắt sàn theo cạnh dài", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSlabLongSectionCommand), "Floor");
                 slabMenu.AddSeparator();
                 Add(slabMenu, dll, "KStruct_ReinforceFloorOpening", "Gia cường lỗ mở sàn", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceFloorOpeningCommand), "RebarColumnV3");
                 Add(slabMenu, dll, "KStruct_PlaceSlabChairBars", "Thép chân chó sàn", typeof(global::SDK_HD.KStruct.NativeRebar.PlaceSlabChairBarsCommand), "RebarColumnV3");

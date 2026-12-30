@@ -70,7 +70,8 @@ namespace KL.SlabRebar.Revit2024.Plans
                     SetInstanceLength(instance, "L2", halfBar);
                     SetInstanceLength(instance, "S1", Math.Max(0, -Math.Min(spreadA, spreadB)));
                     SetInstanceLength(instance, "S2", Math.Max(0, Math.Max(spreadA, spreadB)));
-                    var showSpread = instance.LookupParameter("Nét Rải Thép");
+                    var showSpread = instance.LookupParameter("Nét Rải Thép")
+                        ?? instance.LookupParameter("Distribution Line");
                     if (showSpread != null && !showSpread.IsReadOnly && showSpread.StorageType == StorageType.Integer)
                         showSpread.Set(1);
                     markManaged(instance);
@@ -274,100 +275,112 @@ namespace KL.SlabRebar.Revit2024.Plans
             ViewPlan view,
             BoundingBox2D slabBoundsMm,
             DimensionType dimType,
-            bool allFourSides,
-            Action<Element> markManaged)
+            GridDimensionSettings settings,
+            Action<Element> markManaged,
+            IList<string> warnings)
         {
             if (slabBoundsMm.Width < 200 || slabBoundsMm.Height < 200) return 0;
 
-            try { view.get_Parameter(BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)?.Set(0); } catch { }
-
-            var grids = new FilteredElementCollector(doc, view.Id)
+            var grids = new FilteredElementCollector(doc)
                 .OfClass(typeof(Grid))
                 .Cast<Grid>()
                 .Where(g => !g.IsCurved)
                 .ToList();
 
-            if (grids.Count < 2) return 0;
-
-            var vertGrids = new List<(Grid Grid, Reference Ref, double CoordFt)>();
-            var horizGrids = new List<(Grid Grid, Reference Ref, double CoordFt)>();
+            var axes = new List<GridAxisDto>();
+            var gridById = new Dictionary<string, Grid>(StringComparer.Ordinal);
 
             foreach (var g in grids)
             {
-                Line ln = (g.GetCurvesInView(DatumExtentType.ViewSpecific, view).FirstOrDefault()
-                           ?? g.GetCurvesInView(DatumExtentType.Model, view).FirstOrDefault()) as Line;
+                bool isHidden = false;
+                try { isHidden = g.IsHidden(view); } catch { }
+                if (isHidden) continue;
+
+                var ln = g.Curve as Line;
                 if (ln == null) continue;
-                Reference r = ln.Reference ?? g.Curve?.Reference;
-                if (r == null) continue;
 
                 XYZ d = ln.Direction.Normalize();
+                XYZ p0 = ln.GetEndPoint(0);
+                XYZ p1 = ln.GetEndPoint(1);
                 XYZ mid = ln.Evaluate(0.5, true);
-                if (Math.Abs(d.Y) > 0.98 && Math.Abs(d.X) < 0.1)
-                    vertGrids.Add((g, r, mid.X));
-                else if (Math.Abs(d.X) > 0.98 && Math.Abs(d.Y) < 0.1)
-                    horizGrids.Add((g, r, mid.Y));
+
+                bool isVertical = Math.Abs(d.Y) > 0.98 && Math.Abs(d.X) < 0.1;
+                bool isHorizontal = Math.Abs(d.X) > 0.98 && Math.Abs(d.Y) < 0.1;
+                if (!isVertical && !isHorizontal) continue;
+
+                string id = g.Id.ToString();
+                gridById[id] = g;
+
+                if (isVertical)
+                {
+                    axes.Add(new GridAxisDto
+                    {
+                        Id = id,
+                        Name = g.Name ?? string.Empty,
+                        IsVertical = true,
+                        CoordMm = UnitConverter.FeetToMm(mid.X),
+                        ExtentMinMm = UnitConverter.FeetToMm(Math.Min(p0.Y, p1.Y)),
+                        ExtentMaxMm = UnitConverter.FeetToMm(Math.Max(p0.Y, p1.Y))
+                    });
+                }
+                else
+                {
+                    axes.Add(new GridAxisDto
+                    {
+                        Id = id,
+                        Name = g.Name ?? string.Empty,
+                        IsVertical = false,
+                        CoordMm = UnitConverter.FeetToMm(mid.Y),
+                        ExtentMinMm = UnitConverter.FeetToMm(Math.Min(p0.X, p1.X)),
+                        ExtentMaxMm = UnitConverter.FeetToMm(Math.Max(p0.X, p1.X))
+                    });
+                }
             }
 
-            vertGrids = vertGrids.OrderBy(x => x.CoordFt).GroupBy(x => Math.Round(x.CoordFt, 3)).Select(g => g.First()).ToList();
-            horizGrids = horizGrids.OrderBy(x => x.CoordFt).GroupBy(x => Math.Round(x.CoordFt, 3)).Select(g => g.First()).ToList();
+            var plans = GridDimensionPlanner.Plan(axes, slabBoundsMm, Math.Max(1, view.Scale), settings);
+            if (plans.Count == 0)
+            {
+                warnings?.Add($"Không tìm thấy ≥2 trục thẳng cắt qua sàn trong '{view.Name}' (trục trong Revit Link chưa hỗ trợ); bỏ qua dim trục.");
+                return 0;
+            }
 
-            int scale = Math.Max(1, view.Scale);
             double viewZ = view.GenLevel != null ? view.GenLevel.Elevation : view.Origin.Z;
-            double tier1 = UnitConverter.MmToFeet(10.0 * scale);
-            double tier2 = UnitConverter.MmToFeet(17.0 * scale);
-
-            double minX = UnitConverter.MmToFeet(slabBoundsMm.MinX);
-            double maxX = UnitConverter.MmToFeet(slabBoundsMm.MaxX);
-            double minY = UnitConverter.MmToFeet(slabBoundsMm.MinY);
-            double maxY = UnitConverter.MmToFeet(slabBoundsMm.MaxY);
-
             int created = 0;
 
-            if (vertGrids.Count >= 2)
+            foreach (var chain in plans)
             {
-                // Bottom chains (tier 1 span + tier 2 overall)
-                created += TryCreateDimChain(doc, view, vertGrids.Select(v => v.Ref).ToList(),
-                    new XYZ(minX, minY - tier1, viewZ), new XYZ(maxX, minY - tier1, viewZ), dimType, markManaged);
-                if (vertGrids.Count > 2)
+                var refs = new List<Reference>(chain.GridIds.Count);
+                foreach (var id in chain.GridIds)
                 {
-                    created += TryCreateDimChain(doc, view, new List<Reference> { vertGrids.First().Ref, vertGrids.Last().Ref },
-                        new XYZ(minX, minY - tier2, viewZ), new XYZ(maxX, minY - tier2, viewZ), dimType, markManaged);
+                    if (gridById.TryGetValue(id, out var g))
+                        refs.Add(new Reference(g));
                 }
 
-                // Top chains
-                if (allFourSides)
+                if (refs.Count < 2) continue;
+
+                XYZ start = new XYZ(UnitConverter.MmToFeet(chain.StartMm.X), UnitConverter.MmToFeet(chain.StartMm.Y), viewZ);
+                XYZ end = new XYZ(UnitConverter.MmToFeet(chain.EndMm.X), UnitConverter.MmToFeet(chain.EndMm.Y), viewZ);
+
+                if (start.DistanceTo(end) <= doc.Application.ShortCurveTolerance)
+                    continue;
+
+                try
                 {
-                    created += TryCreateDimChain(doc, view, vertGrids.Select(v => v.Ref).ToList(),
-                        new XYZ(minX, maxY + tier1, viewZ), new XYZ(maxX, maxY + tier1, viewZ), dimType, markManaged);
-                    if (vertGrids.Count > 2)
+                    var arr = new ReferenceArray();
+                    foreach (var r in refs) arr.Append(r);
+                    Line dimLine = Line.CreateBound(start, end);
+                    Dimension dim = dimType != null
+                        ? doc.Create.NewDimension(view, dimLine, arr, dimType)
+                        : doc.Create.NewDimension(view, dimLine, arr);
+                    if (dim != null)
                     {
-                        created += TryCreateDimChain(doc, view, new List<Reference> { vertGrids.First().Ref, vertGrids.Last().Ref },
-                            new XYZ(minX, maxY + tier2, viewZ), new XYZ(maxX, maxY + tier2, viewZ), dimType, markManaged);
+                        markManaged(dim);
+                        created++;
                     }
                 }
-            }
-
-            if (horizGrids.Count >= 2)
-            {
-                // Left chains
-                created += TryCreateDimChain(doc, view, horizGrids.Select(h => h.Ref).ToList(),
-                    new XYZ(minX - tier1, minY, viewZ), new XYZ(minX - tier1, maxY, viewZ), dimType, markManaged);
-                if (horizGrids.Count > 2)
+                catch (Exception ex)
                 {
-                    created += TryCreateDimChain(doc, view, new List<Reference> { horizGrids.First().Ref, horizGrids.Last().Ref },
-                        new XYZ(minX - tier2, minY, viewZ), new XYZ(minX - tier2, maxY, viewZ), dimType, markManaged);
-                }
-
-                // Right chains
-                if (allFourSides)
-                {
-                    created += TryCreateDimChain(doc, view, horizGrids.Select(h => h.Ref).ToList(),
-                        new XYZ(maxX + tier1, minY, viewZ), new XYZ(maxX + tier1, maxY, viewZ), dimType, markManaged);
-                    if (horizGrids.Count > 2)
-                    {
-                        created += TryCreateDimChain(doc, view, new List<Reference> { horizGrids.First().Ref, horizGrids.Last().Ref },
-                            new XYZ(maxX + tier2, minY, viewZ), new XYZ(maxX + tier2, maxY, viewZ), dimType, markManaged);
-                    }
+                    warnings?.Add($"Dim trục {chain.Side} lớp {chain.Tier} trong '{view.Name}': {ex.Message}");
                 }
             }
 

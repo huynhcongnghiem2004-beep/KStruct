@@ -103,6 +103,8 @@ namespace KL.SlabRebar.Core.Plans
 
         public bool CreateDimensions { get; set; } = true;
         public bool DimensionAllFourSides { get; set; } = true;
+        public double GridDimFirstOffsetPaperMm { get; set; } = 8.0;
+        public double GridDimTierGapPaperMm { get; set; } = 7.0;
         public string DimensionTypeName { get; set; } = string.Empty;
         public bool DrawOpeningCrossLines { get; set; } = true;
         public bool PlaceSlabSpotElevations { get; set; } = true;
