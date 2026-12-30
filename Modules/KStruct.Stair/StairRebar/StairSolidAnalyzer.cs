@@ -253,7 +253,9 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             IReadOnlyList<PlanarFaceSample> topInclinedFaces,
             IReadOnlyList<PlanarFaceSample> horizontalUpFaces)
         {
-            // 1. Ưu tiên tìm mặt trên nghiêng song song (dạng bản trơn như Floors 5)
+            double best = double.MaxValue;
+
+            // 1. Mặt trên nghiêng song song (dạng bản trơn như Floors 5)
             foreach (var top in topInclinedFaces)
             {
                 var tn = top.Normal.Normalize();
@@ -264,14 +266,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     if (avgU >= minU - 200 && avgU <= maxU + 200 && avgV >= minV - 200 && avgV <= maxV + 200)
                     {
                         double dist = (top.OriginMm - soffit.OriginMm).Dot(slabUpNormal);
-                        if (dist >= 60.0 && dist <= 400.0)
-                            return Math.Round(dist, 1);
+                        if (dist >= 60.0 && dist <= 400.0 && dist < best)
+                            best = dist;
                     }
                 }
             }
 
             // 2. Nếu có bậc đúc liền: đo khoảng cách vuông góc nhỏ nhất từ các đỉnh lõm chân bậc tới soffit
-            double minStepDist = double.MaxValue;
             foreach (var hf in horizontalUpFaces)
             {
                 foreach (var pt in hf.BoundaryPointsMm)
@@ -281,14 +282,14 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     if (u > minU + 40 && u < maxU - 40 && v >= minV - 20 && v <= maxV + 20)
                     {
                         double d = (pt - soffit.OriginMm).Dot(slabUpNormal);
-                        if (d >= 70.0 && d < minStepDist)
-                            minStepDist = d;
+                        if (d >= 50.0 && d < best)
+                            best = d;
                     }
                 }
             }
 
-            if (minStepDist < 350.0)
-                return Math.Round(minStepDist, 1);
+            if (best < 400.0)
+                return Math.Round(best, 1);
 
             return DefaultWaistThicknessMm;
         }
@@ -362,7 +363,10 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     {
                         double dMinU = df.BoundaryPointsMm.Min(p => runDir.Dot(p));
                         double dMaxU = df.BoundaryPointsMm.Max(p => runDir.Dot(p));
-                        if ((isEnd && dMaxU > boundaryU + 100) || (!isEnd && dMinU < boundaryU - 100))
+                        double dMinV = df.BoundaryPointsMm.Min(p => widthDir.Dot(p));
+                        double dMaxV = df.BoundaryPointsMm.Max(p => widthDir.Dot(p));
+                        bool dVOverlap = dMaxV >= midV - halfWidth - 100 && dMinV <= midV + halfWidth + 100;
+                        if (dVOverlap && ((isEnd && dMaxU > boundaryU + 100) || (!isEnd && dMinU < boundaryU - 100)))
                         {
                             landingThick = Math.Round(thick, 1);
                             break;
@@ -384,7 +388,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 double bMinV = Math.Min(widthDir.Dot(corners[0]), widthDir.Dot(corners[1]));
                 double bMaxV = Math.Max(widthDir.Dot(corners[0]), widthDir.Dot(corners[1]));
 
-                bool vOverlap = bMaxV >= midV - halfWidth && bMinV <= midV + halfWidth;
+                double bSpanU = Math.Abs(bMaxU - bMinU);
+                double bOverlapV = Math.Min(bMaxV, midV + halfWidth) - Math.Max(bMinV, midV - halfWidth);
+                // Bỏ qua dầm chạy dọc song song với hướng vế thang (không phải dầm đỡ ngang)
+                if (bSpanU > 600.0 && bOverlapV < halfWidth * 0.6)
+                    continue;
+
+                bool vOverlap = bOverlapV > 0;
                 bool zNear = b.MaxMm.Z >= boundaryZ - 150 && b.MinMm.Z <= boundaryZ + 450;
                 double targetU = isEnd ? boundaryU + Math.Min(landingLen, 300) : boundaryU;
                 bool uNear = (bMinU <= targetU + 400 && bMaxU >= targetU - 400)
@@ -394,7 +404,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 if (vOverlap && zNear && uNear)
                 {
                     hasBeam = true;
-                    beamW = Math.Round(Math.Abs(bMaxU - bMinU), 1);
+                    double beyondU = isEnd ? Math.Max(0.0, bMaxU - boundaryU) : Math.Max(0.0, boundaryU - bMinU);
+                    beamW = Math.Round(Math.Min(bSpanU, Math.Max(150.0, beyondU)), 1);
                     beamD = Math.Round(b.HeightZ, 1);
                     break;
                 }
