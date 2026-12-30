@@ -28,7 +28,8 @@ namespace SDK_HD.KStruct.Loader
                 }
 
                 Dictionary<string, string> proxyMap;
-                string proxyDll = HotReloadRuntime.BuildProxyAssembly(asm, out proxyMap);
+                string proxyDll = HotReloadRuntime.BuildProxyAssembly(
+                    HotReloadRuntime.GetCommandAssemblies(asm), out proxyMap);
 
                 Type appType = asm.GetType("SDK_HD.KStruct.App", throwOnError: true);
                 MethodInfo cfgMethod = appType.GetMethod("ConfigureHotReload",
@@ -80,10 +81,10 @@ namespace SDK_HD.KStruct.Loader
                     return Result.Failed;
                 }
 
-                Type targetType = asm.GetType(TargetTypeName, throwOnError: false);
+                Type targetType = HotReloadRuntime.ResolveCommandType(TargetTypeName);
                 if (targetType == null)
                 {
-                    message = "Không tìm thấy lệnh '" + TargetTypeName + "' trong bản KStruct.dll mới nhất.";
+                    message = "Không tìm thấy lệnh '" + TargetTypeName + "' trong host hoặc module assemblies mới nhất.";
                     return Result.Failed;
                 }
 
@@ -115,10 +116,13 @@ namespace SDK_HD.KStruct.Loader
 
     internal static class HotReloadRuntime
     {
+        private const string LegacyStairAssemblyName = "KStruct.StairRebar.dll";
         private static readonly object Sync = new object();
         private static bool _initialized;
         private static Assembly _currentAssembly;
-        private static DateTime _loadedWriteTimeUtc = DateTime.MinValue;
+        private static string _currentVersionDir;
+        private static readonly Dictionary<string, Assembly> _loadedDependencies = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+        private static string _loadedSignature = string.Empty;
         private static string _shadowRoot;
 
         internal static string TargetDllPath { get; private set; }
@@ -159,21 +163,57 @@ namespace SDK_HD.KStruct.Loader
                 if (!File.Exists(TargetDllPath))
                     return _currentAssembly;
 
-                DateTime writeTime = File.GetLastWriteTimeUtc(TargetDllPath);
-                if (_currentAssembly != null && writeTime <= _loadedWriteTimeUtc)
+                string sourceDir = Path.GetDirectoryName(TargetDllPath);
+                string currentSig = ComputeDirectorySignature(sourceDir);
+                if (_currentAssembly != null && string.Equals(currentSig, _loadedSignature, StringComparison.Ordinal))
                     return _currentAssembly;
 
-                string versionDir = Path.Combine(_shadowRoot, "v_" + writeTime.Ticks + "_" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                string versionDir = Path.Combine(_shadowRoot, "v_" + DateTime.UtcNow.Ticks + "_" + Guid.NewGuid().ToString("N").Substring(0, 6));
                 Directory.CreateDirectory(versionDir);
 
                 string shadowDll = Path.Combine(versionDir, "KStruct.dll");
                 File.Copy(TargetDllPath, shadowDll, overwrite: true);
 
-                string sourceDir = Path.GetDirectoryName(TargetDllPath);
-                string sourcePdb = Path.Combine(sourceDir, "KStruct.pdb");
-                if (File.Exists(sourcePdb))
+                // Copy companion assemblies from the host directory and the Modules subdirectory.
+                var companionPaths = new List<string>();
+                string modulesSourceDir = Path.Combine(sourceDir, "Modules");
+                var moduleAssemblyNames = Directory.Exists(modulesSourceDir)
+                    ? new HashSet<string>(Directory.GetFiles(modulesSourceDir, "*.dll")
+                        .Select(Path.GetFileName), StringComparer.OrdinalIgnoreCase)
+                    : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var dependencyDirectories = new List<string> { sourceDir };
+                if (Directory.Exists(modulesSourceDir))
+                    dependencyDirectories.Add(modulesSourceDir);
+
+                foreach (string dependencyDirectory in dependencyDirectories)
                 {
-                    try { File.Copy(sourcePdb, Path.Combine(versionDir, "KStruct.pdb"), overwrite: true); } catch { }
+                    string versionDependencyDir = string.Equals(dependencyDirectory, modulesSourceDir, StringComparison.OrdinalIgnoreCase)
+                        ? Path.Combine(versionDir, "Modules")
+                        : versionDir;
+                    Directory.CreateDirectory(versionDependencyDir);
+
+                    foreach (string depFile in Directory.GetFiles(dependencyDirectory, "*.pdb"))
+                    {
+                        try { File.Copy(depFile, Path.Combine(versionDependencyDir, Path.GetFileName(depFile)), overwrite: true); } catch { }
+                    }
+
+                    foreach (string depDll in Directory.GetFiles(dependencyDirectory, "*.dll"))
+                    {
+                        string fileName = Path.GetFileName(depDll);
+                        if (string.Equals(dependencyDirectory, sourceDir, StringComparison.OrdinalIgnoreCase) &&
+                            (moduleAssemblyNames.Contains(fileName) ||
+                             string.Equals(fileName, LegacyStairAssemblyName, StringComparison.OrdinalIgnoreCase)))
+                            continue;
+                        if (string.Equals(fileName, "KStruct.dll", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        string dest = Path.Combine(versionDependencyDir, fileName);
+                        try
+                        {
+                            File.Copy(depDll, dest, overwrite: true);
+                            companionPaths.Add(dest);
+                        }
+                        catch { }
+                    }
                 }
 
                 string slabModulesSrc = Path.Combine(sourceDir, "Resources", "SlabModules");
@@ -182,14 +222,124 @@ namespace SDK_HD.KStruct.Loader
                     try { CopyDirectory(slabModulesSrc, Path.Combine(versionDir, "Resources", "SlabModules")); } catch { }
                 }
 
+                // Load the host first so modules that reference host internals bind to this version.
+                _loadedDependencies.Clear();
+                _currentVersionDir = versionDir;
                 _currentAssembly = Assembly.LoadFile(shadowDll);
-                _loadedWriteTimeUtc = writeTime;
+                var orderedCompanions = companionPaths
+                    .Where(ShouldReloadCompanionDll)
+                    .OrderBy(p => GetCompanionLoadOrder(Path.GetFileName(p)))
+                    .ThenBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (string depPath in orderedCompanions)
+                {
+                    try
+                    {
+                        string depName = Path.GetFileNameWithoutExtension(depPath);
+                        Assembly depAsm = _loadedDependencies.TryGetValue(depName, out Assembly loaded)
+                            ? loaded
+                            : Assembly.LoadFile(depPath);
+                        _loadedDependencies[depName] = depAsm;
+                    }
+                    catch { }
+                }
+
+                _loadedSignature = currentSig;
                 return _currentAssembly;
             }
         }
 
-        internal static string BuildProxyAssembly(Assembly kstructAsm, out Dictionary<string, string> proxyMap)
+        internal static IReadOnlyCollection<Assembly> GetCommandAssemblies(Assembly hostAssembly)
         {
+            if (hostAssembly == null) throw new ArgumentNullException(nameof(hostAssembly));
+
+            lock (Sync)
+            {
+                return new[] { hostAssembly }
+                    .Concat(_loadedDependencies.Values)
+                    .Distinct()
+                    .ToArray();
+            }
+        }
+
+        internal static Type ResolveCommandType(string fullName)
+        {
+            if (string.IsNullOrWhiteSpace(fullName)) return null;
+
+            Assembly hostAssembly = EnsureLatestAssembly();
+            if (hostAssembly == null) return null;
+
+            Type resolved = null;
+            foreach (Assembly assembly in GetCommandAssemblies(hostAssembly))
+            {
+                Type candidate = assembly.GetType(fullName, throwOnError: false, ignoreCase: false);
+                if (candidate == null) continue;
+                if (resolved != null && !ReferenceEquals(resolved, candidate))
+                    throw new InvalidOperationException("Command type '" + fullName + "' is defined in multiple loaded assemblies.");
+                resolved = candidate;
+            }
+
+            return resolved;
+        }
+
+        private static bool ShouldReloadCompanionDll(string dllPath)
+        {
+            string name = Path.GetFileNameWithoutExtension(dllPath) ?? string.Empty;
+            if (name.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "System", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "netstandard", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "mscorlib", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("RevitAPI", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "PresentationCore", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "PresentationFramework", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "WindowsBase", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        private static int GetCompanionLoadOrder(string fileName)
+        {
+            if (fileName.IndexOf(".Core.", StringComparison.OrdinalIgnoreCase) >= 0) return 0;
+            if (fileName.IndexOf(".Application.", StringComparison.OrdinalIgnoreCase) >= 0) return 1;
+            if (fileName.IndexOf(".UI.", StringComparison.OrdinalIgnoreCase) >= 0) return 2;
+            if (fileName.IndexOf(".Revit", StringComparison.OrdinalIgnoreCase) >= 0) return 3;
+            return 4;
+        }
+
+        private static string ComputeDirectorySignature(string dir)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return string.Empty;
+            string modulesDir = Path.Combine(dir, "Modules");
+            string[] moduleFiles = Directory.Exists(modulesDir)
+                ? Directory.GetFiles(modulesDir, "*.dll")
+                : Array.Empty<string>();
+            var moduleAssemblyNames = new HashSet<string>(moduleFiles.Select(Path.GetFileName),
+                StringComparer.OrdinalIgnoreCase);
+            var files = Directory.GetFiles(dir, "*.dll")
+                .Where(path => !moduleAssemblyNames.Contains(Path.GetFileName(path)) &&
+                    !string.Equals(Path.GetFileName(path), LegacyStairAssemblyName, StringComparison.OrdinalIgnoreCase))
+                .Concat(moduleFiles);
+
+            string root = dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var entries = files
+                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                .Select(p =>
+                {
+                    var fi = new FileInfo(p);
+                    return p.Substring(root.Length) + ":" + fi.Length + ":" + fi.LastWriteTimeUtc.Ticks;
+                });
+            return string.Join("|", entries);
+        }
+
+        internal static string BuildProxyAssembly(
+            IEnumerable<Assembly> commandAssemblies,
+            out Dictionary<string, string> proxyMap)
+        {
+            if (commandAssemblies == null) throw new ArgumentNullException(nameof(commandAssemblies));
             proxyMap = new Dictionary<string, string>(StringComparer.Ordinal);
             string proxyDir = Path.Combine(_shadowRoot, "proxy_" + DateTime.UtcNow.Ticks);
             Directory.CreateDirectory(proxyDir);
@@ -205,49 +355,51 @@ namespace SDK_HD.KStruct.Loader
             ConstructorInfo txAttrCtor = typeof(TransactionAttribute).GetConstructor(new[] { typeof(TransactionMode) });
             var txAttrBuilder = new CustomAttributeBuilder(txAttrCtor, new object[] { TransactionMode.Manual });
 
-            IEnumerable<Type> commandTypes;
-            try
-            {
-                commandTypes = kstructAsm.GetTypes();
-            }
-            catch (ReflectionTypeLoadException ex)
-            {
-                commandTypes = ex.Types.Where(t => t != null);
-            }
-
             int index = 0;
-            foreach (Type cmdType in commandTypes.Where(t => t.IsClass && !t.IsAbstract && typeof(IExternalCommand).IsAssignableFrom(t)))
+            foreach (Assembly commandAssembly in commandAssemblies.Where(a => a != null).Distinct())
             {
-                string fullName = cmdType.FullName;
-                if (string.IsNullOrWhiteSpace(fullName) || proxyMap.ContainsKey(fullName))
-                    continue;
+                IEnumerable<Type> commandTypes;
+                try
+                {
+                    commandTypes = commandAssembly.GetTypes();
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    commandTypes = ex.Types.Where(t => t != null);
+                }
 
-                string proxyName = "SDK_HD.KStruct.HotProxy.Cmd_" + (++index) + "_" + Sanitize(cmdType.Name);
-                TypeBuilder tb = modBuilder.DefineType(proxyName,
-                    TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
-                    baseType);
-                tb.SetCustomAttribute(txAttrBuilder);
+                foreach (Type cmdType in commandTypes.Where(t =>
+                    t.IsClass && !t.IsAbstract && typeof(IExternalCommand).IsAssignableFrom(t)))
+                {
+                    string fullName = cmdType.FullName;
+                    if (string.IsNullOrWhiteSpace(fullName) || proxyMap.ContainsKey(fullName))
+                        continue;
 
-                // Default constructor calling base()
-                ConstructorBuilder ctor = tb.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, Type.EmptyTypes);
-                ILGenerator ctorIl = ctor.GetILGenerator();
-                ctorIl.Emit(OpCodes.Ldarg_0);
-                ctorIl.Emit(OpCodes.Call, baseCtor);
-                ctorIl.Emit(OpCodes.Ret);
+                    string proxyName = "SDK_HD.KStruct.HotProxy.Cmd_" + (++index) + "_" + Sanitize(cmdType.Name);
+                    TypeBuilder tb = modBuilder.DefineType(proxyName,
+                        TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
+                        baseType);
+                    tb.SetCustomAttribute(txAttrBuilder);
 
-                // Override TargetTypeName getter
-                MethodBuilder getter = tb.DefineMethod("get_TargetTypeName",
-                    MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
-                    typeof(string), Type.EmptyTypes);
-                ILGenerator getIl = getter.GetILGenerator();
-                getIl.Emit(OpCodes.Ldstr, fullName);
-                getIl.Emit(OpCodes.Ret);
+                    ConstructorBuilder ctor = tb.DefineConstructor(MethodAttributes.Public, CallingConventions.Standard, Type.EmptyTypes);
+                    ILGenerator ctorIl = ctor.GetILGenerator();
+                    ctorIl.Emit(OpCodes.Ldarg_0);
+                    ctorIl.Emit(OpCodes.Call, baseCtor);
+                    ctorIl.Emit(OpCodes.Ret);
 
-                PropertyBuilder prop = tb.DefineProperty("TargetTypeName", PropertyAttributes.None, typeof(string), null);
-                prop.SetGetMethod(getter);
+                    MethodBuilder getter = tb.DefineMethod("get_TargetTypeName",
+                        MethodAttributes.Family | MethodAttributes.Virtual | MethodAttributes.SpecialName | MethodAttributes.HideBySig,
+                        typeof(string), Type.EmptyTypes);
+                    ILGenerator getIl = getter.GetILGenerator();
+                    getIl.Emit(OpCodes.Ldstr, fullName);
+                    getIl.Emit(OpCodes.Ret);
 
-                tb.CreateType();
-                proxyMap[fullName] = proxyName;
+                    PropertyBuilder prop = tb.DefineProperty("TargetTypeName", PropertyAttributes.None, typeof(string), null);
+                    prop.SetGetMethod(getter);
+
+                    tb.CreateType();
+                    proxyMap[fullName] = proxyName;
+                }
             }
 
             asmBuilder.Save(fileName);
@@ -261,6 +413,25 @@ namespace SDK_HD.KStruct.Loader
                 return _currentAssembly;
             if (string.Equals(requested, "KStruct.Loader", StringComparison.OrdinalIgnoreCase))
                 return Assembly.GetExecutingAssembly();
+
+            lock (Sync)
+            {
+                if (_loadedDependencies.TryGetValue(requested, out Assembly cached))
+                    return cached;
+
+                if (!string.IsNullOrEmpty(_currentVersionDir))
+                {
+                    string candidate = Path.Combine(_currentVersionDir, "Modules", requested + ".dll");
+                    if (!File.Exists(candidate))
+                        candidate = Path.Combine(_currentVersionDir, requested + ".dll");
+                    if (File.Exists(candidate))
+                    {
+                        Assembly loaded = Assembly.LoadFile(candidate);
+                        _loadedDependencies[requested] = loaded;
+                        return loaded;
+                    }
+                }
+            }
             return null;
         }
 

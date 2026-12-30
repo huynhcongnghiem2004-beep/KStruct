@@ -25,6 +25,7 @@
     </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Drawing" />
@@ -39,7 +40,6 @@
   <ItemGroup>
     <Compile Remove="BimSpeedStructureColumnDesignPort\**\*.cs" />
     <Compile Remove="Loader\**\*.cs" />
-    <Compile Remove="thepmong\BottomLayerTests.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Page Remove="tests\**\*.xaml" />
     <Compile Remove="DevTools\**\*.cs" />
@@ -47,6 +47,42 @@
     <Compile Remove="BimSpeedStructureBeamDesign\**\*.cs" />
     <Page Remove="BimSpeedStructureBeamDesign\**\*.xaml" />
     <EmbeddedResource Remove="BimSpeedStructureBeamDesign\**\*.resx" />
+    <Compile Remove="thepmong\**\*.cs" />
+    <Page Remove="thepmong\**\*.xaml" />
+    <Compile Remove="KL.SlabRebar\**\*.cs" />
+    <Page Remove="KL.SlabRebar\**\*.xaml" />
+    <EmbeddedResource Remove="KL.SlabRebar\**\*" />
+    <None Remove="KL.SlabRebar\**\*" />
+    <Compile Remove="StairRebar\**\*.cs" />
+    <Page Remove="StairRebar\**\*.xaml" />
+    <None Remove="StairRebar\**\*" />
+    <Compile Include="thepmong\FootingPileIdentityPolicy.cs" />
+    <Compile Include="thepmong\FootingDrawingStorage.cs" />
+    <Compile Include="thepmong\FootingDrawingTheme.cs" />
+    <Compile Remove="NativeRebar\**\*.cs" />
+    <Compile Include="NativeRebar\ExistingProjectRebar.cs" />
+    <Compile Include="NativeRebar\FootingRebarProfileStore.cs" />
+    <Compile Include="NativeRebar\NativeRebarFactory.cs" />
+    <Compile Remove="Mcp\ClaudeMcpCommand.cs" />
+    <Compile Remove="Mcp\McpServerCommand.cs" />
+    <Compile Remove="Mcp\RevitMcpExtendedActions.cs" />
+    <Compile Remove="Modules\KStruct.Slab\**\*.cs" />
+    <Page Remove="Modules\KStruct.Slab\**\*.xaml" />
+    <EmbeddedResource Remove="Modules\KStruct.Slab\**\*" />
+    <None Remove="Modules\KStruct.Slab\**\*" />
+    <Compile Remove="Modules\KStruct.Foundation\**\*.cs" />
+    <Page Remove="Modules\KStruct.Foundation\**\*.xaml" />
+    <EmbeddedResource Remove="Modules\KStruct.Foundation\**\*" />
+    <None Remove="Modules\KStruct.Foundation\**\*" />
+    <Compile Remove="Modules\KStruct.Column\**\*.cs" />
+    <Page Remove="Modules\KStruct.Column\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Beam\**\*.cs" />
+    <Page Remove="Modules\KStruct.Beam\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Other\**\*.cs" />
+    <Page Remove="Modules\KStruct.Other\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Stair\**\*.cs" />
+    <Page Remove="Modules\KStruct.Stair\**\*.xaml" />
+    <None Remove="Modules\KStruct.Stair\**\*" />
   </ItemGroup>
 
   <!-- Icon nhúng vào KStruct.dll -->
@@ -62,6 +98,7 @@
     <EmbeddedResource Include="Mcp\setup-claude.js" LogicalName="KStruct.Mcp.ClaudeSetup" />
     <EmbeddedResource Include="Mcp\revit-mcp-server.js" LogicalName="KStruct.Mcp.Proxy" />
   </ItemGroup>
+
 </Project>
 
 

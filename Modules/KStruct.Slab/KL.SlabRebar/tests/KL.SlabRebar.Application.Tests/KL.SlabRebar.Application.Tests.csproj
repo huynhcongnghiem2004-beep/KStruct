@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>KL.SlabRebar.Application.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\KL.SlabRebar.Core\KL.SlabRebar.Core.csproj" />
+    <ProjectReference Include="..\..\src\KL.SlabRebar.Application\KL.SlabRebar.Application.csproj" />
+  </ItemGroup>
+</Project>

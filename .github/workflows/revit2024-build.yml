@@ -47,10 +47,16 @@ jobs:
         run: dotnet run --project tests/ExistingProjectRebar/ExistingProjectRebar.csproj --configuration Release
       - name: Check beam rebar math, TCVN anchorage, and Excel import logic
         run: dotnet run --project tests/BeamRebarLogic/BeamRebarLogic.csproj --configuration Release
+      - name: Check stair solid analyzer and TCVN stair rebar planner
+        run: dotnet run --project tests/StairRebarLogic/StairRebarLogic.csproj --configuration Release
       - name: Check footing view range and beam intersections
         run: dotnet run --project tests/FootingDrawingMath/FootingDrawingMath.csproj --configuration Release
       - name: Check footing Detail Item formula and rotation math
         run: dotnet run --project tests/FootingPlanDetail/FootingPlanDetail.csproj --configuration Release
+      - name: Check KL.SlabRebar Core geometry, classification, and plan layout tests
+        run: dotnet run --project Modules/KStruct.Slab/KL.SlabRebar/tests/KL.SlabRebar.Core.Tests/KL.SlabRebar.Core.Tests.csproj --configuration Release
+      - name: Check KL.SlabRebar Application use-cases and BBS XLSX export tests
+        run: dotnet run --project Modules/KStruct.Slab/KL.SlabRebar/tests/KL.SlabRebar.Application.Tests/KL.SlabRebar.Application.Tests.csproj --configuration Release
       - name: Get pinned Revit 2024 compile references
         shell: pwsh
         run: |
@@ -63,7 +69,7 @@ jobs:
       - name: Build complete add-in against Revit 2024
         shell: pwsh
         run: |
-          dotnet build KStruct.csproj --configuration Release "/p:RevitInstallDir=$env:REVIT_REFERENCE_DIR" -bl:revit2024-build.binlog 2>&1 | Tee-Object -FilePath revit2024-build.log
+          dotnet build KStruct.sln --configuration Release "/p:RevitInstallDir=$env:REVIT_REFERENCE_DIR" -bl:revit2024-build.binlog 2>&1 | Tee-Object -FilePath revit2024-build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compile column WPF fixture
         shell: pwsh
@@ -74,33 +80,40 @@ jobs:
       - name: Verify Release DLL metadata and checksum
         shell: pwsh
         run: |
-          $assemblyFile = Join-Path $PWD 'bin/Release/KStruct.dll'
-          if (-not (Test-Path -LiteralPath $assemblyFile -PathType Leaf)) { throw "Missing built assembly: $assemblyFile" }
-          $assembly = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyFile)
-          if ($assembly.Name -ne 'KStruct') { throw "Unexpected assembly name: $($assembly.Name)" }
-          # AssemblyName.ProcessorArchitecture is unreliable in modern .NET.
-          # Validate the PE COFF machine field instead.
-          $stream = [System.IO.File]::OpenRead($assemblyFile)
-          try {
-            $pe = [System.Reflection.PortableExecutable.PEReader]::new($stream)
+          $expectedAssemblies = @{
+            'KStruct.dll' = 'KStruct'
+            'Modules/KStruct.Foundation.dll' = 'KStruct.Foundation'
+            'Modules/KStruct.Slab.dll' = 'KStruct.Slab'
+            'Modules/KStruct.Column.dll' = 'KStruct.Column'
+            'Modules/KStruct.Beam.dll' = 'KStruct.Beam'
+            'Modules/KStruct.Stair.dll' = 'KStruct.Stair'
+            'Modules/KStruct.Other.dll' = 'KStruct.Other'
+          }
+          $metadata = @()
+          foreach ($relativePath in $expectedAssemblies.Keys) {
+            $assemblyFile = Join-Path $PWD "bin/Release/$relativePath"
+            if (-not (Test-Path -LiteralPath $assemblyFile -PathType Leaf)) { throw "Missing built assembly: $assemblyFile" }
+            $assembly = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyFile)
+            if ($assembly.Name -ne $expectedAssemblies[$relativePath]) { throw "Unexpected assembly name in ${relativePath}: $($assembly.Name)" }
+            $stream = [System.IO.File]::OpenRead($assemblyFile)
             try {
-              $machine = $pe.PEHeaders.CoffHeader.Machine
-              if ($machine -ne [System.Reflection.PortableExecutable.Machine]::Amd64) {
-                throw "Expected x64 assembly, found PE machine $machine"
-              }
-            } finally { $pe.Dispose() }
-          } finally { $stream.Dispose() }
-          $hash = (Get-FileHash -LiteralPath $assemblyFile -Algorithm SHA256).Hash
-          $size = (Get-Item -LiteralPath $assemblyFile).Length
-          if ($size -lt 1024) { throw "Assembly unexpectedly small: $size bytes" }
-          @(
-            "Assembly: $($assembly.Name)",
-            "Version: $($assembly.Version)",
-            "Architecture: $machine",
-            "SizeBytes: $size",
-            "SHA256: $hash",
-            "Commit: $env:GITHUB_SHA"
-          ) | Set-Content -Path revit2024-artifact-metadata.txt -Encoding utf8
+              $reader = [System.IO.BinaryReader]::new($stream)
+              try {
+                $stream.Position = 0x3C
+                $peOffset = $reader.ReadInt32()
+                $stream.Position = $peOffset
+                if ($reader.ReadUInt32() -ne 0x00004550) { throw "Invalid PE signature in $relativePath" }
+                $machine = $reader.ReadUInt16()
+                if ($machine -ne 0x8664) {
+                  throw "Expected x64 assembly in $relativePath, found PE machine 0x$('{0:X4}' -f $machine)"
+                }
+              } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+            $size = (Get-Item -LiteralPath $assemblyFile).Length
+            if ($size -lt 1024) { throw "Assembly unexpectedly small: $relativePath ($size bytes)" }
+            $metadata += "Assembly: $($assembly.Name); Version: $($assembly.Version); Architecture: AMD64; SizeBytes: $size; SHA256: $((Get-FileHash -LiteralPath $assemblyFile -Algorithm SHA256).Hash)"
+          }
+          @($metadata + "Commit: $env:GITHUB_SHA") | Set-Content -Path revit2024-artifact-metadata.txt -Encoding utf8
       - name: Render real WPF create and update dialogs
         shell: pwsh
         run: |
@@ -148,5 +161,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KStruct-Revit2024
-          path: bin/Release/KStruct.dll
+          path: |
+            bin/Release/KStruct.dll
+            bin/Release/Modules/KStruct.Foundation.dll
+            bin/Release/Modules/KStruct.Slab.dll
+            bin/Release/Modules/KStruct.Column.dll
+            bin/Release/Modules/KStruct.Beam.dll
+            bin/Release/Modules/KStruct.Stair.dll
+            bin/Release/Modules/KStruct.Other.dll
           if-no-files-found: error

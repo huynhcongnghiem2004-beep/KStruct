@@ -35,7 +35,7 @@ The deployment dialog still requires the operator to save the choices once in th
 - `BS_Rebar_Detail 2D` Detail Item family for the three-row reinforcement table
 - Rebar bar, hook and shape types required by the column configuration
 
-The source-of-truth implementation is [V3DeploymentControl.xaml.cs](../ColumnRebarPro/V3/V3DeploymentControl.xaml.cs) and the generated sheet layout is [V3DrawingLayout.cs](../ColumnRebarPro/V3/V3DrawingLayout.cs).
+The source-of-truth implementation is [V3DeploymentControl.xaml.cs](../Modules/KStruct.Column/ColumnRebarPro/V3/V3DeploymentControl.xaml.cs) and the generated sheet layout is [V3DrawingLayout.cs](../Modules/KStruct.Column/ColumnRebarPro/V3/V3DrawingLayout.cs).
 
 ## Column drawing names
 

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>KL.SlabRebar.UI</RootNamespace>
+    <AssemblyName>KL.SlabRebar.UI</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Xaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\KL.SlabRebar.Core\KL.SlabRebar.Core.csproj" />
+    <ProjectReference Include="..\KL.SlabRebar.Application\KL.SlabRebar.Application.csproj" />
+  </ItemGroup>
+</Project>

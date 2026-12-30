@@ -86,23 +86,23 @@ static class Program
         var root=new DirectoryInfo(Directory.GetCurrentDirectory());
         while(root!=null&&!Directory.Exists(Path.Combine(root.FullName,".github")))root=root.Parent;
         Check(root!=null,"Locate repository for strict creation route checks");
-        foreach(var file in new[]{"ColumnRebarPro/V3/V3RebarBuilder.cs","ColumnRebarPro/V3/V3RebarSetCreator.cs",
-            "NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs","NativeRebar/CurvedBeamRebar/ReinforceHorizontalCurvedBeamsCommand.cs",
-            "NativeRebar/ReinforceLintelsCommand.cs"})
+        foreach(var file in new[]{"Modules/KStruct.Column/ColumnRebarPro/V3/V3RebarBuilder.cs","Modules/KStruct.Column/ColumnRebarPro/V3/V3RebarSetCreator.cs",
+            "Modules/KStruct.Beam/NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs","Modules/KStruct.Beam/NativeRebar/CurvedBeamRebar/ReinforceHorizontalCurvedBeamsCommand.cs",
+            "Modules/KStruct.Beam/NativeRebar/ReinforceLintelsCommand.cs"})
         {
             var source=File.ReadAllText(Path.Combine(root.FullName,file));
             foreach(var forbidden in new[]{"NativeRebarFactory.CreateFromCurves(","Rebar.CreateFromCurves(","Rebar.CreateFreeForm(doc,type,host,","RebarShape.Create("})
                 Check(!source.Contains(forbidden),file+" bypasses strict factory: "+forbidden);
-            string requiredRoute = file.StartsWith("ColumnRebarPro/V3/", StringComparison.Ordinal)
+            string requiredRoute = file.StartsWith("Modules/KStruct.Column/ColumnRebarPro/V3/", StringComparison.Ordinal)
                 ? "V3RebarShapeFactory."
-                : file == "NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs"
+                : file == "Modules/KStruct.Beam/NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs"
                     ? "CreateFromCurvesAndShape("
                     : "ExistingProjectRebar.Create(";
             Check(source.Contains(requiredRoute),file+" must use explicit existing-shape creation: "+requiredRoute);
         }
         // Guard against regression to name-only auto assignment for bent beam bars.
         var shapeSelectionSource = File.ReadAllText(Path.Combine(root.FullName,
-            "NativeRebar/BeamRebar/BeamRebarShapeSelectionWindow.cs"));
+            "Modules/KStruct.Beam/NativeRebar/BeamRebar/BeamRebarShapeSelectionWindow.cs"));
         Check(shapeSelectionSource.Contains("GetUnverifiedBentBarWarning(row, options)"),
             "Bent longitudinal bar groups must have an explicit preflight policy");
         Check(shapeSelectionSource.Contains("hasBentAnchor") &&
@@ -112,7 +112,7 @@ static class Program
             shapeSelectionSource.Contains("FindSuggestedShapeIndex(available, row.Style, null) : 0"),
             "Auto-reselect must not reassign a name-ranked straight Shape to bent bars");
         var beamSource = File.ReadAllText(Path.Combine(root.FullName,
-            "NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs"));
+            "Modules/KStruct.Beam/NativeRebar/BeamRebar/ReinforceStraightBeamsCommand.cs"));
         Check(beamSource.Contains("ResolveExistingLongitudinalShape(doc, shape, expectedStyle, type,"),
             "Longitudinal creation must use the geometry-based resolver");
         Check(beamSource.Contains("Rebar.RebarShapeMatchesCurvesAndHooks(candidate, type, normal, curves,"),
