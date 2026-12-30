@@ -1,8 +1,8 @@
 <Window x:Class="KL.SlabRebar.UI.Views.SlabRebarPlansWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="KL Slab Rebar Plans — Hồ sơ bản vẽ thép sàn" Height="680" Width="920"
-        WindowStartupLocation="CenterScreen" Background="#F4F6F9" FontFamily="Segoe UI">
+        Title="KL Slab Rebar Plans — Hồ sơ bản vẽ thép sàn" Height="700" Width="960"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource SlabWindowBg}" FontFamily="Segoe UI">
     <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -12,12 +12,18 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Border Background="#16324F" CornerRadius="6" Padding="14,10" Margin="0,0,0,10">
-            <StackPanel>
-                <TextBlock Text="KL STRUCTURE — HỒ SƠ BẢN VẼ THÉP SÀN" Foreground="White" FontWeight="Bold" FontSize="15"/>
-                <TextBlock Text="Mặt bằng BOT &amp; TOP (gộp Mũ M_17/M_17A) • Đường rải mũi tên 2 đầu + chấm giao điểm (•) • Dim Lưới 4 phía • Không đổi hình học 3D"
-                           Foreground="#CBD5E1" FontSize="11"/>
-            </StackPanel>
+        <Border Background="{DynamicResource SlabHeaderBg}" BorderBrush="{DynamicResource SlabHeaderBorder}" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+            <DockPanel>
+                <ComboBox x:Name="CbTheme" DockPanel.Dock="Right" Width="156" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <ComboBoxItem Content="Giao diện Âm bản"/>
+                    <ComboBoxItem Content="Giao diện Sáng"/>
+                </ComboBox>
+                <StackPanel>
+                    <TextBlock Text="KL STRUCTURE — HỒ SƠ BẢN VẼ THÉP SÀN" Foreground="{DynamicResource SlabHeaderTitle}" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock Text="Mặt bằng BOT &amp; TOP (gộp Mũ M_17/M_17A) • Đường rải mũi tên 2 đầu + chấm giao điểm (•) • Dim Lưới 4 phía • Không đổi hình học 3D"
+                               Foreground="{DynamicResource SlabHeaderSub}" FontSize="11"/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <Grid Grid.Row="1">
@@ -50,7 +56,7 @@
                                 <CheckBox Content="Mặt bằng Trên (-TOP)" IsChecked="{Binding IncludeTop}" Margin="0,2,14,2"/>
                                 <CheckBox Content="Thép Mũ (M_17/M_17A)" IsChecked="{Binding IncludeHat}" Margin="0,2,0,2"/>
                             </WrapPanel>
-                            <CheckBox Content="Gộp Thép Mũ chung vào mặt bằng TOP (chuẩn bản vẽ mẫu)" IsChecked="{Binding MergeHatIntoTopPlan}" FontWeight="SemiBold" Foreground="#16324F" Margin="0,5,0,2"/>
+                            <CheckBox Content="Gộp Thép Mũ chung vào mặt bằng TOP (chuẩn bản vẽ mẫu)" IsChecked="{Binding MergeHatIntoTopPlan}" FontWeight="SemiBold" Foreground="{DynamicResource SlabHeadingAccent}" Margin="0,5,0,2"/>
                             <CheckBox Content="Thể hiện lớp TOP bằng nét đứt màu tím (Dashed Magenta)" IsChecked="{Binding TopLayerDashedMagenta}" Margin="0,2"/>
                         </StackPanel>
                     </GroupBox>
@@ -84,7 +90,7 @@
 
                     <GroupBox Header="3. Đường phân bố (&lt;---•---&gt;), Tag &amp; Dim Lưới 4 phía" Padding="8">
                         <StackPanel>
-                            <CheckBox Content="Đặt family đường phân bố (Bot: Solid Line, Top: Dashed Line)" IsChecked="{Binding DrawDistributionArrowsAndDot}" FontWeight="SemiBold" Margin="0,2"/>
+                            <CheckBox Content="Đặt family đường phân bố (Bot: BS_TSLD-Solid Line, Top: BS_Symbol Top Bar Solid Line)" IsChecked="{Binding DrawDistributionArrowsAndDot}" FontWeight="SemiBold" Margin="0,2"/>
                             <CheckBox Content="Vẽ nét gập mỏ 2D ở hai đầu thanh mũ (M_17/M_17A) &amp; móc 180° (M_01)" IsChecked="{Binding Draw2DEndFolds}" Margin="0,2,0,6"/>
 
                             <Grid>
@@ -157,15 +163,15 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
-                        <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" Foreground="#16324F" Margin="0,0,0,6"/>
+                        <TextBlock Text="{Binding SummaryText}" FontWeight="SemiBold" Foreground="{DynamicResource SlabHeadingAccent}" Margin="0,0,0,6"/>
                         <ListBox Grid.Row="1" ItemsSource="{Binding PreviewLines}" FontFamily="Consolas" FontSize="11"/>
                     </Grid>
                 </GroupBox>
             </Grid>
         </Grid>
 
-        <ProgressBar Grid.Row="2" Height="8" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,8,0,4" Foreground="#B45309"/>
-        <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Foreground="#334155" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
+        <ProgressBar Grid.Row="2" Height="7" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}" Margin="0,8,0,4"/>
+        <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Foreground="{DynamicResource SlabTextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
         <Grid Grid.Row="4">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
@@ -175,8 +181,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="BtnPreview" Content="Xem trước" Width="105" Height="32" Margin="0,0,8,0"/>
-                <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="130" Height="32" Margin="0,0,8,0"
-                        Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
+                <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="134" Height="32" Margin="0,0,8,0"/>
                 <Button x:Name="BtnCancel" Content="Hủy / Đóng" Width="95" Height="32" IsCancel="True"/>
             </StackPanel>
         </Grid>

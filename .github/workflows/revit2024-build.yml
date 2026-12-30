@@ -47,6 +47,8 @@ jobs:
         run: dotnet run --project tests/ExistingProjectRebar/ExistingProjectRebar.csproj --configuration Release
       - name: Check beam rebar math, TCVN anchorage, and Excel import logic
         run: dotnet run --project tests/BeamRebarLogic/BeamRebarLogic.csproj --configuration Release
+      - name: Check stair solid analyzer and TCVN stair rebar planner
+        run: dotnet run --project tests/StairRebarLogic/StairRebarLogic.csproj --configuration Release
       - name: Check footing view range and beam intersections
         run: dotnet run --project tests/FootingDrawingMath/FootingDrawingMath.csproj --configuration Release
       - name: Check footing Detail Item formula and rotation math
@@ -80,6 +82,8 @@ jobs:
         run: |
           $assemblyFile = Join-Path $PWD 'bin/Release/KStruct.dll'
           if (-not (Test-Path -LiteralPath $assemblyFile -PathType Leaf)) { throw "Missing built assembly: $assemblyFile" }
+          $stairAssemblyFile = Join-Path $PWD 'bin/Release/KStruct.StairRebar.dll'
+          if (-not (Test-Path -LiteralPath $stairAssemblyFile -PathType Leaf)) { throw "Missing built assembly: $stairAssemblyFile" }
           $assembly = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyFile)
           if ($assembly.Name -ne 'KStruct') { throw "Unexpected assembly name: $($assembly.Name)" }
           # AssemblyName.ProcessorArchitecture is unreliable in modern .NET.

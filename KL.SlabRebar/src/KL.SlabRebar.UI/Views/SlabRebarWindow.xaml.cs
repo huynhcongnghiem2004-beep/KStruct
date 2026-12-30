@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using KL.SlabRebar.Core.Models;
 using KL.SlabRebar.Core.Shapes;
+using KL.SlabRebar.UI.Themes;
 using KL.SlabRebar.UI.ViewModels;
 
 namespace KL.SlabRebar.UI.Views
@@ -17,9 +18,16 @@ namespace KL.SlabRebar.UI.Views
         public event Action DetectPanelsRequested;
         public event Action ReviewRequested;
 
+        private bool _isDark;
+
         public SlabRebarWindow(SlabRebarViewModel viewModel)
         {
+            _isDark = SlabModernTheme.LoadIsDark();
+            SlabModernTheme.Apply(this, _isDark);
+
             WpfHotReloadHelper.LoadComponentSafe(this, "views/slabrebarwindow.baml", InitializeComponent);
+            SlabModernTheme.Apply(this, _isDark);
+
             ViewModel = viewModel ?? new SlabRebarViewModel();
             DataContext = ViewModel;
 
@@ -31,6 +39,22 @@ namespace KL.SlabRebar.UI.Views
             ShapeCanvas = (Canvas)FindName("ShapeCanvas");
             SectionCanvas = (Canvas)FindName("SectionCanvas");
             PlanCanvas = (Canvas)FindName("PlanCanvas");
+            var cbTheme = FindName("CbTheme") as ComboBox;
+
+            SlabModernTheme.StylePrimaryButton(BtnCreate);
+            SlabModernTheme.StylePrimaryButton(BtnDetectPanels);
+
+            if (cbTheme != null)
+            {
+                cbTheme.SelectedIndex = _isDark ? 0 : 1;
+                cbTheme.SelectionChanged += (_, __) =>
+                {
+                    _isDark = cbTheme.SelectedIndex == 0;
+                    SlabModernTheme.ApplyPalette(Resources, _isDark);
+                    SlabModernTheme.SaveIsDark(_isDark);
+                    RedrawAll();
+                };
+            }
 
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
             BtnCreate.Click += (_, __) => CreateRequested?.Invoke();
@@ -58,8 +82,14 @@ namespace KL.SlabRebar.UI.Views
 
             var def = ShapeCatalog.Get(ViewModel.SelectedShape);
             bool isTop = def.DefaultPosition == BarPosition.Top;
-            var barColor = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
-            var extColor = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+            string topHex = _isDark ? "#F472B6" : "#DC2626";
+            string botHex = _isDark ? "#38BDF8" : "#2563EB";
+            string extHex = _isDark ? "#FBBF24" : "#B45309";
+            string inkHex = _isDark ? "#E2E8F0" : "#1E293B";
+            string headHex = _isDark ? "#F8FAFC" : "#16324F";
+
+            var barColor = SlabModernTheme.BrushFromHex(isTop ? topHex : botHex);
+            var extColor = SlabModernTheme.BrushFromHex(extHex);
 
             double x0 = 56, x1 = w - 56;
             double yBar = isTop ? 36 : h - 36;
@@ -72,7 +102,6 @@ namespace KL.SlabRebar.UI.Views
             // L1 / L2 legs or M_01 180-deg folded-back hooks
             if (def.UsesHook)
             {
-                // Draw exact M_01 profile: horizontal bar with 180-deg semicircular hooks folded back inward.
                 double r = 7.0;
                 double returnLen = 28.0;
                 var leftArc = new Path
@@ -89,41 +118,40 @@ namespace KL.SlabRebar.UI.Views
                 };
                 ShapeCanvas.Children.Add(leftArc);
                 ShapeCanvas.Children.Add(rightArc);
-                AddText(ShapeCanvas, "Móc 180°", x0 - 10, yBar - 30, "#1E293B", 9.5);
-                AddText(ShapeCanvas, "Móc 180°", x1 - 36, yBar - 30, "#1E293B", 9.5);
+                AddText(ShapeCanvas, "Móc 180°", x0 - 10, yBar - 30, inkHex, 9.5);
+                AddText(ShapeCanvas, "Móc 180°", x1 - 36, yBar - 30, inkHex, 9.5);
             }
             else if (def.UsesL1L2)
             {
                 if (ViewModel.L1Mm > 0)
                 {
                     AddLine(ShapeCanvas, x0, yBar, x0, yBar + legDir * legPx, barColor, 3.0);
-                    AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, "#1E293B", 10);
+                    AddText(ShapeCanvas, $"L1={ViewModel.L1Mm:0}", x0 - 44, yBar + legDir * 12, inkHex, 10);
                 }
                 if (ViewModel.L2Mm > 0)
                 {
                     AddLine(ShapeCanvas, x1, yBar, x1, yBar + legDir * legPx, barColor, 3.0);
-                    AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, "#1E293B", 10);
+                    AddText(ShapeCanvas, $"L2={ViewModel.L2Mm:0}", x1 + 6, yBar + legDir * 12, inkHex, 10);
                 }
             }
 
-            // Extensions EL1 / EL2
             if (def.UsesEL1)
             {
                 AddLine(ShapeCanvas, x0 - 26, yBar, x0, yBar, extColor, 2.5, dashed: true);
-                AddText(ShapeCanvas, $"EL1={ViewModel.EL1Mm:0}", x0 - 40, yBar - 18, "#B45309", 9.5);
+                AddText(ShapeCanvas, $"EL1={ViewModel.EL1Mm:0}", x0 - 40, yBar - 18, extHex, 9.5);
             }
             if (def.UsesEL2)
             {
                 AddLine(ShapeCanvas, x1, yBar, x1 + 26, yBar, extColor, 2.5, dashed: true);
-                AddText(ShapeCanvas, $"EL2={ViewModel.EL2Mm:0}", x1 - 4, yBar - 18, "#B45309", 9.5);
+                AddText(ShapeCanvas, $"EL2={ViewModel.EL2Mm:0}", x1 - 4, yBar - 18, extHex, 9.5);
             }
 
             string projShape = string.IsNullOrWhiteSpace(ViewModel.SelectedProjectRebarShape)
                 ? ""
                 : $" [{ViewModel.SelectedProjectRebarShape}]";
-            AddText(ShapeCanvas, $"{def.DisplayNameVi}{projShape} — Ø{ViewModel.DiameterMm:0}a{ViewModel.SpacingMm:0}", 12, 6, "#16324F", 10.5, bold: true);
+            AddText(ShapeCanvas, $"{def.DisplayNameVi}{projShape} — Ø{ViewModel.DiameterMm:0}a{ViewModel.SpacingMm:0}", 12, 6, headHex, 10.5, bold: true);
             string posBadge = isTop ? "LỚP TRÊN (TOP)" : "LỚP DƯỚI (BOTTOM)";
-            AddText(ShapeCanvas, posBadge, w - 120, h - 18, isTop ? "#DC2626" : "#2563EB", 9.5, bold: true);
+            AddText(ShapeCanvas, posBadge, w - 120, h - 18, isTop ? topHex : botHex, 9.5, bold: true);
         }
 
         private void DrawSectionSimulation()
@@ -136,13 +164,12 @@ namespace KL.SlabRebar.UI.Views
             double slabW = w - padX * 2;
             double slabH = h - padY * 2 - 12;
 
-            // Concrete slab box
             var concrete = new Rectangle
             {
                 Width = slabW,
                 Height = slabH,
-                Fill = new SolidColorBrush(Color.FromRgb(226, 232, 240)),
-                Stroke = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                Fill = SlabModernTheme.BrushFromHex(_isDark ? "#1E293B" : "#E2E8F0"),
+                Stroke = SlabModernTheme.BrushFromHex(_isDark ? "#CBD5E1" : "#475569"),
                 StrokeThickness = 1.5
             };
             Canvas.SetLeft(concrete, padX);
@@ -150,18 +177,17 @@ namespace KL.SlabRebar.UI.Views
             SectionCanvas.Children.Add(concrete);
 
             bool isTop = ViewModel.SelectedPosition == BarPosition.Top;
-            var mainBrush = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
-            var yBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+            var mainBrush = SlabModernTheme.BrushFromHex(isTop ? (_isDark ? "#F472B6" : "#DC2626") : (_isDark ? "#38BDF8" : "#2563EB"));
+            string yHex = _isDark ? "#34D399" : "#059669";
+            var yBrush = SlabModernTheme.BrushFromHex(yHex);
 
             double coverPx = Math.Max(10, Math.Min(20, ViewModel.CoverBottomMm * 0.45));
             double yPrimary = isTop ? padY + coverPx : padY + slabH - coverPx;
             double ySecondary = isTop ? yPrimary + 9 : yPrimary - 9;
 
-            // Primary X bar
             if (ViewModel.DirectionOption == SlabDirectionOption.X || ViewModel.DirectionOption == SlabDirectionOption.BothXY)
                 AddLine(SectionCanvas, padX + 10, yPrimary, padX + slabW - 10, yPrimary, mainBrush, 3.0);
 
-            // Secondary Y bar dots (cross section of perpendicular bars)
             if (ViewModel.DirectionOption == SlabDirectionOption.Y || ViewModel.DirectionOption == SlabDirectionOption.BothXY)
             {
                 double dotY = ViewModel.DirectionOption == SlabDirectionOption.BothXY ? ySecondary : yPrimary;
@@ -176,8 +202,9 @@ namespace KL.SlabRebar.UI.Views
                 }
             }
 
-            AddText(SectionCanvas, $"H≈{ViewModel.PreviewSlabThicknessMm:0} mm | Cover trên/dưới: {ViewModel.CoverTopMm:0}/{ViewModel.CoverBottomMm:0} mm", padX, 4, "#334155", 9.5);
-            AddText(SectionCanvas, "X (line) • Y (chấm tròn)", padX, padY + slabH + 2, "#059669", 9.5);
+            AddText(SectionCanvas, $"H≈{ViewModel.PreviewSlabThicknessMm:0} mm | Cover trên/dưới: {ViewModel.CoverTopMm:0}/{ViewModel.CoverBottomMm:0} mm",
+                padX, 4, _isDark ? "#CBD5E1" : "#334155", 9.5);
+            AddText(SectionCanvas, "X (line) • Y (chấm tròn)", padX, padY + slabH + 2, yHex, 9.5);
         }
 
         private void DrawPlanSimulation()
@@ -194,8 +221,8 @@ namespace KL.SlabRebar.UI.Views
             {
                 Width = rw,
                 Height = rh,
-                Fill = new SolidColorBrush(Color.FromRgb(248, 250, 252)),
-                Stroke = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
+                Fill = SlabModernTheme.BrushFromHex(_isDark ? "#131C2E" : "#F8FAFC"),
+                Stroke = SlabModernTheme.BrushFromHex(_isDark ? "#CBD5E1" : "#334155"),
                 StrokeThickness = 1.5
             };
             Canvas.SetLeft(rect, padX);
@@ -206,8 +233,8 @@ namespace KL.SlabRebar.UI.Views
             bool drawY = ViewModel.DirectionOption == SlabDirectionOption.Y || ViewModel.DirectionOption == SlabDirectionOption.BothXY;
             bool isTop = ViewModel.SelectedPosition == BarPosition.Top;
 
-            var xBrush = isTop ? new SolidColorBrush(Color.FromRgb(220, 38, 38)) : new SolidColorBrush(Color.FromRgb(37, 99, 235));
-            var yBrush = new SolidColorBrush(Color.FromRgb(5, 150, 105));
+            var xBrush = SlabModernTheme.BrushFromHex(isTop ? (_isDark ? "#F472B6" : "#DC2626") : (_isDark ? "#38BDF8" : "#2563EB"));
+            var yBrush = SlabModernTheme.BrushFromHex(_isDark ? "#34D399" : "#059669");
 
             if (drawX)
             {
@@ -232,7 +259,8 @@ namespace KL.SlabRebar.UI.Views
             string dirLabel = ViewModel.DirectionOption == SlabDirectionOption.BothXY
                 ? "Phương X + Y (2 lớp không chồng)"
                 : ViewModel.DirectionOption == SlabDirectionOption.Y ? "Chỉ phương Y" : "Chỉ phương X";
-            AddText(PlanCanvas, $"{dirLabel} — a={ViewModel.SpacingMm:0} mm", padX, padY + rh + 4, "#16324F", 10, bold: true);
+            AddText(PlanCanvas, $"{dirLabel} — a={ViewModel.SpacingMm:0} mm", padX, padY + rh + 4,
+                _isDark ? "#F8FAFC" : "#16324F", 10, bold: true);
         }
 
         private static void AddLine(Canvas canvas, double x1, double y1, double x2, double y2, Brush stroke, double thickness, bool dashed = false)
