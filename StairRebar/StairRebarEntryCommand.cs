@@ -33,16 +33,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             if (uiDoc == null) return Result.Failed;
             Document doc = uiDoc.Document;
 
-            Element selected = ResolveInitialSelection(uiDoc);
-            if (selected == null)
+            List<Element> selected = ResolveInitialSelections(uiDoc);
+            if (selected.Count == 0)
             {
                 try
                 {
                     Reference picked = uiDoc.Selection.PickObject(
                         ObjectType.Element,
                         new StairElementFilter(),
-                        "Chọn cầu thang (Model In-Place Floors, Sàn nghiêng hoặc Monolithic Stair)");
-                    selected = doc.GetElement(picked);
+                        "Chọn cầu thang (Model In-Place Floors, Sàn nghiêng, Monolithic Stair hoặc quét chọn nhiều tấm trước khi chạy lệnh)");
+                    Element el = doc.GetElement(picked);
+                    if (el != null) selected.Add(el);
                 }
                 catch (Autodesk.Revit.Exceptions.OperationCanceledException)
                 {
@@ -50,13 +51,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 }
             }
 
-            if (selected == null) return Result.Cancelled;
+            if (selected.Count == 0) return Result.Cancelled;
 
             StairExtractionResult extraction = RevitStairSolidExtractor.Extract(doc, selected);
-            if (extraction.HostElement == null || extraction.Flights.Count == 0)
+            if (extraction.HostElements.Count == 0 || extraction.SystemModel == null || extraction.SystemModel.TotalComponentCount == 0)
             {
                 TaskDialog.Show("KStruct - Cốt thép cầu thang",
-                    extraction.Note ?? "Không nhận diện được vế thang BTCT có mặt đáy nghiêng từ đối tượng đã chọn.");
+                    extraction.Note ?? "Không nhận diện được vế thang, chiếu nghỉ, bản Zig-Zag hoặc thang cong BTCT từ đối tượng đã chọn.");
                 return Result.Cancelled;
             }
 
@@ -86,26 +87,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 data.Application.MainWindowHandle,
                 extraction.HostElement.Name,
                 extraction.Note,
-                extraction.Flights,
+                extraction.SystemModel,
                 barChoices);
 
             if (dialog.ShowDialog() != true || dialog.DialogOutput == null)
                 return Result.Cancelled;
 
             StairDialogResult output = dialog.DialogOutput;
-            var targetFlights = output.ApplyAllFlights
-                ? extraction.Flights
-                : extraction.Flights.Where(f => f.FlightIndex == output.SelectedFlightIndex).ToList();
+            var sysToPlan = FilterSystemModel(extraction.SystemModel, output);
 
             var planner = new StairRebarPlanner();
-            int totalCreated = 0;
-            int totalDeleted = 0;
-            int totalSections = 0;
-            int totalDims = 0;
-            int totalSpots = 0;
-            int totalTags = 0;
-            var createdViews = new List<string>();
-            var warnings = new List<string>();
+            StairSystemRebarPlan sysPlan = planner.BuildSystemPlan(sysToPlan, output.Options);
 
             ViewFamilyType detailType = output.CreateDetailSections
                 ? StairDetailSectionService.FindDefaultDetailViewType(doc)
@@ -114,31 +106,41 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 ? StairDetailSectionService.FindDefaultStairViewTemplate(doc)
                 : null;
 
+            StairRebarBuildSummary res;
+            int totalSections = 0;
+            int totalDims = 0;
+            int totalSpots = 0;
+            int totalTags = 0;
+            var createdViews = new List<string>();
+            var warnings = new List<string>();
+
             using (var tx = new Transaction(doc, "KStruct - Cốt thép cầu thang 3D & Mặt cắt"))
             {
                 tx.Start();
-                foreach (var flight in targetFlights)
+
+                res = RevitStairRebarBuilder.BuildSystemRebar(
+                    doc,
+                    extraction.HostElements,
+                    sysPlan,
+                    output.MainBarType,
+                    output.TopHatBarType,
+                    output.DistBarType,
+                    output.StepBarType,
+                    output.StringerMainBarType ?? output.MainBarType,
+                    output.DistBarType,
+                    uiDoc.ActiveView);
+
+                warnings.AddRange(res.Warnings);
+
+                if (output.CreateDetailSections && detailType != null)
                 {
-                    StairFlightRebarPlan plan = planner.BuildPlan(flight, output.Options);
-                    StairRebarBuildSummary res = RevitStairRebarBuilder.BuildFlightRebar(
-                        doc,
-                        extraction.HostElement,
-                        plan,
-                        output.MainBarType,
-                        output.TopHatBarType,
-                        output.DistBarType,
-                        output.StepBarType,
-                        uiDoc.ActiveView);
-
-                    totalCreated += res.CreatedRebarSets;
-                    totalDeleted += res.DeletedOldRebars;
-                    warnings.AddRange(res.Warnings);
-
-                    if (output.CreateDetailSections && detailType != null)
+                    var hostMap = extraction.HostElements.ToDictionary(h => h.Id.Value, h => h);
+                    foreach (var flight in sysToPlan.Flights)
                     {
+                        Element hostForFlight = hostMap.TryGetValue(flight.HostElementIdValue, out var hf) ? hf : extraction.HostElement;
                         StairDetailSectionResult secRes = StairDetailSectionService.CreateFlightDetailSection(
                             doc,
-                            extraction.HostElement,
+                            hostForFlight,
                             flight,
                             detailType,
                             viewTemplate);
@@ -154,12 +156,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                         warnings.AddRange(secRes.Warnings);
                     }
                 }
+
                 tx.Commit();
             }
 
-            string summary = $"Đã tạo {totalCreated} nhóm Rebar Set cho {targetFlights.Count} vế thang trên '{extraction.HostElement.Name}'.";
-            if (totalDeleted > 0)
-                summary += $"\nĐã thay thế {totalDeleted} nhóm thép cũ của các vế tương ứng.";
+            string summary = $"Đã tạo {res.CreatedRebarSets} nhóm Rebar ({res.CreatedFreeFormSets} nhóm FreeForm/Biến thiên) cho hệ thang trên '{extraction.HostElement.Name}'.";
+            if (res.DeletedOldRebars > 0)
+                summary += $"\nĐã thay thế {res.DeletedOldRebars} nhóm thép cũ của cầu thang.";
             if (totalSections > 0)
                 summary += $"\nĐã tạo {totalSections} mặt cắt Detail ({string.Join(", ", createdViews)}): {totalDims} Dim, {totalSpots} Cao độ, {totalTags} Tag thép.";
             if (warnings.Count > 0)
@@ -169,16 +172,32 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             return Result.Succeeded;
         }
 
-        private static Element ResolveInitialSelection(UIDocument uiDoc)
+        private static StairSystemModel FilterSystemModel(StairSystemModel source, StairDialogResult output)
+        {
+            if (output.ApplyAllFlights)
+                return source;
+
+            var filtered = new StairSystemModel();
+            filtered.HostElementIds.AddRange(source.HostElementIds);
+            filtered.Supports.AddRange(source.Supports);
+            filtered.Meshes.AddRange(source.Meshes);
+            filtered.Flights.AddRange(source.Flights.Where(f => f.FlightIndex == output.SelectedFlightIndex));
+            filtered.ZigZagFlights.AddRange(source.ZigZagFlights);
+            filtered.CurvedFlights.AddRange(source.CurvedFlights);
+            return filtered;
+        }
+
+        private static List<Element> ResolveInitialSelections(UIDocument uiDoc)
         {
             var filter = new StairElementFilter();
+            var list = new List<Element>();
             foreach (ElementId id in uiDoc.Selection.GetElementIds())
             {
                 Element el = uiDoc.Document.GetElement(id);
                 if (filter.AllowElement(el))
-                    return el;
+                    list.Add(el);
             }
-            return null;
+            return list;
         }
     }
 }

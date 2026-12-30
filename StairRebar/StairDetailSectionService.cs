@@ -99,6 +99,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             t.BasisZ = viewDir;
             box.Transform = t;
 
+            string desiredName = SanitizeViewName($"MC THANG - {host.Name} - VẾ {flight.FlightIndex}");
+            var existingView = new FilteredElementCollector(doc)
+                .OfClass(typeof(ViewSection))
+                .Cast<ViewSection>()
+                .FirstOrDefault(v => string.Equals(v.Name, desiredName, StringComparison.OrdinalIgnoreCase));
+
+            if (existingView != null && doc.ActiveView?.Id != existingView.Id)
+            {
+                try { doc.Delete(existingView.Id); } catch { }
+            }
+
             ViewSection section = ViewSection.CreateDetail(doc, detailType.Id, box);
             if (section == null)
             {
@@ -106,7 +117,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 return res;
             }
 
-            section.Name = BuildUniqueViewName(doc, $"MC THANG - {host.Name} - VẾ {flight.FlightIndex}");
+            section.Name = BuildUniqueViewName(doc, desiredName);
 
             if (viewTemplate != null)
             {
@@ -140,13 +151,18 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             return res;
         }
 
+        private static string SanitizeViewName(string raw)
+        {
+            return raw.Replace(':', '-').Replace('/', '-').Replace('{', '(').Replace('}', ')');
+        }
+
         private static string BuildUniqueViewName(Document doc, string baseName)
         {
             var existing = new HashSet<string>(
                 new FilteredElementCollector(doc).OfClass(typeof(View)).Cast<View>().Select(v => v.Name),
                 StringComparer.OrdinalIgnoreCase);
 
-            string clean = baseName.Replace(':', '-').Replace('/', '-');
+            string clean = SanitizeViewName(baseName);
             if (!existing.Contains(clean)) return clean;
 
             for (int i = 2; i < 100; i++)
