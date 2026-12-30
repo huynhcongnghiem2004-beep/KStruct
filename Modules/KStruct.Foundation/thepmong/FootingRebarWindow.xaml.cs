@@ -20,6 +20,7 @@ namespace SDK_HD.KStruct.FootingRebar
         private Point _lastPanPoint;
         private bool _isPanning = false;
         private bool _initializingTheme;
+        private bool _isCanvasDark;
 
         private static string ThemePreferencePath => System.IO.Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -29,11 +30,11 @@ namespace SDK_HD.KStruct.FootingRebar
         {
             try
             {
-                if (!File.Exists(ThemePreferencePath)) return false;
+                if (!File.Exists(ThemePreferencePath)) return true;
                 return File.ReadAllText(ThemePreferencePath).Trim()
                     .Equals("Dark", StringComparison.OrdinalIgnoreCase);
             }
-            catch { return false; }
+            catch { return true; }
         }
 
         private static void SaveThemeIsDark(bool dark)
@@ -54,8 +55,12 @@ namespace SDK_HD.KStruct.FootingRebar
             InitializeComponent();
             _initializingTheme = true;
             bool savedDark = LoadSavedThemeIsDark();
+            _isCanvasDark = savedDark;
             if (CboTheme != null) CboTheme.SelectedIndex = savedDark ? 1 : 0;
             ApplyThemePalette(savedDark);
+            ChkCanvasDark.IsChecked = savedDark;
+            ChkCanvasDark.Checked += OnCanvasThemeChanged;
+            ChkCanvasDark.Unchecked += OnCanvasThemeChanged;
             _initializingTheme = false;
             _model = model;
             Rect workArea = SystemParameters.WorkArea;
@@ -118,31 +123,46 @@ namespace SDK_HD.KStruct.FootingRebar
         {
             if (!(sender is ComboBox selector)) return;
             bool dark = selector.SelectedIndex == 1;
+            _isCanvasDark = dark;
             ApplyThemePalette(dark);
+            if (ChkCanvasDark != null) ChkCanvasDark.IsChecked = dark;
             if (!_initializingTheme && IsLoaded)
                 SaveThemeIsDark(dark);
+        }
+
+        private void OnCanvasThemeChanged(object sender, RoutedEventArgs e)
+        {
+            if (ChkCanvasDark == null) return;
+            _isCanvasDark = ChkCanvasDark.IsChecked == true;
+            Resources["ThemeCanvasBg"] = new SolidColorBrush(_isCanvasDark
+                ? Color.FromRgb(9, 14, 26)
+                : Color.FromRgb(250, 252, 255));
+            Resources["ThemeCanvasLabel"] = new SolidColorBrush(_isCanvasDark
+                ? Color.FromRgb(203, 213, 225)
+                : Color.FromRgb(51, 65, 85));
+            if (IsLoaded) RenderPreview();
         }
 
         private void ApplyThemePalette(bool dark)
         {
             var palette = dark
                 ? new Dictionary<string, string> {
-                { "ThemeWindow", "#111827" },
-                { "ThemeCard", "#1F2937" },
+                { "ThemeWindow", "#0B1120" },
+                { "ThemeCard", "#131C2E" },
                 { "ThemeStrong", "#F1F5F9" },
                 { "ThemeText", "#E2E8F0" },
                 { "ThemeMuted", "#CBD5E1" },
                 { "ThemeSubtle", "#CBD5E1" },
-                { "ThemeBorder", "#475569" },
-                { "ThemeInputBorder", "#64748B" },
-                { "ThemeSurface", "#334155" },
-                { "ThemeReadOnly", "#334155" },
-                { "ThemeBlueSurface", "#263B59" },
-                { "ThemeBadge", "#263B59" },
-                { "ThemeInfo", "#24364F" },
-                { "ThemeInfoIcon", "#334E73" },
-                { "ThemeBlueText", "#A9C8FF" },
-                { "ThemeBlueHeading", "#A9C8FF" },
+                { "ThemeBorder", "#24324A" },
+                { "ThemeInputBorder", "#334155" },
+                { "ThemeSurface", "#17233A" },
+                { "ThemeReadOnly", "#17233A" },
+                { "ThemeBlueSurface", "#1E3A5F" },
+                { "ThemeBadge", "#1E3A5F" },
+                { "ThemeInfo", "#17233A" },
+                { "ThemeInfoIcon", "#1E3A5F" },
+                { "ThemeBlueText", "#BAE6FD" },
+                { "ThemeBlueHeading", "#38BDF8" },
                 { "ThemeWarnSurface", "#3B2F1E" },
                 { "ThemeWarnHeading", "#FBBF24" } }
                 : new Dictionary<string, string> {
@@ -166,6 +186,12 @@ namespace SDK_HD.KStruct.FootingRebar
                 { "ThemeWarnHeading", "#926118" } };
             foreach (var entry in palette)
                 Resources[entry.Key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(entry.Value));
+            Resources["ThemeCanvasBg"] = new SolidColorBrush(_isCanvasDark
+                ? Color.FromRgb(9, 14, 26)
+                : Color.FromRgb(250, 252, 255));
+            Resources["ThemeCanvasLabel"] = new SolidColorBrush(_isCanvasDark
+                ? Color.FromRgb(203, 213, 225)
+                : Color.FromRgb(51, 65, 85));
         }
 
         private void OnFootingTypeChanged(object sender, SelectionChangedEventArgs e)
@@ -233,6 +259,9 @@ namespace SDK_HD.KStruct.FootingRebar
 
         private static string LayoutInput(double value, SpacingMode mode) =>
             mode == SpacingMode.FixedNumber ? $"n={value:0}" : $"a{value:0.#}";
+
+        private Brush CanvasColor(Color light, Color dark) =>
+            new SolidColorBrush(_isCanvasDark ? dark : light);
 
         private void OnParameterChanged(object sender, RoutedEventArgs e)
         {
@@ -335,9 +364,9 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Width = Math.Max(10, pW * scale),
                             Height = (pileEmbedDepth + pileVisibleH) * scale,
-                            Stroke = new SolidColorBrush(Color.FromRgb(2, 132, 199)),
+                            Stroke = CanvasColor(Color.FromRgb(2, 132, 199), Color.FromRgb(56, 189, 248)),
                             StrokeThickness = 1.5,
-                            Fill = new SolidColorBrush(Color.FromArgb(50, 56, 189, 248))
+                            Fill = CanvasColor(Color.FromArgb(50, 56, 189, 248), Color.FromArgb(55, 56, 189, 248))
                         };
                         Canvas.SetLeft(pileRect, ToCanvasX(leftMm));
                         Canvas.SetTop(pileRect, ToCanvasZ(pileEmbedDepth));
@@ -350,7 +379,7 @@ namespace SDK_HD.KStruct.FootingRebar
                             Y1 = ToCanvasZ(pileEmbedDepth + 25),
                             X2 = ToCanvasX(pX),
                             Y2 = ToCanvasZ(-pileVisibleH - 15),
-                            Stroke = new SolidColorBrush(Color.FromRgb(14, 165, 233)),
+                            Stroke = CanvasColor(Color.FromRgb(14, 165, 233), Color.FromRgb(125, 211, 252)),
                             StrokeThickness = 1,
                             StrokeDashArray = new DoubleCollection { 6, 2, 2, 2 }
                         };
@@ -361,7 +390,7 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Text = $"Cọc Ø{pW:0}",
                             FontSize = 9,
-                            Foreground = new SolidColorBrush(Color.FromRgb(3, 105, 161)),
+                            Foreground = CanvasColor(Color.FromRgb(3, 105, 161), Color.FromRgb(125, 211, 252)),
                             FontWeight = FontWeights.SemiBold
                         };
                         Canvas.SetLeft(pileText, ToCanvasX(pX) - 20);
@@ -379,10 +408,10 @@ namespace SDK_HD.KStruct.FootingRebar
                     {
                         Width = (_model.LengthX + 2 * leanOverhang) * scale,
                         Height = leanH * scale,
-                        Stroke = Brushes.Goldenrod,
+                        Stroke = CanvasColor(Color.FromRgb(184, 134, 11), Color.FromRgb(251, 191, 36)),
                         StrokeDashArray = new DoubleCollection { 3, 2 },
                         StrokeThickness = 1.5,
-                        Fill = new SolidColorBrush(Color.FromArgb(50, 255, 193, 7))
+                        Fill = CanvasColor(Color.FromArgb(50, 255, 193, 7), Color.FromArgb(45, 251, 191, 36))
                     };
                     Canvas.SetLeft(leanRect, ToCanvasX(-leanOverhang));
                     Canvas.SetTop(leanRect, ToCanvasZ(0));
@@ -394,9 +423,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     Width = _model.LengthX * scale,
                     Height = _model.Height * scale,
-                    Stroke = Brushes.Black,
+                    Stroke = CanvasColor(Color.FromRgb(15, 23, 42), Color.FromRgb(203, 213, 225)),
                     StrokeThickness = 2,
-                    Fill = new SolidColorBrush(Color.FromRgb(242, 244, 247))
+                    Fill = CanvasColor(Color.FromRgb(242, 244, 247), Color.FromRgb(23, 35, 58))
                 };
                 Canvas.SetLeft(footingRect, ToCanvasX(0));
                 Canvas.SetTop(footingRect, ToCanvasZ(_model.Height));
@@ -407,7 +436,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     Width = Math.Max(0, (_model.LengthX - 2 * cover.Side) * scale),
                     Height = Math.Max(0, (_model.Height - cover.Bottom - cover.Top) * scale),
-                    Stroke = Brushes.LightGray,
+                    Stroke = CanvasColor(Color.FromRgb(211, 211, 211), Color.FromRgb(100, 116, 139)),
                     StrokeDashArray = new DoubleCollection { 4, 3 },
                     StrokeThickness = 1
                 };
@@ -421,7 +450,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     var polyline = new Polyline
                     {
-                        Stroke = Brushes.RoyalBlue,
+                        Stroke = CanvasColor(Color.FromRgb(65, 105, 225), Color.FromRgb(96, 165, 250)),
                         StrokeThickness = Math.Max(2.5, setX.Diameter * scale),
                         StrokeLineJoin = PenLineJoin.Round
                     };
@@ -433,7 +462,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     // Tag Thép đáy X
                     string tagX = $"Đáy X: Ø{setX.Diameter:0.#} {LayoutInput(full.Bottom.AlongX.Spacing, full.Bottom.AlongX.Mode)}";
-                    DrawLeaderTag(ToCanvasX(_model.LengthX * 0.3), ToCanvasZ(cover.Bottom), -35, -45, tagX, Brushes.RoyalBlue);
+                    DrawLeaderTag(ToCanvasX(_model.LengthX * 0.3), ToCanvasZ(cover.Bottom), -35, -45, tagX,
+                        CanvasColor(Color.FromRgb(65, 105, 225), Color.FromRgb(96, 165, 250)));
                 }
 
                 // 6. Vẽ Thép đáy phương Y (Bottom-Y - Chấm tròn Red)
@@ -457,8 +487,8 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Width = radiusPx * 2,
                             Height = radiusPx * 2,
-                            Fill = Brushes.Crimson,
-                            Stroke = Brushes.DarkRed,
+                            Fill = CanvasColor(Color.FromRgb(220, 20, 60), Color.FromRgb(251, 113, 133)),
+                            Stroke = CanvasColor(Color.FromRgb(139, 0, 0), Color.FromRgb(190, 24, 93)),
                             StrokeThickness = 1
                         };
                         Canvas.SetLeft(circle, ToCanvasX(xMm) - radiusPx);
@@ -476,7 +506,8 @@ namespace SDK_HD.KStruct.FootingRebar
                     if (count > 0)
                     {
                         string tagY = $"Đáy Y: Ø{setY.Diameter:0.#} {LayoutInput(full.Bottom.AlongY.Spacing, full.Bottom.AlongY.Mode)}";
-                        DrawLeaderTag(tagDotX, tagDotZ, 35, -35, tagY, Brushes.Crimson);
+                        DrawLeaderTag(tagDotX, tagDotZ, 35, -35, tagY,
+                            CanvasColor(Color.FromRgb(220, 20, 60), Color.FromRgb(251, 113, 133)));
                     }
                 }
 
@@ -486,7 +517,7 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     var polyline = new Polyline
                     {
-                        Stroke = Brushes.DarkOrange,
+                        Stroke = CanvasColor(Color.FromRgb(255, 140, 0), Color.FromRgb(253, 186, 116)),
                         StrokeThickness = Math.Max(2, setTopX.Diameter * scale),
                         StrokeLineJoin = PenLineJoin.Round
                     };
@@ -498,7 +529,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                     // Tag Thép trên
                     string tagTop = $"Thép trên: Ø{setTopX.Diameter:0.#} {LayoutInput(full.Top.AlongX.Spacing, full.Top.AlongX.Mode)}";
-                    DrawLeaderTag(ToCanvasX(_model.LengthX * 0.65), ToCanvasZ(_model.Height - cover.Top), 40, -35, tagTop, Brushes.DarkOrange);
+                    DrawLeaderTag(ToCanvasX(_model.LengthX * 0.65), ToCanvasZ(_model.Height - cover.Top), 40, -35, tagTop,
+                        CanvasColor(Color.FromRgb(255, 140, 0), Color.FromRgb(253, 186, 116)));
                 }
 
                 var setTopY = plan.Sets.FirstOrDefault(s => s.Name == "Top-Y");
@@ -518,8 +550,8 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Width = radiusPx * 2,
                             Height = radiusPx * 2,
-                            Fill = Brushes.DarkOrange,
-                            Stroke = Brushes.OrangeRed,
+                            Fill = CanvasColor(Color.FromRgb(255, 140, 0), Color.FromRgb(253, 186, 116)),
+                            Stroke = CanvasColor(Color.FromRgb(255, 69, 0), Color.FromRgb(251, 146, 60)),
                             StrokeThickness = 1
                         };
                         Canvas.SetLeft(circle, ToCanvasX(xMm) - radiusPx);
@@ -543,8 +575,8 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Width = tieRadius * 2,
                             Height = tieRadius * 2,
-                            Fill = Brushes.Purple,
-                            Stroke = Brushes.Indigo,
+                            Fill = CanvasColor(Color.FromRgb(128, 0, 128), Color.FromRgb(192, 132, 252)),
+                            Stroke = CanvasColor(Color.FromRgb(75, 0, 130), Color.FromRgb(167, 139, 250)),
                             StrokeThickness = 1
                         };
                         Canvas.SetLeft(dotLeft, ToCanvasX(leftX) - tieRadius);
@@ -555,8 +587,8 @@ namespace SDK_HD.KStruct.FootingRebar
                         {
                             Width = tieRadius * 2,
                             Height = tieRadius * 2,
-                            Fill = Brushes.Purple,
-                            Stroke = Brushes.Indigo,
+                            Fill = CanvasColor(Color.FromRgb(128, 0, 128), Color.FromRgb(192, 132, 252)),
+                            Stroke = CanvasColor(Color.FromRgb(75, 0, 130), Color.FromRgb(167, 139, 250)),
                             StrokeThickness = 1
                         };
                         Canvas.SetLeft(dotRight, ToCanvasX(rightX) - tieRadius);
@@ -624,9 +656,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     Width = _model.LengthX * scale,
                     Height = _model.Height * scale,
-                    Stroke = new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+                    Stroke = CanvasColor(Color.FromRgb(185, 28, 28), Color.FromRgb(248, 113, 113)),
                     StrokeThickness = 2,
-                    Fill = new SolidColorBrush(Color.FromRgb(254, 242, 242))
+                    Fill = CanvasColor(Color.FromRgb(254, 242, 242), Color.FromRgb(69, 26, 26))
                 };
                 Canvas.SetLeft(footingRect, ToCanvasX(0));
                 Canvas.SetTop(footingRect, ToCanvasZ(_model.Height));
@@ -636,8 +668,8 @@ namespace SDK_HD.KStruct.FootingRebar
 
                 var warn = new Border
                 {
-                    Background = new SolidColorBrush(Color.FromRgb(255, 247, 237)),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(234, 88, 12)),
+                    Background = CanvasColor(Color.FromRgb(255, 247, 237), Color.FromRgb(67, 33, 17)),
+                    BorderBrush = CanvasColor(Color.FromRgb(234, 88, 12), Color.FromRgb(251, 146, 60)),
                     BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(5),
                     Padding = new Thickness(8, 5, 8, 5),
@@ -648,7 +680,7 @@ namespace SDK_HD.KStruct.FootingRebar
                         TextWrapping = TextWrapping.Wrap,
                         FontSize = 11.5,
                         FontWeight = FontWeights.SemiBold,
-                        Foreground = new SolidColorBrush(Color.FromRgb(154, 52, 18))
+                        Foreground = CanvasColor(Color.FromRgb(154, 52, 18), Color.FromRgb(253, 186, 116))
                     }
                 };
                 Canvas.SetLeft(warn, 50);
@@ -671,9 +703,9 @@ namespace SDK_HD.KStruct.FootingRebar
                 {
                     Width = _model.LengthX * pScale,
                     Height = _model.WidthY * pScale,
-                    Stroke = new SolidColorBrush(Color.FromRgb(185, 28, 28)),
+                    Stroke = CanvasColor(Color.FromRgb(185, 28, 28), Color.FromRgb(248, 113, 113)),
                     StrokeThickness = 2,
-                    Fill = new SolidColorBrush(Color.FromRgb(254, 242, 242))
+                    Fill = CanvasColor(Color.FromRgb(254, 242, 242), Color.FromRgb(69, 26, 26))
                 };
                 Canvas.SetLeft(outline, pLeft);
                 Canvas.SetTop(outline, pTop);
@@ -693,14 +725,16 @@ namespace SDK_HD.KStruct.FootingRebar
             double X(double x) => left + x * scale;
             double Y(double y) => top + (_model.WidthY - y) * scale;
             var outline = new Rectangle { Width = _model.LengthX * scale, Height = _model.WidthY * scale,
-                Stroke = Brushes.Black, StrokeThickness = 2, Fill = new SolidColorBrush(Color.FromRgb(242, 244, 247)) };
+                Stroke = CanvasColor(Color.FromRgb(15, 23, 42), Color.FromRgb(203, 213, 225)),
+                StrokeThickness = 2, Fill = CanvasColor(Color.FromRgb(242, 244, 247), Color.FromRgb(23, 35, 58)) };
             Canvas.SetLeft(outline, left); Canvas.SetTop(outline, top); PreviewCanvas.Children.Add(outline);
 
             foreach (var pile in _model.Piles ?? Enumerable.Empty<PileInfo>())
             {
                 double size = pile.DiameterOrWidth * scale;
                 Shape shape = pile.IsRound ? (Shape)new Ellipse() : new Rectangle();
-                shape.Width = size; shape.Height = size; shape.Stroke = Brushes.SteelBlue;
+                shape.Width = size; shape.Height = size;
+                shape.Stroke = CanvasColor(Color.FromRgb(70, 130, 180), Color.FromRgb(125, 211, 252));
                 shape.StrokeDashArray = new DoubleCollection { 4, 3 };
                 Canvas.SetLeft(shape, X(pile.CenterX) - size / 2); Canvas.SetTop(shape, Y(pile.CenterY) - size / 2);
                 PreviewCanvas.Children.Add(shape);
@@ -708,8 +742,13 @@ namespace SDK_HD.KStruct.FootingRebar
 
             foreach (var set in plan.Sets)
             {
-                Brush color = set.Name == "Bottom-X" ? Brushes.RoyalBlue : set.Name == "Bottom-Y" ? Brushes.Crimson :
-                              set.IsStirrup ? Brushes.Purple : Brushes.DarkOrange;
+                Brush color = set.Name == "Bottom-X"
+                    ? CanvasColor(Color.FromRgb(65, 105, 225), Color.FromRgb(96, 165, 250))
+                    : set.Name == "Bottom-Y"
+                        ? CanvasColor(Color.FromRgb(220, 20, 60), Color.FromRgb(251, 113, 133))
+                        : set.IsStirrup
+                            ? CanvasColor(Color.FromRgb(128, 0, 128), Color.FromRgb(192, 132, 252))
+                            : CanvasColor(Color.FromRgb(255, 140, 0), Color.FromRgb(253, 186, 116));
                 // Các đai có cùng hình chiếu bằng; chỉ vẽ một vòng, không chồng các cao độ.
                 var segments = set.IsStirrup ? set.Bars().Take(set.FirstBarPoints.Count - 1) : set.Bars();
                 foreach (var segment in segments)
@@ -891,7 +930,7 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 X1 = minX, Y1 = y,
                 X2 = maxX, Y2 = y,
-                Stroke = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                Stroke = CanvasColor(Color.FromRgb(71, 85, 105), Color.FromRgb(148, 163, 184)),
                 StrokeThickness = 1
             };
             PreviewCanvas.Children.Add(line);
@@ -928,7 +967,7 @@ namespace SDK_HD.KStruct.FootingRebar
             {
                 X1 = x, Y1 = minY,
                 X2 = x, Y2 = maxY,
-                Stroke = new SolidColorBrush(Color.FromRgb(71, 85, 105)),
+                Stroke = CanvasColor(Color.FromRgb(71, 85, 105), Color.FromRgb(148, 163, 184)),
                 StrokeThickness = 1
             };
             PreviewCanvas.Children.Add(line);

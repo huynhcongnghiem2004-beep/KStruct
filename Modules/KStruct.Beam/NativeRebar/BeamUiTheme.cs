@@ -13,7 +13,7 @@ namespace SDK_HD.KStruct.NativeRebar
 {
     /// <summary>
     /// Shared Light/Dark WPF theme for Beam Rebar windows, synchronized with FootingDrawingTheme
-    /// palette (#F3F6FB/#FFFFFF Light, #111827/#1F2937 Dark) and persisted preference file.
+    /// palette and persisted preference file.
     /// </summary>
     internal static class BeamUiTheme
     {
@@ -25,11 +25,11 @@ namespace SDK_HD.KStruct.NativeRebar
         {
             try
             {
-                if (!File.Exists(PreferencePath)) return false;
+                if (!File.Exists(PreferencePath)) return true;
                 string content = File.ReadAllText(PreferencePath).Trim();
                 return content.Equals("Dark", StringComparison.OrdinalIgnoreCase);
             }
-            catch { return false; }
+            catch { return true; }
         }
 
         internal static void SaveIsDark(bool dark)
@@ -50,34 +50,34 @@ namespace SDK_HD.KStruct.NativeRebar
             return b;
         }
 
-        internal static Brush CanvasBackground(bool dark) => dark ? Brush("#181E29") : Brushes.White;
+        internal static Brush CanvasBackground(bool dark) => dark ? Brush("#090E1A") : Brushes.White;
 
         internal static void ApplyPalette(ResourceDictionary resources, bool dark)
         {
             var palette = dark
                 ? new Dictionary<string, string>
                 {
-                    { "ThemeWindow", "#111827" },
-                    { "ThemeCard", "#1F2937" },
-                    { "ThemeHeaderBg", "#1E293B" },
-                    { "ThemeHeaderBorder", "#3B82F6" },
+                    { "ThemeWindow", "#0B1120" },
+                    { "ThemeCard", "#131C2E" },
+                    { "ThemeHeaderBg", "#111C33" },
+                    { "ThemeHeaderBorder", "#24324A" },
                     { "ThemeStrong", "#F1F5F9" },
                     { "ThemeText", "#E2E8F0" },
                     { "ThemeMuted", "#CBD5E1" },
                     { "ThemeSubtle", "#94A3B8" },
-                    { "ThemeBorder", "#475569" },
-                    { "ThemeInputBorder", "#64748B" },
-                    { "ThemeSurface", "#334155" },
-                    { "ThemeReadOnly", "#334155" },
-                    { "ThemeBlueSurface", "#263B59" },
-                    { "ThemeBadge", "#263B59" },
-                    { "ThemeBlueText", "#A9C8FF" },
-                    { "ThemeBlueHeading", "#93C5FD" },
-                    { "ThemeAccent", "#2563EB" },
-                    { "ThemeAccentBorder", "#3B82F6" },
-                    { "ThemeHover", "#3B4C63" },
-                    { "ThemePressed", "#475A75" },
-                    { "ThemeCanvasBg", "#181E29" }
+                    { "ThemeBorder", "#24324A" },
+                    { "ThemeInputBorder", "#334155" },
+                    { "ThemeSurface", "#17233A" },
+                    { "ThemeReadOnly", "#17233A" },
+                    { "ThemeBlueSurface", "#1E3A5F" },
+                    { "ThemeBadge", "#1E3A5F" },
+                    { "ThemeBlueText", "#BAE6FD" },
+                    { "ThemeBlueHeading", "#38BDF8" },
+                    { "ThemeAccent", "#0284C7" },
+                    { "ThemeAccentBorder", "#38BDF8" },
+                    { "ThemeHover", "#1E293B" },
+                    { "ThemePressed", "#293548" },
+                    { "ThemeCanvasBg", "#090E1A" }
                 }
                 : new Dictionary<string, string>
                 {

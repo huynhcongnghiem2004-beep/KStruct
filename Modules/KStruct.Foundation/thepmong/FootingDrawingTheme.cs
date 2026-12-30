@@ -50,11 +50,11 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             try
             {
-                if (!File.Exists(PreferencePath)) return false;
+                if (!File.Exists(PreferencePath)) return true;
                 string content = File.ReadAllText(PreferencePath).Trim();
                 return content.Equals("Dark", StringComparison.OrdinalIgnoreCase);
             }
-            catch { return false; }
+            catch { return true; }
         }
 
         internal static void SaveIsDark(bool dark)
@@ -76,26 +76,26 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var palette = dark
                 ? new Dictionary<string, string>
                 {
-                    { "ThemeWindow", "#111827" },
-                    { "ThemeCard", "#1F2937" },
+                    { "ThemeWindow", "#0B1120" },
+                    { "ThemeCard", "#131C2E" },
                     { "ThemeStrong", "#F1F5F9" },
                     { "ThemeText", "#E2E8F0" },
                     { "ThemeMuted", "#CBD5E1" },
                     { "ThemeSubtle", "#94A3B8" },
-                    { "ThemeBorder", "#475569" },
-                    { "ThemeInputBorder", "#64748B" },
-                    { "ThemeSurface", "#334155" },
-                    { "ThemeReadOnly", "#334155" },
-                    { "ThemeBlueSurface", "#263B59" },
-                    { "ThemeBadge", "#263B59" },
-                    { "ThemeInfo", "#24364F" },
-                    { "ThemeInfoIcon", "#334E73" },
-                    { "ThemeBlueText", "#A9C8FF" },
-                    { "ThemeBlueHeading", "#93C5FD" },
-                    { "ThemeAccent", "#2563EB" },
-                    { "ThemeAccentBorder", "#3B82F6" },
-                    { "ThemeHover", "#3B4C63" },
-                    { "ThemePressed", "#475A75" }
+                    { "ThemeBorder", "#24324A" },
+                    { "ThemeInputBorder", "#334155" },
+                    { "ThemeSurface", "#17233A" },
+                    { "ThemeReadOnly", "#17233A" },
+                    { "ThemeBlueSurface", "#1E3A5F" },
+                    { "ThemeBadge", "#1E3A5F" },
+                    { "ThemeInfo", "#17233A" },
+                    { "ThemeInfoIcon", "#1E3A5F" },
+                    { "ThemeBlueText", "#BAE6FD" },
+                    { "ThemeBlueHeading", "#38BDF8" },
+                    { "ThemeAccent", "#0284C7" },
+                    { "ThemeAccentBorder", "#38BDF8" },
+                    { "ThemeHover", "#1E293B" },
+                    { "ThemePressed", "#293548" }
                 }
                 : new Dictionary<string, string>
                 {
@@ -306,7 +306,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 return new FootingPreviewPalette
                 {
                     WorkspaceBg = Brush("#0F172A"),
-                    PaperBg = Brush("#181E29"),
+                    PaperBg = Brush("#090E1A"),
                     PaperBorder = Brush("#475569"),
                     SheetOuterStroke = Brush("#CBD5E1"),
                     SheetInnerStroke = Brush("#64748B"),

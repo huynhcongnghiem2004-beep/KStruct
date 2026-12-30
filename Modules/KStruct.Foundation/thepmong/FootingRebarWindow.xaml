@@ -21,6 +21,8 @@
         <SolidColorBrush x:Key="ThemeInfoIcon" Color="#DBE8FF"/>
         <SolidColorBrush x:Key="ThemeBlueText" Color="#315BA8"/>
         <SolidColorBrush x:Key="ThemeBlueHeading" Color="#1D4ED8"/>
+        <SolidColorBrush x:Key="ThemeCanvasBg" Color="#FAFCFF"/>
+        <SolidColorBrush x:Key="ThemeCanvasLabel" Color="#334155"/>
         <SolidColorBrush x:Key="ThemeWarnSurface" Color="#FFF7E8"/>
         <SolidColorBrush x:Key="ThemeWarnHeading" Color="#926118"/>
         <SolidColorBrush x:Key="Accent" Color="#2463EB"/>
@@ -294,10 +296,11 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="Xem trước bố trí thép" FontSize="17" FontWeight="SemiBold"/>
-                        <TextBlock Text="Mặt cắt và mặt bằng · Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
+                        <TextBlock Text="Review mô phỏng Revit" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="Mặt cắt và mặt bằng cập nhật theo mô hình móng · Zoom / Pan chuột" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource ThemeSubtle}" Margin="0,4,8,0"/>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                        <CheckBox x:Name="ChkCanvasDark" Content="Canvas Âm bản" IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="Đổi nền vùng review, không đổi giao diện cửa sổ"/>
                         <Button x:Name="BtnZoomOut" Content="−" Width="28" Height="28" Margin="0,0,4,0" ToolTip="Thu nhỏ (hoặc cuộn chuột lùi)" Click="OnBtnZoomOutClick" FontWeight="Bold" FontSize="14" Padding="0"/>
                         <Button x:Name="BtnZoomReset" Content="1:1" Width="36" Height="28" Margin="0,0,4,0" ToolTip="Mặc định vừa khung" Click="OnBtnZoomResetClick" FontSize="11" Padding="0"/>
                         <Button x:Name="BtnZoomIn" Content="+" Width="28" Height="28" Margin="0,0,8,0" ToolTip="Phóng to (hoặc cuộn chuột tới)" Click="OnBtnZoomInClick" FontWeight="Bold" FontSize="14" Padding="0"/>
@@ -306,7 +309,7 @@
                         </Border>
                     </StackPanel>
                 </Grid>
-                <Border Grid.Row="1" Background="#F8FAFD" BorderBrush="#EDF2F7" BorderThickness="1" CornerRadius="8" Padding="4" ClipToBounds="True">
+                <Border Grid.Row="1" Background="{DynamicResource ThemeCanvasBg}" BorderBrush="{DynamicResource ThemeInputBorder}" BorderThickness="1" CornerRadius="8" Padding="4" ClipToBounds="True">
                     <Grid x:Name="PreviewViewport" ClipToBounds="True" Background="Transparent"
                           MouseWheel="OnPreviewMouseWheel"
                           MouseDown="OnPreviewMouseDown"
@@ -315,36 +318,25 @@
                           LostMouseCapture="OnPreviewLostMouseCapture">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Viewbox x:Name="SectionFit" Grid.Column="0" Stretch="Uniform">
-                            <Canvas x:Name="SectionCanvas" Width="640" Height="420" Background="#FAFCFF">
+                            <Canvas x:Name="SectionCanvas" Width="640" Height="420" Background="{DynamicResource ThemeCanvasBg}">
                                 <Canvas.RenderTransform><TransformGroup>
                                     <ScaleTransform ScaleX="{Binding ScaleX, ElementName=CanvasScaleTransform}" ScaleY="{Binding ScaleY, ElementName=CanvasScaleTransform}"/>
                                     <TranslateTransform X="{Binding X, ElementName=CanvasTranslateTransform}" Y="{Binding Y, ElementName=CanvasTranslateTransform}"/>
                                 </TransformGroup></Canvas.RenderTransform>
                             </Canvas>
                         </Viewbox>
-                        <TextBlock Grid.Column="0" Text="MẶT CẮT" Foreground="#334155" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                        <TextBlock Grid.Column="0" Text="MẶT CẮT" Foreground="{DynamicResource ThemeCanvasLabel}" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
                         <Viewbox x:Name="PreviewFit" Grid.Column="1" Stretch="Uniform">
-                        <Canvas x:Name="PreviewCanvas" Width="640" Height="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Canvas x:Name="PreviewCanvas" Width="640" Height="420" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource ThemeCanvasBg}">
                             <Canvas.RenderTransform>
                                 <TransformGroup>
                                     <ScaleTransform x:Name="CanvasScaleTransform" ScaleX="1" ScaleY="1" />
                                     <TranslateTransform x:Name="CanvasTranslateTransform" X="0" Y="0" />
                                 </TransformGroup>
                             </Canvas.RenderTransform>
-                            <Canvas.Background>
-                                <DrawingBrush TileMode="Tile" Viewport="0,0,20,20" ViewportUnits="Absolute">
-                                    <DrawingBrush.Drawing>
-                                        <GeometryDrawing Brush="#FAFCFF">
-                                            <GeometryDrawing.Geometry>
-                                                <RectangleGeometry Rect="0,0,20,20"/>
-                                            </GeometryDrawing.Geometry>
-                                        </GeometryDrawing>
-                                    </DrawingBrush.Drawing>
-                                </DrawingBrush>
-                            </Canvas.Background>
                         </Canvas>
                         </Viewbox>
-                        <TextBlock Grid.Column="1" Text="MẶT BẰNG THÉP" Foreground="#334155" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
+                        <TextBlock Grid.Column="1" Text="MẶT BẰNG THÉP" Foreground="{DynamicResource ThemeCanvasLabel}" FontWeight="SemiBold" VerticalAlignment="Top" HorizontalAlignment="Left" IsHitTestVisible="False"/>
                     </Grid>
                 </Border>
                 <StackPanel Grid.Row="2" Margin="0,14,0,0">
