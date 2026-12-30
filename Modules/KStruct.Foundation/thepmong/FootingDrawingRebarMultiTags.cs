@@ -1,3 +1,5 @@
+extern alias ColumnModule;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -186,7 +188,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
         {
             try
             {
-                var settings = global::ColumnRebarPro.V3.V3DeploymentControl.LoadSavedSettings(doc);
+                var settings = ColumnModule::ColumnRebarPro.V3.V3DeploymentControl.LoadSavedSettings(doc);
                 var entry = settings?.Entries?.FirstOrDefault(x => x.Name == "CrossMainTag");
                 if (entry == null) return null;
                 FamilySymbol symbol = string.IsNullOrWhiteSpace(entry.UniqueId) ? null : doc.GetElement(entry.UniqueId) as FamilySymbol;
@@ -375,7 +377,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
                     XYZ mid = Project(view, points.Aggregate(XYZ.Zero, (s, p) => s + p) / points.Count);
                     if (useColumnPlacement)
                     {
-                        var cuts = global::ColumnRebarPro.V3.V3CrossMainTagEngine.CutPoints(bar, view);
+                        var cuts = ColumnModule::ColumnRebarPro.V3.V3CrossMainTagEngine.CutPoints(bar, view);
                         if (cuts.Count > 0) mid = cuts.OrderBy(p => p.DistanceTo(mid)).First();
                     }
                     orderedBars.Add(Tuple.Create(bar, mid));

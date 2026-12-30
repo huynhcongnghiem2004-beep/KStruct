@@ -1,9 +1,12 @@
+extern alias ColumnModule;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.ExtensibleStorage;
 using Autodesk.Revit.UI;
+using PlanDimTag = ColumnModule::SDK_HD.KStruct.NativeDocumentation.PlanDimTag;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {

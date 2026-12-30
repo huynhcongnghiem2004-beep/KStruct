@@ -34,7 +34,7 @@ KStruct.addin
 
 Column, Beam, Slab, Stair, Other và Foundation hiện build thành các DLL riêng trong `Modules\`. Stair assembly được phát hành với identity `KStruct.Stair` và bao gồm Stair Rebar cùng lệnh cầu thang native. Build/test tự động không thay thế smoke test trong Revit; smoke test Revit vẫn cần thực hiện trên bản sao model trước khi phát hành.
 
-Source implementation được gom theo module tại `Modules\KStruct.Column`, `KStruct.Beam`, `KStruct.Slab`, `KStruct.Stair`, `KStruct.Foundation` và `KStruct.Other`; riêng bộ KL Slab giữ project/test độc lập bên trong thư mục Slab. Các helper dùng chung giữa Host và module vẫn ở thư mục gốc để giữ ranh giới dependency hiện tại.
+Source implementation được gom theo module tại `Modules\KStruct.Column`, `KStruct.Beam`, `KStruct.Slab`, `KStruct.Stair`, `KStruct.Foundation` và `KStruct.Other`; riêng bộ KL Slab giữ project/test độc lập bên trong thư mục Slab. Foundation sở hữu các helper dùng chung về metadata hồ sơ móng, theme bản vẽ và nhận diện cọc; các module phụ thuộc được khai báo rõ trong project.
 
 Tạo gói Revit 2024 đã build/test và lưu theo phiên bản, không ghi đè gói cũ:
 
