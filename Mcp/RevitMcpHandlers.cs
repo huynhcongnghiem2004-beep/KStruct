@@ -421,7 +421,10 @@ namespace SDK_HD.KStruct.Mcp
                 case "run_csharp":
                     return RevitMcpCSharpRunner.Execute(uiApp, uiDoc, doc, args);
                 default:
-                    if (RevitMcpExtendedActions.TryExecute(uiApp, uiDoc, doc, action, args, out object extResult))
+                    Type actionProviderType = KStructModuleRegistry.ResolveCommandType(
+                        "SDK_HD.KStruct.Mcp.ColumnMcpActionProvider");
+                    var actionProvider = (IKStructMcpActionProvider)Activator.CreateInstance(actionProviderType);
+                    if (actionProvider.TryExecute(uiApp, uiDoc, doc, action, args, out object extResult))
                         return extResult;
                     throw new NotSupportedException($"Action không được hỗ trợ: '{action}'. Gọi revit_get_api_docs để xem danh sách action.");
             }

@@ -96,30 +96,30 @@ internal static class Program
             var root = new DirectoryInfo(Directory.GetCurrentDirectory());
             while (root != null && !Directory.Exists(Path.Combine(root.FullName, ".github"))) root = root.Parent;
             Check(root != null, "Locate repository root for footing Maximum Spacing layout checks");
-            string factorySource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/RebarFactory.cs"));
+            string factorySource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Foundation/thepmong/RebarFactory.cs"));
             Check(factorySource.Contains("SetLayoutAsMaximumSpacing(") && factorySource.Contains("SetLayoutAsFixedNumber("),
-                "thepmong/RebarFactory.cs must support both footing layout rules");
-            string postCheckSource = File.ReadAllText(Path.Combine(root.FullName, "thepmong/PostCheck.cs"));
+                "Modules/KStruct.Foundation/thepmong/RebarFactory.cs must support both footing layout rules");
+            string postCheckSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Foundation/thepmong/PostCheck.cs"));
             Check(postCheckSource.Contains("RebarLayoutRule.MaximumSpacing") && postCheckSource.Contains("rebar.MaxSpacing"),
-                "thepmong/PostCheck.cs must verify Maximum Spacing layout rule and MaxSpacing");
-            string isolatedSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/IsolatedFootingRebar/ReinforceIsolatedFootingsCommand.cs"));
+                "Modules/KStruct.Foundation/thepmong/PostCheck.cs must verify Maximum Spacing layout rule and MaxSpacing");
+            string isolatedSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Foundation/NativeRebar/IsolatedFootingRebar/ReinforceIsolatedFootingsCommand.cs"));
             Check(isolatedSource.Contains("SetLayoutAsMaximumSpacing(") && !isolatedSource.Contains("SetLayoutAsFixedNumber("),
                 "ReinforceIsolatedFootingsCommand.cs must use Maximum Spacing without Fixed Number");
-            string retainingFootingSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceRetainingWallCommand.cs"));
+            string retainingFootingSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Foundation/NativeRebar/ReinforceRetainingWallCommand.cs"));
             Check(retainingFootingSource.Contains("CreateFootingDirectionSets(") &&
                   retainingFootingSource.Contains("SetLayoutAsMaximumSpacing(") &&
                   !retainingFootingSource.Contains("SetLayoutAsFixedNumber("),
                 "Strip/retaining-wall footing reinforcement must group uniform runs as Maximum Spacing sets");
-            string rectSlabSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceRectangularSlabCommand.cs"));
+            string rectSlabSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Slab/NativeRebar/ReinforceRectangularSlabCommand.cs"));
             Check(rectSlabSource.Contains("SetLayoutAsMaximumSpacing(") && !rectSlabSource.Contains("SetLayoutAsFixedNumber("),
                 "ReinforceRectangularSlabCommand.cs must group uniform slab runs as Maximum Spacing sets");
-            string regionSlabSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceSlabRegionCommand.cs"));
+            string regionSlabSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Slab/NativeRebar/ReinforceSlabRegionCommand.cs"));
             Check(regionSlabSource.Contains("SetLayoutAsMaximumSpacing(") && !regionSlabSource.Contains("SetLayoutAsFixedNumber("),
                 "ReinforceSlabRegionCommand.cs must group uniform region runs as Maximum Spacing sets");
-            string dropPanelSource = File.ReadAllText(Path.Combine(root.FullName, "NativeRebar/ReinforceMushroomDropPanelsCommand.cs"));
+            string dropPanelSource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Slab/NativeRebar/ReinforceMushroomDropPanelsCommand.cs"));
             Check(dropPanelSource.Contains("SetLayoutAsMaximumSpacing(") && !dropPanelSource.Contains("SetLayoutAsFixedNumber("),
                 "ReinforceMushroomDropPanelsCommand.cs must group uniform drop-panel runs as Maximum Spacing sets");
-            string klSlabFactorySource = File.ReadAllText(Path.Combine(root.FullName, "KL.SlabRebar/src/KL.SlabRebar.Revit2024/Rebar/RevitRebarFactory.cs"));
+            string klSlabFactorySource = File.ReadAllText(Path.Combine(root.FullName, "Modules/KStruct.Slab/KL.SlabRebar/src/KL.SlabRebar.Revit2024/Rebar/RevitRebarFactory.cs"));
             Check(klSlabFactorySource.Contains("SetLayoutAsMaximumSpacing(") &&
                   klSlabFactorySource.Contains("MaxSpacingLayoutHelper.NormalizeArrayLength("),
                 "KL.SlabRebar RevitRebarFactory.cs must normalize array length before SetLayoutAsMaximumSpacing");

@@ -10,8 +10,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-XAML = ROOT / "ColumnRebarPro/V3/ColumnRebarV3Window.xaml"
-CS = ROOT / "ColumnRebarPro/V3/ColumnRebarV3Window.xaml.cs"
+XAML = ROOT / "Modules/KStruct.Column/ColumnRebarPro/V3/ColumnRebarV3Window.xaml"
+CS = ROOT / "Modules/KStruct.Column/ColumnRebarPro/V3/ColumnRebarV3Window.xaml.cs"
 ns = {"w": "http://schemas.microsoft.com/winfx/2006/xaml/presentation"}
 xns = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
 
@@ -60,7 +60,7 @@ def main():
             f"Invalid hexadecimal WPF brush: {brush}")
 
     # Dynamic previews must stay connected to the renderer.
-    dynamic = (ROOT / "ColumnRebarPro/V3/V4DynamicPreviews.cs").read_text(encoding="utf-8")
+    dynamic = (ROOT / "Modules/KStruct.Column/ColumnRebarPro/V3/V4DynamicPreviews.cs").read_text(encoding="utf-8")
     for canvas in ("SpliceDetailCanvas", "RoofDetailCanvas", "DrawingPreviewCanvas"):
         assert canvas in dynamic, f"Preview not connected to renderer: {canvas}"
     for required in (

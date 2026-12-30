@@ -15,7 +15,8 @@ internal static class Program
         if (directory == null) throw new InvalidOperationException("Cannot locate the KStruct repository root.");
 
         string source = File.ReadAllText(Path.Combine(directory.FullName, "App.cs"));
-        var buttons = Regex.Matches(source, @"\b(?:Add\(\s*\w+\s*,\s*dll|Button\(\s*dll)\s*,\s*""(?<id>KStruct_[^""]+)""")
+        var buttons = Regex.Matches(source,
+            @"\b(?:Add\(\s*\w+\s*,\s*dll|AddModule\(\s*\w+\s*,\s*""[^""]+""|Button\(\s*dll|ModuleButton\(\s*""[^""]+"")\s*,\s*""(?<id>KStruct_[^""]+)""")
             .Cast<Match>().Select(match => match.Groups["id"].Value).ToList();
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
@@ -23,13 +24,84 @@ internal static class Program
         Require(buttons.Count == 106, "Expected exactly 106 registered KStruct commands; found " + buttons.Count);
         Require(buttons.Contains("KStruct_SlabLongSection"), "Missing slab long section command");
         Require(buttons.Contains("KStruct_UpdateKLSlabRebarShopDrawing"), "Missing update slab rebar shop drawing command");
+        Require(Regex.IsMatch(source,
+            @"AddModule\(slabMenu,\s*""slab"",\s*""KStruct_KLSlabRebarClassic"".*""KL\.SlabRebar\.Revit2024\.Commands\.SlabRebarCommand"""),
+            "The KL Slab rebar command must route to the Slab module.");
+        Require(Regex.IsMatch(source,
+            @"AddModule\(slabMenu,\s*""slab"",\s*""KStruct_KLSlabRebarShopDrawing"".*""KL\.SlabRebar\.Revit2024\.Commands\.ShopDrawingCommand"""),
+            "The KL Slab shop drawing command must route to the Slab module.");
+        Require(Regex.IsMatch(source,
+            @"AddModule\(slabMenu,\s*""slab"",\s*""KStruct_UpdateKLSlabRebarShopDrawing"".*""KL\.SlabRebar\.Revit2024\.Commands\.UpdateShopDrawingCommand"""),
+            "The KL Slab update command must route to the Slab module.");
+        string[] foundationIds =
+        {
+            "KStruct_Footing", "KStruct_PlaceSpreadFootings", "KStruct_CreateStripFootings",
+            "KStruct_FootingRebar", "KStruct_UpdateFootingRebar", "KStruct_ReinforceIsolatedFootings",
+            "KStruct_ReinforceStripFootings", "KStruct_CreateIsolatedFootingSheets",
+            "KStruct_UpdateIsolatedFootingSheets", "KStruct_DeleteFoundationDrawingViews",
+            "KStruct_CreateStripFootingDrawings", "KStruct_UpdateStripFootingDrawings",
+            "KStruct_FootingDimTag", "KStruct_PileDimTag"
+        };
+        foreach (string id in foundationIds)
+            Require(buttons.Contains(id), "Missing Foundation module command: " + id);
+        Require(source.Contains("KStructModuleRegistry.Register(\"foundation\", \"KStruct.Foundation\")"),
+            "Foundation module must be registered by its loaded assembly.");
+        foreach (string module in new[] { "Column", "Beam", "Slab", "Stair", "Other" })
+            Require(source.Contains("KStructModuleRegistry.Register(\"" + module.ToLowerInvariant() +
+                    "\", \"KStruct." + module + "\")"),
+                module + " module must be registered by its loaded assembly.");
+        string hostProject = File.ReadAllText(Path.Combine(directory.FullName, "KStruct.csproj"));
+        string moduleRegistry = File.ReadAllText(Path.Combine(directory.FullName, "KStructModuleRegistry.cs"));
+        string foundationProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Foundation", "KStruct.Foundation.csproj"));
+        string columnProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Column", "KStruct.Column.csproj"));
+        string beamProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Beam", "KStruct.Beam.csproj"));
+        string slabProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Slab", "KStruct.Slab.csproj"));
+        string stairProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Stair", "KStruct.Stair.csproj"));
+        string otherProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Other", "KStruct.Other.csproj"));
+        string loader = File.ReadAllText(Path.Combine(directory.FullName, "Loader", "HotReloadLoader.cs"));
+        Require(hostProject.Contains(@"<Compile Remove=""thepmong\**\*.cs"" />") &&
+                foundationProject.Contains("<AssemblyName>KStruct.Foundation</AssemblyName>") &&
+                foundationProject.Contains(@"\Modules\"),
+            "Foundation sources must build only in the Foundation module under Modules.");
+        Require(columnProject.Contains("<AssemblyName>KStruct.Column</AssemblyName>") &&
+                beamProject.Contains("<AssemblyName>KStruct.Beam</AssemblyName>") &&
+                slabProject.Contains("<AssemblyName>KStruct.Slab</AssemblyName>") &&
+                stairProject.Contains("<AssemblyName>KStruct.Stair</AssemblyName>") &&
+                otherProject.Contains("<AssemblyName>KStruct.Other</AssemblyName>"),
+            "Each command group must build its own named module assembly.");
+        Require(hostProject.Contains(@"<Compile Remove=""Modules\KStruct.Column\**\*.cs"" />") &&
+                hostProject.Contains(@"<Compile Remove=""Modules\KStruct.Beam\**\*.cs"" />") &&
+                hostProject.Contains(@"<Compile Remove=""Modules\KStruct.Stair\**\*.cs"" />") &&
+                hostProject.Contains(@"<Compile Remove=""NativeRebar\**\*.cs"" />") &&
+                !hostProject.Contains("KStruct.Slab.csproj"),
+            "Command implementations must compile outside the host without host-to-module references.");
+        Require(Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Column", "ColumnRebarPro")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Column", "ColumnTransition")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Beam", "NativeRebar")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Slab", "KL.SlabRebar", "src")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Foundation", "thepmong")) &&
+                Directory.Exists(Path.Combine(directory.FullName, "Modules", "KStruct.Stair", "StairRebar")),
+            "Implementation source must live under its owning module.");
+        Require(loader.Contains("Path.Combine(sourceDir, \"Modules\")") &&
+                loader.Contains("Path.Combine(_currentVersionDir, \"Modules\", requested + \".dll\")"),
+            "Loader must discover and resolve module DLLs from the Modules directory.");
+        Require(moduleRegistry.Contains("!candidate.IsDynamic") &&
+                moduleRegistry.IndexOf("!candidate.IsDynamic", StringComparison.Ordinal) <
+                moduleRegistry.IndexOf("candidate.Location", StringComparison.Ordinal),
+            "The module registry must skip dynamic assemblies before accessing Assembly.Location.");
+        Require(loader.Contains("LegacyStairAssemblyName") &&
+                loader.Contains("KStruct.StairRebar.dll"),
+            "Loader must ignore the stale pre-module Stair DLL to avoid duplicate Stair command types.");
         Require(buttons.Contains("KStruct_McpServer"), "Missing Revit MCP server command");
         Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
+        Require(Regex.IsMatch(source,
+            @"KStruct_ReinforceStraightStair""[^;]*""SDK_HD\.KStruct\.NativeRebar\.StairRebar\.StairRebarEntryCommand"""),
+            "The Stair Ribbon command must call the implementation included in KStruct.Stair.");
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),
             "The duplicate straight-beam ribbon button must not be registered.");
         Require(Regex.IsMatch(source,
-            @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*typeof\(global::SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand\)"),
+            @"Add\(beamSplit,\s*dll,\s*""KStruct_BeamRebar"",\s*""[^""]+"",\s*""SDK_HD\.KStruct\.NativeRebar\.ReinforceStraightBeamsCommand"""),
             "The straight-beam menu item must call ReinforceStraightBeamsCommand.");
         Require(buttons.Distinct(StringComparer.Ordinal).Count() == buttons.Count, "Duplicate Ribbon command IDs");
         Require(panels.Count == 7, "Expected exactly 7 registered panels; found " + panels.Count);
@@ -51,7 +123,7 @@ internal static class Program
         for (int column = 0; column < dimTagColumns.Count; column++)
         {
             var ids = Regex.Matches(dimTagColumns[column].Groups["items"].Value,
-                @"Button\(dll,\s*""(?<id>KStruct_[^""]+)""")
+                @"(?:Button\(dll,\s*|ModuleButton\(""foundation"",\s*)""(?<id>KStruct_[^""]+)""")
                 .Cast<Match>().Select(match => match.Groups["id"].Value);
             Require(ids.SequenceEqual(expectedDimTagColumns[column]), "Dim & Tag stack order changed");
         }
@@ -130,10 +202,10 @@ internal static class Program
         Require(!source.Contains("data.Image = Icon(") &&
                 !source.Contains("data.LargeImage = Icon("),
                 "Old Ribbon PNG icon pipeline must be fully replaced");
-        Require(source.Contains("typeof(global::ColumnRebarPro.V3.ColumnRebarV3Command)") &&
-            source.Contains("typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand)") &&
-            source.Contains("typeof(global::SDK_HD.KStruct.FootingRebar.FootingRebarCommand)"),
-            "Unified release must retain V4 column, beam and footing engines");
+        Require(source.Contains("\"ColumnRebarPro.V3.ColumnRebarV3Command\"") &&
+            source.Contains("\"SDK_HD.KStruct.NativeRebar.ReinforceStraightBeamsCommand\"") &&
+            source.Contains("\"SDK_HD.KStruct.FootingRebar.FootingRebarCommand\""),
+            "Unified release must retain V4 column, beam and Foundation module engines");
         Console.WriteLine($"PASS: All {buttons.Count} commands use embedded Navy/Earth PNG icons at both sizes.");
     }
 

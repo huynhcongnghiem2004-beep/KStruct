@@ -40,7 +40,6 @@
   <ItemGroup>
     <Compile Remove="BimSpeedStructureColumnDesignPort\**\*.cs" />
     <Compile Remove="Loader\**\*.cs" />
-    <Compile Remove="thepmong\BottomLayerTests.cs" />
     <Compile Remove="tests\**\*.cs" />
     <Page Remove="tests\**\*.xaml" />
     <Compile Remove="DevTools\**\*.cs" />
@@ -48,6 +47,8 @@
     <Compile Remove="BimSpeedStructureBeamDesign\**\*.cs" />
     <Page Remove="BimSpeedStructureBeamDesign\**\*.xaml" />
     <EmbeddedResource Remove="BimSpeedStructureBeamDesign\**\*.resx" />
+    <Compile Remove="thepmong\**\*.cs" />
+    <Page Remove="thepmong\**\*.xaml" />
     <Compile Remove="KL.SlabRebar\**\*.cs" />
     <Page Remove="KL.SlabRebar\**\*.xaml" />
     <EmbeddedResource Remove="KL.SlabRebar\**\*" />
@@ -55,14 +56,33 @@
     <Compile Remove="StairRebar\**\*.cs" />
     <Page Remove="StairRebar\**\*.xaml" />
     <None Remove="StairRebar\**\*" />
-    <!-- Compile KL.SlabRebar directly into KStruct.dll so Hot-Reload always loads
-         the latest slab rebar & plans code in the same shadow Assembly instead of
-         .NET Framework 4.8 permanently binding stale KL.SlabRebar.*.dll copies. -->
-    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Core\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Core\bin\**;KL.SlabRebar\src\KL.SlabRebar.Core\obj\**" />
-    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Application\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Application\bin\**;KL.SlabRebar\src\KL.SlabRebar.Application\obj\**" />
-    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.UI\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.UI\bin\**;KL.SlabRebar\src\KL.SlabRebar.UI\obj\**" />
-    <Compile Include="KL.SlabRebar\src\KL.SlabRebar.Revit2024\**\*.cs" Exclude="KL.SlabRebar\src\KL.SlabRebar.Revit2024\bin\**;KL.SlabRebar\src\KL.SlabRebar.Revit2024\obj\**;KL.SlabRebar\src\KL.SlabRebar.Revit2024\App.cs" />
-    <Page Include="KL.SlabRebar\src\KL.SlabRebar.UI\Views\*.xaml" Link="KLSlabRebarViews\%(Filename)%(Extension)" />
+    <Compile Include="thepmong\FootingPileIdentityPolicy.cs" />
+    <Compile Include="thepmong\FootingDrawingStorage.cs" />
+    <Compile Include="thepmong\FootingDrawingTheme.cs" />
+    <Compile Remove="NativeRebar\**\*.cs" />
+    <Compile Include="NativeRebar\ExistingProjectRebar.cs" />
+    <Compile Include="NativeRebar\FootingRebarProfileStore.cs" />
+    <Compile Include="NativeRebar\NativeRebarFactory.cs" />
+    <Compile Remove="Mcp\ClaudeMcpCommand.cs" />
+    <Compile Remove="Mcp\McpServerCommand.cs" />
+    <Compile Remove="Mcp\RevitMcpExtendedActions.cs" />
+    <Compile Remove="Modules\KStruct.Slab\**\*.cs" />
+    <Page Remove="Modules\KStruct.Slab\**\*.xaml" />
+    <EmbeddedResource Remove="Modules\KStruct.Slab\**\*" />
+    <None Remove="Modules\KStruct.Slab\**\*" />
+    <Compile Remove="Modules\KStruct.Foundation\**\*.cs" />
+    <Page Remove="Modules\KStruct.Foundation\**\*.xaml" />
+    <EmbeddedResource Remove="Modules\KStruct.Foundation\**\*" />
+    <None Remove="Modules\KStruct.Foundation\**\*" />
+    <Compile Remove="Modules\KStruct.Column\**\*.cs" />
+    <Page Remove="Modules\KStruct.Column\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Beam\**\*.cs" />
+    <Page Remove="Modules\KStruct.Beam\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Other\**\*.cs" />
+    <Page Remove="Modules\KStruct.Other\**\*.xaml" />
+    <Compile Remove="Modules\KStruct.Stair\**\*.cs" />
+    <Page Remove="Modules\KStruct.Stair\**\*.xaml" />
+    <None Remove="Modules\KStruct.Stair\**\*" />
   </ItemGroup>
 
   <!-- Icon nhúng vào KStruct.dll -->
@@ -79,12 +99,6 @@
     <EmbeddedResource Include="Mcp\revit-mcp-server.js" LogicalName="KStruct.Mcp.Proxy" />
   </ItemGroup>
 
-  <!-- Build DLL riêng cho cầu thang (KStruct.StairRebar.dll) cùng thư mục output -->
-  <Target Name="BuildStairRebarDll" AfterTargets="Build">
-    <MSBuild Projects="StairRebar\KStruct.StairRebar.csproj"
-             Targets="Restore;Build"
-             Properties="Configuration=$(Configuration);RevitInstallDir=$(RevitInstallDir)" />
-  </Target>
 </Project>
 
 

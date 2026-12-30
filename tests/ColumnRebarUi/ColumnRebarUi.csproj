@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType><TargetFramework>net48</TargetFramework><UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="KStruct"><HintPath>../../bin/Release/KStruct.dll</HintPath></Reference>
+    <Reference Include="KStruct.Column"><HintPath>../../bin/Release/Modules/KStruct.Column.dll</HintPath></Reference>
     <Reference Include="RevitAPI"><HintPath>$(RevitInstallDir)RevitAPI.dll</HintPath></Reference>
     <Reference Include="RevitAPIUI"><HintPath>$(RevitInstallDir)RevitAPIUI.dll</HintPath></Reference>
     <Compile Include="Program.cs.txt" />

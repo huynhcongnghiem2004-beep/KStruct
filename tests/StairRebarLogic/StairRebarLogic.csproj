@@ -5,10 +5,10 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../StairRebar/StairGeometryModels.cs" Link="StairGeometryModels.cs" />
-    <Compile Include="../../StairRebar/StairSolidAnalyzer.cs" Link="StairSolidAnalyzer.cs" />
-    <Compile Include="../../StairRebar/StairRebarOptions.cs" Link="StairRebarOptions.cs" />
-    <Compile Include="../../StairRebar/StairRebarPlanner.cs" Link="StairRebarPlanner.cs" />
+    <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairGeometryModels.cs" Link="StairGeometryModels.cs" />
+    <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairSolidAnalyzer.cs" Link="StairSolidAnalyzer.cs" />
+    <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairRebarOptions.cs" Link="StairRebarOptions.cs" />
+    <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairRebarPlanner.cs" Link="StairRebarPlanner.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
 </Project>
