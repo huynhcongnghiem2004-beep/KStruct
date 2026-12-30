@@ -23,7 +23,10 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         DistTopFlight,
         DistLandingStart,
         DistLandingEnd,
-        StepNosing
+        StepNosing,
+        VerticalRiserOuter,
+        VerticalRiserInner,
+        DistVerticalRiser
     }
 
     public sealed class StairRebarOptions

@@ -154,6 +154,26 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                         warnings.AddRange(secRes.Warnings);
                     }
                 }
+
+                for (int i = 0; i < targetFlights.Count - 1; i++)
+                {
+                    StairFlightRebarPlan transPlan = planner.BuildTransitionPlan(targetFlights[i], targetFlights[i + 1], output.Options);
+                    if (transPlan == null) continue;
+                    StairRebarBuildSummary transRes = RevitStairRebarBuilder.BuildFlightRebar(
+                        doc,
+                        extraction.HostElement,
+                        transPlan,
+                        output.MainBarType,
+                        output.TopHatBarType,
+                        output.DistBarType,
+                        output.StepBarType,
+                        uiDoc.ActiveView);
+
+                    totalCreated += transRes.CreatedRebarSets;
+                    totalDeleted += transRes.DeletedOldRebars;
+                    warnings.AddRange(transRes.Warnings);
+                }
+
                 tx.Commit();
             }
 
