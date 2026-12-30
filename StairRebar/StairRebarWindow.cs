@@ -510,7 +510,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             if (g.LongitudinalConcreteLoop2D != null && g.LongitudinalConcreteLoop2D.Count >= 3)
             {
                 foreach (var pt in g.LongitudinalConcreteLoop2D)
-                    slabPoly.Points.Add(map(pt.X, pt.Y + zBotS));
+                    slabPoly.Points.Add(map(pt.X, pt.Y));
             }
             else
             {

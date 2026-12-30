@@ -159,14 +159,32 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     bottomFlightPts2D.Add((uStartAnchor, zStartBotLandingBar - hookDown));
                 }
                 bottomFlightPts2D.Add((uStartAnchor, zStartBotLandingBar));
+                if (zStartBotBar - zStartBotLandingBar > 60.0)
+                    bottomFlightPts2D.Add((0.0, zStartBotLandingBar));
                 bottomFlightPts2D.Add((0.0, zStartBotBar));
             }
             else if (g.HasStartBeam)
             {
                 double uStartAnchor = -Math.Min(startEmbedLimit, lNeoMain);
+                if (g.StartSupportBox != null)
+                {
+                    double baseU = g.RunDir.Dot(g.SoffitStartCenterMm);
+                    double bMinU = Math.Min(
+                        g.RunDir.Dot(g.StartSupportBox.MinMm),
+                        g.RunDir.Dot(g.StartSupportBox.MaxMm)) - baseU;
+                    uStartAnchor = Math.Max(uStartAnchor, bMinU + opt.CoverSideMm);
+                    uStartAnchor = Math.Min(0.0, uStartAnchor);
+                }
                 double hookDown = Math.Max(120.0, Math.Min(g.StartBeamDepthMm - 2 * opt.CoverBottomMm, 12 * opt.MainBarDiameterMm));
-                bottomFlightPts2D.Add((uStartAnchor, zStartBotBar - hookDown));
-                bottomFlightPts2D.Add((uStartAnchor, zStartBotBar));
+                if (uStartAnchor < -25.0)
+                {
+                    bottomFlightPts2D.Add((uStartAnchor, zStartBotBar - hookDown));
+                    bottomFlightPts2D.Add((uStartAnchor, zStartBotBar));
+                }
+                else
+                {
+                    bottomFlightPts2D.Add((0.0, zStartBotBar - hookDown));
+                }
                 bottomFlightPts2D.Add((0.0, zStartBotBar));
             }
             else
@@ -379,6 +397,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 {
                     topHatStartPts.Add((uStartHatOuter, zStartHatAnchor - hookDownStart));
                     topHatStartPts.Add((uStartHatOuter, zStartHatAnchor));
+                    if (zStartTopFlight - zStartHatAnchor > 60.0)
+                        topHatStartPts.Add((0.0, zStartHatAnchor));
                 }
                 else
                 {
@@ -635,7 +655,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             double zTop = landing.TopZMm - opt.CoverTopMm - opt.TopHatDiameterMm - 0.5 * opt.DistBarDiameterMm;
             double halfU = Math.Max(100.0, 0.5 * landing.LengthUMm - opt.CoverSideMm);
             double halfV = Math.Max(100.0, 0.5 * landing.LengthVMm - opt.CoverSideMm);
-            double hook = Math.Max(60.0, landing.ThicknessMm - 2.0 * opt.CoverBottomMm);
+            double maxHook = Math.Max(20.0, landing.TopZMm - opt.CoverTopMm - zBot);
+            double hook = Math.Min(maxHook, Math.Max(50.0, landing.ThicknessMm - 2.0 * opt.CoverBottomMm));
 
             // Thép phương ngang chiếu nghỉ (dọc theo DirV, rải theo DirU)
             var p1 = landing.CenterMm - landing.DirU * halfU - landing.DirV * halfV;

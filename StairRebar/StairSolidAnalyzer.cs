@@ -363,7 +363,11 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
                 if (matchedLoop != null)
                 {
-                    concreteLoop = matchedLoop;
+                    // Chuyển Y từ tọa độ tương đối (so với soffitStart.Z) sang cao độ Z tuyệt đối (mm)
+                    // để đồng bộ với hệ tọa độ (u, z) của StairRebarPlanner.
+                    concreteLoop = matchedLoop
+                        .Select(pt => new Point2Mm(pt.X, pt.Y + soffitStart.Z))
+                        .ToList();
                     // Kiểm tra cổ giật cấp đứng chữ Z tại đầu dưới (u gần 0) và đầu trên (u gần horizLen)
                     if (ConcreteSectionSlicer.TryGetIntervalAtX(concreteLoop, 15.0, out double zB0, out double zT0))
                     {
