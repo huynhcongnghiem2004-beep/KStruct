@@ -164,6 +164,8 @@ namespace KL.SlabRebar.Core.Section
         /// <summary>-1 = Left (_T_), +1 = Right (_P_).</summary>
         public int Side { get; set; } = 1;
         public int RailIndex { get; set; }
+        public double SectionMinUMm { get; set; }
+        public double SectionMaxUMm { get; set; }
         public double AnchorUMm { get; set; }
         public double AnchorVMm { get; set; }
         public double ElbowUMm { get; set; }
@@ -855,7 +857,7 @@ namespace KL.SlabRebar.Core.Section
             double endInsetMm = 120.0;
             double headHalfWMm = 9.0 * safeScale;
             double headHalfHMm = 2.4 * safeScale;
-            double railStepMm = 5.8 * safeScale;
+            double railStepMm = 5.5 * safeScale;
 
             var segByFloor = (segments ?? Enumerable.Empty<SlabSectionSegmentDto>())
                 .GroupBy(s => s.FloorId ?? string.Empty, StringComparer.Ordinal)
@@ -958,6 +960,8 @@ namespace KL.SlabRebar.Core.Section
                     CoveredRebarIds = new List<string> { c.RebarId },
                     Role = role,
                     PlaceAbove = isTop,
+                    SectionMinUMm = hostSeg != null ? hostSeg.MinUMm : viewMinU,
+                    SectionMaxUMm = hostSeg != null ? hostSeg.MaxUMm : viewMaxU,
                     AnchorVMm = barMidV,
                     PreviewLabel = label
                 });
@@ -994,10 +998,6 @@ namespace KL.SlabRebar.Core.Section
             }
             var botBlocked = new List<Tuple<double, double>>(baseBlocked);
 
-            // Standardized top & bottom horizontal Y-rails (matching longitudinal beam standard!)
-            double topBaseRailV = globalTopV + 8.5 * safeScale;
-            double botBaseRailV = globalBotV - 8.5 * safeScale;
-
             var occupiedHeads = new List<BoundingBox2D>();
 
             for (int i = 0; i < groups.Count; i++)
@@ -1018,7 +1018,7 @@ namespace KL.SlabRebar.Core.Section
                         baseRail = 0;
                         break;
                     case SlabSectionRebarRole.TopMainLongitudinal:
-                        frac = 0.45;
+                        frac = 0.5;
                         baseRail = 0;
                         break;
                     case SlabSectionRebarRole.TopTransverseDistribution:
@@ -1026,7 +1026,7 @@ namespace KL.SlabRebar.Core.Section
                         baseRail = 1;
                         break;
                     case SlabSectionRebarRole.BottomMainLongitudinal:
-                        frac = 0.35; // Exact beam longitudinal Rule 5 (1/3 span)
+                        frac = 1.0 / 3.0;
                         baseRail = 0;
                         break;
                     default:
@@ -1035,7 +1035,11 @@ namespace KL.SlabRebar.Core.Section
                         break;
                 }
 
-                double desiredU = zMinU + span * frac;
+                double sectionSpan = Math.Max(0.0, tag.SectionMaxUMm - tag.SectionMinUMm);
+                double desiredU = tag.Role == SlabSectionRebarRole.TopMainLongitudinal ||
+                    tag.Role == SlabSectionRebarRole.BottomMainLongitudinal
+                    ? tag.SectionMinUMm + sectionSpan * frac
+                    : zMinU + span * frac;
                 var activeBlocked = tag.PlaceAbove ? topBlocked : botBlocked;
                 double anchorU = PickSafeU(desiredU, zMinU + inset, zMaxU - inset, activeBlocked);
 
@@ -1044,9 +1048,11 @@ namespace KL.SlabRebar.Core.Section
                 double headU = anchorU + side * hLegMm;
 
                 int railIdx = baseRail;
-                double headV = tag.PlaceAbove
-                    ? topBaseRailV + railIdx * railStepMm
-                    : botBaseRailV - railIdx * railStepMm;
+                double baseRayV = tag.PlaceAbove
+                    ? globalTopV + (tag.Role == SlabSectionRebarRole.TopMainLongitudinal ? 16.0 : 10.0) * safeScale
+                    : globalBotV - 10.0 * safeScale;
+                double railDirection = tag.PlaceAbove ? 1.0 : -1.0;
+                double headV = baseRayV + railDirection * railIdx * railStepMm;
 
                 // Head-only collision avoidance (up to 2 secondary rail shifts so tags never overlap)
                 var headBox = MakeHeadBox(headU, headV, headHalfWMm, headHalfHMm);
@@ -1055,9 +1061,7 @@ namespace KL.SlabRebar.Core.Section
                 {
                     shifts++;
                     railIdx++;
-                    headV = tag.PlaceAbove
-                        ? topBaseRailV + railIdx * railStepMm
-                        : botBaseRailV - railIdx * railStepMm;
+                    headV = baseRayV + railDirection * railIdx * railStepMm;
                     headBox = MakeHeadBox(headU, headV, headHalfWMm, headHalfHMm);
                 }
                 occupiedHeads.Add(headBox);

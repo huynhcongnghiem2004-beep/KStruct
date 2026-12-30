@@ -25,6 +25,7 @@ namespace SDK_HD.KStruct
         {
             try
             {
+                KStructModernTheme.RegisterModuleWindows();
                 const string tab = "KStruct";
                 if (!app.GetRibbonPanels().Any(p => p.Name == tab))
                 {

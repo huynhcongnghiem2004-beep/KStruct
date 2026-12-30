@@ -198,13 +198,29 @@ internal static class Render
                         "Beam editor must expose a Light/Dark theme selector synchronized with Footing UI.");
                     themeCombo.SelectedIndex = 1;
                     window.UpdateLayout();
-                    Assert(((SolidColorBrush)window.Background).Color == (Color)ColorConverter.ConvertFromString("#111827"),
-                        "Dark theme must apply Footing Dark palette (#111827).");
+                    Assert(((SolidColorBrush)window.Background).Color == (Color)ColorConverter.ConvertFromString("#0B1120"),
+                        "Dark theme must apply the shared navy palette (#0B1120).");
+                    var canvasToggle = Descendants<CheckBox>(window).FirstOrDefault(check =>
+                        (string)check.Content == "Canvas Âm bản");
+                    Assert(canvasToggle != null && canvasToggle.IsChecked == true,
+                        "Beam review must default to the negative canvas in dark theme.");
+                    Assert(((SolidColorBrush)beam.Background).Color == (Color)ColorConverter.ConvertFromString("#090E1A"),
+                        "Beam preview must use the Revit-style dark canvas.");
+                    canvasToggle.IsChecked = false;
+                    window.UpdateLayout();
+                    Assert(((SolidColorBrush)beam.Background).Color == Colors.White,
+                        "Canvas Âm bản must switch the beam review preview to a light canvas.");
+                    canvasToggle.IsChecked = true;
+                    window.UpdateLayout();
+                    Assert(((SolidColorBrush)beam.Background).Color == (Color)ColorConverter.ConvertFromString("#090E1A"),
+                        "Canvas Âm bản must restore the dark beam review preview.");
                     Save(window, Path.Combine(output, name + "-dark.png"));
                     themeCombo.SelectedIndex = 0;
                     window.UpdateLayout();
                     Assert(((SolidColorBrush)window.Background).Color == (Color)ColorConverter.ConvertFromString("#F3F6FB"),
                         "Light theme must restore Footing Light palette (#F3F6FB).");
+                    Assert(canvasToggle.IsChecked == false && ((SolidColorBrush)beam.Background).Color == Colors.White,
+                        "Changing to the light theme must also restore a light review canvas.");
                 }
                 Save(window, Path.Combine(output, name + ".png"));
                 foreach (var step in steps.Take(3))

@@ -1036,7 +1036,8 @@ namespace SDK_HD.KStruct.NativeDocumentation
                 Reference preferredSubRef = FindNearestVisibleBarReferenceAndUV(
                     rb, view, plan.Axis, tp.AnchorUMm, tp.AnchorVMm, ref snappedAnchorUMm, ref snappedAnchorVMm);
 
-                double headUMm = snappedAnchorUMm + actualSide * (global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHorizontalPaperMm * scale);
+                double headUMm = global::KStruct.Core.BeamLongitudinalTagPolicy.StandardLeaderHeadU(
+                    snappedAnchorUMm, actualSide, scale);
                 XYZ anchorWorld = AxisUVToWorld(plan.Axis, snappedAnchorUMm, snappedAnchorVMm);
                 XYZ headWorld = AxisUVToWorld(plan.Axis, headUMm, tp.HeadVMm);
 

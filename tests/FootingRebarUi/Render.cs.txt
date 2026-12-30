@@ -107,14 +107,29 @@ internal static class Render
         window.Show(); window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
         var theme = (ComboBox)window.FindName("CboTheme");
         theme.SelectedIndex = 1;
-        if (((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#111827"))
+        if (((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#0B1120"))
             throw new InvalidOperationException("Dark theme did not apply");
+        var canvas=(Canvas)window.FindName("PreviewCanvas");
+        var canvasToggle = (CheckBox)window.FindName("ChkCanvasDark");
+        var negativeSectionCanvas = (Canvas)window.FindName("SectionCanvas");
+        if (canvasToggle.IsChecked != true ||
+            ((SolidColorBrush)canvas.Background).Color != (Color)ColorConverter.ConvertFromString("#090E1A") ||
+            ((SolidColorBrush)negativeSectionCanvas.Background).Color != (Color)ColorConverter.ConvertFromString("#090E1A"))
+            throw new InvalidOperationException("Dark review canvas did not follow the dark theme");
+        canvasToggle.IsChecked = false;
+        if (((SolidColorBrush)canvas.Background).Color != (Color)ColorConverter.ConvertFromString("#FAFCFF"))
+            throw new InvalidOperationException("Canvas Âm bản toggle did not restore the light preview");
+        canvasToggle.IsChecked = true;
+        if (((SolidColorBrush)canvas.Background).Color != (Color)ColorConverter.ConvertFromString("#090E1A"))
+            throw new InvalidOperationException("Canvas Âm bản toggle did not restore the dark preview");
         theme.SelectedIndex = dark ? 1 : 0;
+        if (canvasToggle.IsChecked != dark ||
+            ((SolidColorBrush)canvas.Background).Color != (Color)ColorConverter.ConvertFromString(dark ? "#090E1A" : "#FAFCFF"))
+            throw new InvalidOperationException("Review canvas must stay synchronized with the selected application theme");
         if (!dark && ((SolidColorBrush)window.Background).Color != (Color)ColorConverter.ConvertFromString("#F3F6FB"))
             throw new InvalidOperationException("Light theme did not restore");
         var root=(FrameworkElement)window.Content;
         var viewport=(FrameworkElement)window.FindName("PreviewViewport");
-        var canvas=(FrameworkElement)window.FindName("PreviewCanvas");
         Rect canvasBounds=canvas.TransformToAncestor(viewport).TransformBounds(new Rect(canvas.RenderSize));
         if (canvasBounds.Width > viewport.ActualWidth + 1 || canvasBounds.Height > viewport.ActualHeight + 1 ||
             viewport.ActualWidth > root.ActualWidth * 0.52)
@@ -140,7 +155,9 @@ internal static class Render
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
         var planCanvas = (Canvas)window.FindName("PreviewCanvas");
         var sectionCanvas = (Canvas)window.FindName("SectionCanvas");
-        if (!sectionCanvas.Children.OfType<Ellipse>().Any(shape => shape.Fill == Brushes.Crimson))
+        if (!sectionCanvas.Children.OfType<Ellipse>().Any(shape =>
+            shape.Fill is SolidColorBrush fill &&
+            (fill.Color == Color.FromRgb(220, 20, 60) || fill.Color == Color.FromRgb(251, 113, 133))))
             throw new InvalidOperationException("Section preview must appear together with the plan");
         ((Button)window.FindName("BtnZoomIn")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));
@@ -189,10 +206,14 @@ internal static class Render
         var preview=(Canvas)window.FindName("SectionCanvas");
         var spacingY=(TextBox)window.FindName("TxtSpacingY");
         string originalY=spacingY.Text;
-        int dense=preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson);
+        int dense=preview.Children.OfType<Ellipse>().Count(shape =>
+            shape.Fill is SolidColorBrush fill &&
+            (fill.Color == Color.FromRgb(220, 20, 60) || fill.Color == Color.FromRgb(251, 113, 133)));
         spacingY.Text="300";
         window.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{})); window.UpdateLayout();
-        int sparse=preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson);
+        int sparse=preview.Children.OfType<Ellipse>().Count(shape =>
+            shape.Fill is SolidColorBrush fill &&
+            (fill.Color == Color.FromRgb(220, 20, 60) || fill.Color == Color.FromRgb(251, 113, 133)));
         if (dense <= sparse || sparse == 0)
             throw new InvalidOperationException("Increasing Y spacing must reduce the bottom-Y preview bar count");
         spacingY.Text=originalY;
@@ -210,7 +231,11 @@ internal static class Render
             throw new InvalidOperationException("Corrected input must restore preview summary and submission");
         ((RadioButton)window.FindName("OptFixedNumber")).IsChecked=true;
         spacingY.Text="5";
-        if (!accept.IsEnabled || preview.Children.OfType<Ellipse>().Count(shape => shape.Fill == Brushes.Crimson && shape.Stroke == Brushes.DarkRed) != 5)
+        if (!accept.IsEnabled || preview.Children.OfType<Ellipse>().Count(shape =>
+            shape.Fill is SolidColorBrush fill &&
+            shape.Stroke is SolidColorBrush stroke &&
+            (fill.Color == Color.FromRgb(220, 20, 60) || fill.Color == Color.FromRgb(251, 113, 133)) &&
+            (stroke.Color == Color.FromRgb(139, 0, 0) || stroke.Color == Color.FromRgb(190, 24, 93))) != 5)
             throw new InvalidOperationException("Fixed Number must preview the entered bar count");
         spacingY.Text="5.5";
         if (accept.IsEnabled)

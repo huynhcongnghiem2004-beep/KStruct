@@ -60,7 +60,7 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL15 SlabLongSectionPlanner detects long-edge axis aligned with grids", TestPL15);
             Run("PL16 SlabLongSectionPlanner dimensions stepped slab transitions and thickness", TestPL16);
             Run("PL17 SlabLongSectionPlanner plans 2-tier section grid dims and per-step spot elevations", TestPL17);
-            Run("PL18 SlabLongSectionPlanner plans 90-deg L-leader rebar tags dodging grids and steps", TestPL18);
+            Run("PL18 SlabLongSectionPlanner applies beam tag anchors and 90-deg L-leaders", TestPL18);
             Run("PL19 UpdateExistingOnly refreshes only existing managed views", TestPL19);
 
             Console.WriteLine();
@@ -834,6 +834,25 @@ namespace KL.SlabRebar.Core.Tests
                 new KL.SlabRebar.Core.Section.SlabLongSectionPlanOptions { ViewScale = 50, LeaderHorizontalPaperMm = 10.0 });
 
             AssertTrue(plan.RebarTags.Count == 3, $"Expected 3 deduplicated rebar tags, got {plan.RebarTags.Count}");
+            var clearPlan = KL.SlabRebar.Core.Section.SlabLongSectionPlanner.BuildMasterPlan(
+                floors, null, null, rebars,
+                new KL.SlabRebar.Core.Section.SlabLongSectionPlanOptions { ViewScale = 50 });
+            var topMain = clearPlan.RebarTags.Single(t => t.Role == KL.SlabRebar.Core.Section.SlabSectionRebarRole.TopMainLongitudinal);
+            var topTransverse = clearPlan.RebarTags.Single(t => t.Role == KL.SlabRebar.Core.Section.SlabSectionRebarRole.TopTransverseDistribution);
+            var bottomMain = clearPlan.RebarTags.Single(t => t.Role == KL.SlabRebar.Core.Section.SlabSectionRebarRole.BottomMainLongitudinal);
+            AssertNear(topMain.AnchorUMm, 0.0, 1e-6,
+                "Top-main tag must use beam Rule 4 (section midpoint)");
+            AssertNear(bottomMain.AnchorUMm, -5000.0 + 10000.0 / 3.0, 1e-6,
+                "Bottom-main tag must use beam Rule 5 (one-third section span)");
+            AssertNear(topMain.HeadVMm, 16.0 * 50.0, 1e-6,
+                "Top-main tag rail must use the beam 16mm paper offset");
+            AssertNear(topTransverse.HeadVMm, (10.0 + 5.5) * 50.0, 1e-6,
+                "Secondary top tag rail must use the beam 10mm offset plus one 5.5mm rail");
+            AssertNear(bottomMain.HeadVMm, -120.0 - 10.0 * 50.0, 1e-6,
+                "Bottom-main tag rail must use the beam 10mm paper offset");
+            var blockedTopMain = plan.RebarTags.Single(t => t.Role == KL.SlabRebar.Core.Section.SlabSectionRebarRole.TopMainLongitudinal);
+            AssertTrue(Math.Abs(blockedTopMain.AnchorUMm) >= 499.0,
+                $"Tag anchor {blockedTopMain.AnchorUMm} must keep >=10mm paper clearance from Grid 2 at U=0");
             foreach (var t in plan.RebarTags)
             {
                 // Exact 90-degree L-leader check: ElbowU == AnchorU, ElbowV == HeadV, |HeadU - AnchorU| == 10 * 50 = 500mm

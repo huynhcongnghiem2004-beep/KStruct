@@ -25,9 +25,9 @@ namespace SDK_HD.KStruct.NativeDocumentation
             internal KeyValuePair<ElementId, string>[] Marks;
         }
 
-        private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(29, 66, 86));
-        private static readonly Brush Teal = new SolidColorBrush(Color.FromRgb(0, 119, 122));
-        private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(166, 80, 42));
+        private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(226, 232, 240));
+        private static readonly Brush Teal = new SolidColorBrush(Color.FromRgb(56, 189, 248));
+        private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(245, 158, 11));
         private readonly Stack<Snapshot> history = new Stack<Snapshot>();
         private readonly PileDimTagLayout layout;
         private Annotation selection;
@@ -240,7 +240,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
             var rect = new Rectangle { Width = world.Width * scale + 2 * padding, Height = world.Height * scale + 2 * padding,
                 Stroke = color, StrokeThickness = 1, IsHitTestVisible = false };
             if (dashed) rect.StrokeDashArray = new DoubleCollection { 3, 3 };
-            else rect.Fill = new SolidColorBrush(Color.FromRgb(226, 239, 244));
+            else rect.Fill = new SolidColorBrush(Color.FromRgb(30, 41, 59));
             Canvas.SetLeft(rect, topLeft.X - padding);
             Canvas.SetTop(rect, topLeft.Y - padding);
             Scene.Children.Add(rect);
@@ -248,7 +248,7 @@ namespace SDK_HD.KStruct.NativeDocumentation
 
         private void Label(Point point, string caption, Brush color, Annotation item)
         {
-            var text = new TextBlock { Text = caption, Foreground = color, Background = Brushes.White, FontSize = 11,
+            var text = new TextBlock { Text = caption, Foreground = color, Background = new SolidColorBrush(Color.FromRgb(19, 28, 46)), FontSize = 11,
                 Padding = new Thickness(3, 1, 3, 1), Tag = item, IsHitTestVisible = item != null };
             text.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             Canvas.SetLeft(text, point.X - text.DesiredSize.Width / 2);

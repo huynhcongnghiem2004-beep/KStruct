@@ -5,35 +5,35 @@
         Width="1360" Height="820"
         MinWidth="1040" MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="#FFEAF0F7" FontFamily="Segoe UI" FontSize="12"
+        Background="#FF0B1120" FontFamily="Segoe UI" FontSize="12"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
     <Window.Resources>
-        <SolidColorBrush x:Key="KStructNavy" Color="#FF172F4C"/>
-        <SolidColorBrush x:Key="KStructBlue" Color="#FF254C76"/>
-        <SolidColorBrush x:Key="KStructEarth" Color="#FFE58A21"/>
-        <SolidColorBrush x:Key="KStructCream" Color="#FFF0F4FA"/>
-        <SolidColorBrush x:Key="KStructSurface" Color="#FFF5F7FA"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#FFD2D8E0"/>
-        <SolidColorBrush x:Key="SoftBrush" Color="#FFF5F6F8"/>
-        <SolidColorBrush x:Key="BlueBrush" Color="#FF254D78"/>
+        <SolidColorBrush x:Key="KStructNavy" Color="#FFE2E8F0"/>
+        <SolidColorBrush x:Key="KStructBlue" Color="#FF38BDF8"/>
+        <SolidColorBrush x:Key="KStructEarth" Color="#FFF59E0B"/>
+        <SolidColorBrush x:Key="KStructCream" Color="#FF0B1120"/>
+        <SolidColorBrush x:Key="KStructSurface" Color="#FF131C2E"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#FF24324A"/>
+        <SolidColorBrush x:Key="SoftBrush" Color="#FF17233A"/>
+        <SolidColorBrush x:Key="BlueBrush" Color="#FF1E3A5F"/>
 
         <Style x:Key="InfoNotice" TargetType="Border">
-            <Setter Property="Background" Value="#FFEAF3FB"/>
-            <Setter Property="BorderBrush" Value="#FFB8D1EB"/>
+            <Setter Property="Background" Value="#FF17233A"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="5"/>
             <Setter Property="Padding" Value="9,6"/>
         </Style>
         <Style x:Key="ReviewNotice" TargetType="Border">
-            <Setter Property="Background" Value="#FFFFF7E8"/>
-            <Setter Property="BorderBrush" Value="#FFE9C98E"/>
+            <Setter Property="Background" Value="#FF3B2F1E"/>
+            <Setter Property="BorderBrush" Value="#FF8A5E18"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="5"/>
             <Setter Property="Padding" Value="9,6"/>
         </Style>
         <Style x:Key="BlockerNotice" TargetType="Border">
-            <Setter Property="Background" Value="#FFFFEEEE"/>
-            <Setter Property="BorderBrush" Value="#FFE7A6A6"/>
+            <Setter Property="Background" Value="#FF3B1E2A"/>
+            <Setter Property="BorderBrush" Value="#FF7F1D1D"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="5"/>
             <Setter Property="Padding" Value="8,4"/>
@@ -45,9 +45,9 @@
         </Style>
 
         <Style TargetType="TabItem">
-            <Setter Property="Foreground" Value="#FF294565"/>
-            <Setter Property="Background" Value="#FFF1F5FA"/>
-            <Setter Property="BorderBrush" Value="#FFCED8E5"/>
+            <Setter Property="Foreground" Value="#FF94A3B8"/>
+            <Setter Property="Background" Value="#FF17233A"/>
+            <Setter Property="BorderBrush" Value="#FF24324A"/>
             <Setter Property="Padding" Value="16,8"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="12.5"/>
@@ -62,8 +62,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="TabBorder" Property="Background" Value="#FFE58A21"/>
-                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#FFD97816"/>
+                                <Setter TargetName="TabBorder" Property="Background" Value="#FF0284C7"/>
+                                <Setter TargetName="TabBorder" Property="BorderBrush" Value="#FF38BDF8"/>
                                 <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
@@ -95,8 +95,8 @@
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="IsEditable" Value="False"/>
             <Setter Property="Foreground" Value="{StaticResource KStructNavy}"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#FFBFA68D"/>
+            <Setter Property="Background" Value="#FF0F172A"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
         </Style>
         <Style TargetType="TextBox" x:Key="EditorText">
             <Setter Property="Height" Value="26"/>
@@ -104,15 +104,15 @@
             <Setter Property="Margin" Value="0,2"/>
             <Setter Property="Padding" Value="5,0"/>
             <Setter Property="Foreground" Value="{StaticResource KStructNavy}"/>
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#FFBFA68D"/>
+            <Setter Property="Background" Value="#FF0F172A"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
         </Style>
         <Style x:Key="AnchorageDisabledText" TargetType="TextBox" BasedOn="{StaticResource EditorText}">
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="#FF52647A"/>
-                    <Setter Property="Background" Value="#FFE9EEF5"/>
-                    <Setter Property="BorderBrush" Value="#FFB7C4D4"/>
+                    <Setter Property="Foreground" Value="#FF94A3B8"/>
+                    <Setter Property="Background" Value="#FF1E293B"/>
+                    <Setter Property="BorderBrush" Value="#FF24324A"/>
                     <Setter Property="Opacity" Value="1"/>
                 </Trigger>
             </Style.Triggers>
@@ -120,8 +120,8 @@
         <Style x:Key="AnchorageDisabledCombo" TargetType="ComboBox" BasedOn="{StaticResource EditorCombo}">
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="#FF52647A"/>
-                    <Setter Property="Background" Value="#FFE9EEF5"/>
+                    <Setter Property="Foreground" Value="#FF94A3B8"/>
+                    <Setter Property="Background" Value="#FF1E293B"/>
                     <Setter Property="Opacity" Value="1"/>
                 </Trigger>
             </Style.Triggers>
@@ -130,9 +130,9 @@
             <Setter Property="Padding" Value="10,4"/>
             <Setter Property="Margin" Value="3,0"/>
             <Setter Property="MinHeight" Value="28"/>
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="#FF131C2E"/>
             <Setter Property="Foreground" Value="{StaticResource KStructNavy}"/>
-            <Setter Property="BorderBrush" Value="#FFB7BEC9"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
         <Style x:Key="DiagramChoice" TargetType="Button" BasedOn="{StaticResource FlatButton}">
@@ -140,39 +140,39 @@
             <Setter Property="MinWidth" Value="72"/>
             <Setter Property="Margin" Value="3"/>
             <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="Background" Value="#FFF8FAFC"/>
-            <Setter Property="BorderBrush" Value="#FFC9D6E4"/>
+            <Setter Property="Background" Value="#FF0F172A"/>
+            <Setter Property="BorderBrush" Value="#FF334155"/>
             <Setter Property="BorderThickness" Value="1,1,1,3"/>
-            <Setter Property="Foreground" Value="#FF173657"/>
+            <Setter Property="Foreground" Value="#FFE2E8F0"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="CardBorder" TargetType="Border">
-            <Setter Property="Background" Value="White"/>
-            <Setter Property="BorderBrush" Value="#FFD2DDE9"/>
+            <Setter Property="Background" Value="#FF131C2E"/>
+            <Setter Property="BorderBrush" Value="#FF24324A"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="12"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
         </Style>
         <Style TargetType="DataGrid">
-            <Setter Property="Background" Value="White"/>
+            <Setter Property="Background" Value="#FF131C2E"/>
             <Setter Property="Foreground" Value="{StaticResource KStructNavy}"/>
-            <Setter Property="BorderBrush" Value="#FFCBD5E1"/>
-            <Setter Property="RowBackground" Value="White"/>
-            <Setter Property="AlternatingRowBackground" Value="#FFF6F9FC"/>
+            <Setter Property="BorderBrush" Value="#FF24324A"/>
+            <Setter Property="RowBackground" Value="#FF131C2E"/>
+            <Setter Property="AlternatingRowBackground" Value="#FF17233A"/>
             <Setter Property="GridLinesVisibility" Value="All"/>
-            <Setter Property="HorizontalGridLinesBrush" Value="#FFE2E8F0"/>
-            <Setter Property="VerticalGridLinesBrush" Value="#FFE2E8F0"/>
+            <Setter Property="HorizontalGridLinesBrush" Value="#FF24324A"/>
+            <Setter Property="VerticalGridLinesBrush" Value="#FF24324A"/>
             <Setter Property="RowHeight" Value="32"/>
             <Setter Property="ColumnHeaderHeight" Value="32"/>
         </Style>
         <Style TargetType="DataGridColumnHeader">
-            <Setter Property="Background" Value="#FF1E3A5F"/>
+            <Setter Property="Background" Value="#FF111C33"/>
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="Padding" Value="6,4"/>
-            <Setter Property="BorderBrush" Value="#FF2E4D75"/>
+            <Setter Property="BorderBrush" Value="#FF24324A"/>
             <Setter Property="BorderThickness" Value="0,0,1,0"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
         </Style>
@@ -180,7 +180,7 @@
 
     <DockPanel LastChildFill="True">
         <!-- Compact Single Top Header -->
-        <Border DockPanel.Dock="Top" Background="#FF1E3A5F" Padding="14,7">
+        <Border DockPanel.Dock="Top" Background="#FF111C33" Padding="14,7">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -191,11 +191,11 @@
                     <TextBlock FontSize="20" FontWeight="Bold" Foreground="White" Margin="0,0,14,0">
                         <Run Text="K" Foreground="#FFE87722"/><Run Text="Struct"/>
                     </TextBlock>
-                    <Border Width="1.5" Height="24" Background="#FF4A698E" Margin="0,0,14,0"/>
+                    <Border Width="1.5" Height="24" Background="#FF334155" Margin="0,0,14,0"/>
                     <TextBlock Text="Bố trí thép cột" Foreground="White" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <TextBlock x:Name="CountLabel" Text="0 tầng" Foreground="#FFCBD5E1" FontSize="12" VerticalAlignment="Center" Margin="10,1,0,0"/>
                 </StackPanel>
-                <Border Grid.Column="2" Background="#FF254D78" CornerRadius="4" Padding="10,4" VerticalAlignment="Center">
+                <Border Grid.Column="2" Background="#FF1E3A5F" CornerRadius="4" Padding="10,4" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock x:Name="TotalBarsText" Text="—" Foreground="White" FontWeight="SemiBold" Margin="0,0,10,0"/>
                         <TextBlock Text="·" Foreground="#FF94A3B8" Margin="0,0,10,0"/>
@@ -210,7 +210,7 @@
         </Border>
 
         <!-- Clean Bottom Command Bar -->
-        <Border DockPanel.Dock="Bottom" Background="#FFF0F4FA" BorderBrush="#FFD2D8E0" BorderThickness="0,1,0,0" Padding="12,8">
+        <Border DockPanel.Dock="Bottom" Background="#FF131C2E" BorderBrush="#FF24324A" BorderThickness="0,1,0,0" Padding="12,8">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -228,21 +228,21 @@
                 <Border x:Name="ActionStatusBanner" Grid.Column="2" Style="{StaticResource BlockerNotice}"
                         Margin="6,0" Visibility="Collapsed" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="KHÔNG THỂ TẠO: " FontWeight="Bold" Foreground="#FF9B2525" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ActionStatusText" Foreground="#FF7F1D1D" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <TextBlock Text="KHÔNG THỂ TẠO: " FontWeight="Bold" Foreground="#FFFCA5A5" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="ActionStatusText" Foreground="#FFFCA5A5" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
                 <Button Grid.Column="3" Style="{StaticResource FlatButton}" Content="Kiểm tra V5" Width="100" Click="V5Review_Click"/>
                 <Button Grid.Column="4" Style="{StaticResource FlatButton}" Content="Xem trước" Width="96" Click="QuickPreview_Click"/>
                 <Button Grid.Column="5" x:Name="RunButton" Content="TẠO THÉP CỘT" FontWeight="Bold"
-                        Foreground="White" Background="#FFE58A21" BorderBrush="#FFD97816"
+                        Foreground="White" Background="#FF0284C7" BorderBrush="#FF38BDF8"
                         Padding="20,7" Margin="8,0,4,0" IsDefault="True" Cursor="Hand" Click="Run_Click"/>
                 <Button Grid.Column="6" Style="{StaticResource FlatButton}" Content="Hủy" Width="70" IsCancel="True" Click="Cancel_Click"/>
             </Grid>
         </Border>
 
         <!-- Main 3-Tab Workspace -->
-        <TabControl x:Name="MainTabs" Margin="8,6,8,4" BorderBrush="{StaticResource LineBrush}" Background="#FFF4F7FB">
+        <TabControl x:Name="MainTabs" Margin="8,6,8,4" BorderBrush="{StaticResource LineBrush}" Background="#FF131C2E">
             <!-- TAB 1: THÉP DỌC & ĐAI THEO TẦNG (DataGrid + Live Preview) -->
             <TabItem Header="1. THÉP DỌC &amp; ĐAI">
                 <Grid Margin="6">
@@ -255,7 +255,7 @@
                     <!-- Left Pane: Batch Toolbar + Multi-Floor DataGrid + Shared Tie & Hook Bar -->
                     <DockPanel Grid.Column="0">
                         <!-- Multi-Floor Quick Actions -->
-                        <Border DockPanel.Dock="Top" Background="White" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
+                        <Border DockPanel.Dock="Top" Background="#FF131C2E" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="5" Padding="8,6" Margin="0,0,0,6">
                             <WrapPanel VerticalAlignment="Center">
                                 <Button Style="{StaticResource FlatButton}" Content="Áp dụng cho tất cả tầng" Click="ApplyAll_Click"
                                         ToolTip="Sao chép cấu hình tầng đang chọn cho toàn bộ các tầng trong tuyến"/>
@@ -269,9 +269,9 @@
                         </Border>
 
                         <!-- Shared Stack Tie, Hook & Starter Settings (Compact bottom panel under grid) -->
-                        <Border DockPanel.Dock="Bottom" Background="White" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,6,0,0">
+                        <Border DockPanel.Dock="Bottom" Background="#FF131C2E" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,6,0,0">
                             <StackPanel>
-                                <TextBlock Text="Thiết lập đai, móc &amp; thép chờ (áp dụng theo tầng / toàn tuyến)" FontWeight="SemiBold" Foreground="#FF1E3A5F" Margin="0,0,0,6"/>
+                                <TextBlock Text="Thiết lập đai, móc &amp; thép chờ (áp dụng theo tầng / toàn tuyến)" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,0,6"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
@@ -341,8 +341,8 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel VerticalAlignment="Center" Margin="6,0">
-                                                <TextBlock Text="{Binding LevelName}" FontWeight="SemiBold" Foreground="#FF172F4C"/>
-                                                <TextBlock Text="{Binding HeightShort}" FontSize="10" Foreground="#FF64748B"/>
+                                                <TextBlock Text="{Binding LevelName}" FontWeight="SemiBold" Foreground="#FFE2E8F0"/>
+                                                <TextBlock Text="{Binding HeightShort}" FontSize="10" Foreground="#FF94A3B8"/>
                                             </StackPanel>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
@@ -457,10 +457,10 @@
                         </DataGrid>
                     </DockPanel>
 
-                    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#FFD5DDE8"/>
+                    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#FF24324A"/>
 
                     <!-- Right Pane: Live Cross-Section (Top) + Whole-Route Longitudinal Elevation (Bottom) -->
-                    <Border Grid.Column="2" Background="White" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="5">
+                    <Border Grid.Column="2" Background="#FF131C2E" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="5">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="44*" MinHeight="180"/>
@@ -470,17 +470,17 @@
 
                             <!-- Cross-Section Preview -->
                             <DockPanel Grid.Row="0">
-                                <Border DockPanel.Dock="Top" Background="#FF17365D" Padding="10,6">
+                                <Border DockPanel.Dock="Top" Background="#FF111C33" Padding="10,6">
                                     <TextBlock Text="MẶT CẮT NGANG · TẦNG ĐANG CHỌN" Foreground="White" FontWeight="Bold" FontSize="11.5"/>
                                 </Border>
-                                <Canvas x:Name="SectionCanvas" Margin="6" ClipToBounds="True" Background="White" SizeChanged="SectionCanvas_SizeChanged"/>
+                                <Canvas x:Name="SectionCanvas" Margin="6" ClipToBounds="True" Background="#FF090E1A" SizeChanged="SectionCanvas_SizeChanged"/>
                             </DockPanel>
 
-                            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#FFD5DDE8"/>
+                            <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="#FF24324A"/>
 
                             <!-- Longitudinal Elevation Preview -->
                             <DockPanel Grid.Row="2">
-                                <Border DockPanel.Dock="Top" Background="#FF17365D" Padding="10,6">
+                                <Border DockPanel.Dock="Top" Background="#FF111C33" Padding="10,6">
                                     <DockPanel>
                                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                             <Button Content="+" Width="24" Height="20" Padding="0" Margin="2,0" Click="LongSectionZoomIn_Click"/>
@@ -491,7 +491,7 @@
                                         <TextBlock Text="MẶT CẮT ĐỨNG · TOÀN TUYẾN CỘT" Foreground="White" FontWeight="Bold" FontSize="11.5" VerticalAlignment="Center"/>
                                     </DockPanel>
                                 </Border>
-                                <Canvas x:Name="LongSectionCanvas" Margin="6" ClipToBounds="True" Background="White"
+                                <Canvas x:Name="LongSectionCanvas" Margin="6" ClipToBounds="True" Background="#FF090E1A"
                                         SizeChanged="LongSectionCanvas_SizeChanged"
                                         PreviewMouseLeftButtonDown="LongSectionCanvas_MouseLeftButtonDown"
                                         MouseLeftButtonUp="LongSectionCanvas_MouseLeftButtonUp"
@@ -574,7 +574,7 @@
                                                      LostFocus="FoundationAnchor_Changed" IsEnabled="False" ToolTip="Chiều dài chân neo ngang Lₙ (mm)"/>
                                         </Grid>
                                         <TextBlock x:Name="FoundationLengthHint" Text="Lₙ = 40 × d · Theo thiết kế được duyệt"
-                                                   Foreground="#FF986B48" FontSize="11" Margin="0,0,0,6"/>
+                                                   Foreground="#FF94A3B8" FontSize="11" Margin="0,0,0,6"/>
 
                                         <Grid Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions>
@@ -611,13 +611,13 @@
                                         </Grid>
                                     </StackPanel>
 
-                                    <Border Grid.Row="1" Grid.Column="1" Background="#FFF4F7FA" BorderBrush="#FFD8DFEA" BorderThickness="1" CornerRadius="4">
+                                    <Border Grid.Row="1" Grid.Column="1" Background="#FF17233A" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="4">
                                         <Canvas x:Name="FoundationCanvas" Height="165" ClipToBounds="True" SizeChanged="FoundationCanvas_SizeChanged"/>
                                     </Border>
 
                                     <StackPanel Grid.Row="2" Grid.ColumnSpan="2" x:Name="FoundationSummaryPanel" Margin="0,8,0,0">
                                         <Border Style="{StaticResource ReviewNotice}">
-                                            <TextBlock x:Name="FoundationAnchorSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FF76552C"/>
+                                            <TextBlock x:Name="FoundationAnchorSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FFFBBF24"/>
                                         </Border>
                                     </StackPanel>
                                 </Grid>
@@ -629,7 +629,7 @@
                                     <DockPanel Margin="0,0,0,8">
                                         <CheckBox x:Name="StarterCheck" DockPanel.Dock="Right" Content="Bật thép chờ lên tầng trên (tầng đang chọn)"
                                                   Checked="Edit_Changed" Unchecked="Edit_Changed"/>
-                                        <TextBlock Text="Nối thép giữa các tầng &amp; Nhấn cổ chai" FontWeight="Bold" FontSize="13.5" Foreground="#FF173657"/>
+                                        <TextBlock Text="Nối thép giữa các tầng &amp; Nhấn cổ chai" FontWeight="Bold" FontSize="13.5" Foreground="#FFE2E8F0"/>
                                     </DockPanel>
 
                                     <Grid>
@@ -659,19 +659,19 @@
                                                 </ComboBox>
                                             </StackPanel>
                                             <TextBlock x:Name="SpliceLengthHint" Text="Lₛ = max(50d, 600 mm); áp dụng theo thiết kế được duyệt"
-                                                       Foreground="#FF986B48" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
-                                            <TextBlock x:Name="StarterConnectionSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FF315889" Margin="0,2,0,0"/>
-                                            <TextBlock x:Name="LegacyConnectionSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FF9A5700"/>
+                                                       Foreground="#FF94A3B8" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                            <TextBlock x:Name="StarterConnectionSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FFBAE6FD" Margin="0,2,0,0"/>
+                                            <TextBlock x:Name="LegacyConnectionSummary" TextWrapping="Wrap" FontSize="11" Foreground="#FFFBBF24"/>
                                         </StackPanel>
 
-                                        <Border Grid.Column="1" Background="#FFF8FAFC" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="4" Padding="4">
+                                        <Border Grid.Column="1" Background="#FF0F172A" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="4" Padding="4">
                                             <Viewbox Stretch="Uniform">
-                                                <Canvas x:Name="SpliceDetailCanvas" Width="210" Height="128" Background="White" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged"/>
+                                                <Canvas x:Name="SpliceDetailCanvas" Width="210" Height="128" Background="#FF090E1A" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged"/>
                                             </Viewbox>
                                         </Border>
                                     </Grid>
 
-                                    <Expander Header="Tùy chọn nhấn cổ chai &amp; ghép thanh nâng cao" Margin="0,8,0,0" Foreground="#FF1E3A5F">
+                                    <Expander Header="Tùy chọn nhấn cổ chai &amp; ghép thanh nâng cao" Margin="0,8,0,0" Foreground="#FF38BDF8">
                                         <StackPanel Margin="4,8,4,2">
                                             <Grid Margin="0,0,0,4">
                                                 <Grid.ColumnDefinitions>
@@ -697,7 +697,7 @@
                                             </Grid>
                                             <WrapPanel Margin="0,4,0,6">
                                                 <CheckBox x:Name="BottleneckRibbedCheck" Content="Thép dọc có gân" Margin="0,0,16,0" Checked="Edit_Changed" Unchecked="Edit_Changed"/>
-                                                <CheckBox x:Name="AllowExistingBendCheck" Content="Dùng Standard Bend Diameter hiện có (ngoại lệ thiết kế)" Foreground="#FF986B48" Checked="Edit_Changed" Unchecked="Edit_Changed"/>
+                                                <CheckBox x:Name="AllowExistingBendCheck" Content="Dùng Standard Bend Diameter hiện có (ngoại lệ thiết kế)" Foreground="#FF94A3B8" Checked="Edit_Changed" Unchecked="Edit_Changed"/>
                                             </WrapPanel>
                                             <DataGrid x:Name="ConnectionComparisonGrid" MaxHeight="160" AutoGenerateColumns="False" IsReadOnly="True"
                                                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column">
@@ -708,7 +708,7 @@
                                                     <DataGridTextColumn Header="So sánh" Binding="{Binding Status}" Width="75"/>
                                                 </DataGrid.Columns>
                                             </DataGrid>
-                                            <TextBlock x:Name="ConnectionPairingStatus" TextWrapping="Wrap" FontSize="11" Foreground="#FF315889" Margin="0,4,0,0"/>
+                                            <TextBlock x:Name="ConnectionPairingStatus" TextWrapping="Wrap" FontSize="11" Foreground="#FFBAE6FD" Margin="0,4,0,0"/>
                                         </StackPanel>
                                     </Expander>
                                 </StackPanel>
@@ -722,7 +722,7 @@
                                         <ColumnDefinition Width="170"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                                        <TextBlock Text="Neo mái tầng trên cùng" FontWeight="Bold" FontSize="13.5" Foreground="#FF173657" Margin="0,0,0,8"/>
+                                        <TextBlock Text="Neo mái tầng trên cùng" FontWeight="Bold" FontSize="13.5" Foreground="#FFE2E8F0" Margin="0,0,0,8"/>
                                         <WrapPanel Margin="0,0,0,6">
                                             <CheckBox x:Name="RoofHookCheck" Content="Móc 90° hướng vào tâm cột (tầng cuối)" Margin="0,0,12,4"
                                                       Checked="RoofHook_Changed" Unchecked="RoofHook_Changed"/>
@@ -739,30 +739,30 @@
                                             </ComboBox>
                                             <TextBox x:Name="RoofHookCustomLengthBox" Style="{StaticResource AnchorageDisabledText}"
                                                      Width="85" Margin="8,0,4,0" IsEnabled="False" LostFocus="RoofHook_Changed"/>
-                                            <TextBlock Text="mm" VerticalAlignment="Center" Foreground="#FF986B48"/>
+                                            <TextBlock Text="mm" VerticalAlignment="Center" Foreground="#FF94A3B8"/>
                                         </StackPanel>
                                         <TextBlock x:Name="RoofHookHint" Text="Lₘ = max(12d, 200 mm) · móc 90° vào tâm cột"
-                                                   Foreground="#FF294565" FontSize="11" TextWrapping="Wrap"/>
+                                                   Foreground="#FFCBD5E1" FontSize="11" TextWrapping="Wrap"/>
                                     </StackPanel>
-                                    <Border Grid.Column="1" Background="#FFF8FAFC" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="4" Padding="4">
-                                        <Canvas x:Name="RoofDetailCanvas" Width="155" Height="98" Background="White" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged"/>
+                                    <Border Grid.Column="1" Background="#FF0F172A" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="4" Padding="4">
+                                        <Canvas x:Name="RoofDetailCanvas" Width="155" Height="98" Background="#FF090E1A" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged"/>
                                     </Border>
                                 </Grid>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#FFD5DDE8"/>
+                    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#FF24324A"/>
 
                     <!-- Right: Whole-Route Verified Elevation -->
-                    <Border Grid.Column="2" Background="White" BorderBrush="#FFD2DDE9" BorderThickness="1" CornerRadius="5">
+                    <Border Grid.Column="2" Background="#FF131C2E" BorderBrush="#FF24324A" BorderThickness="1" CornerRadius="5">
                         <DockPanel>
-                            <Border DockPanel.Dock="Top" Background="#FF17365D" Padding="10,6">
+                            <Border DockPanel.Dock="Top" Background="#FF111C33" Padding="10,6">
                                 <TextBlock Text="MẶT ĐỨNG TOÀN TUYẾN · KIỂM TRA NEO &amp; NỐI" Foreground="White" FontWeight="Bold" FontSize="11.5"/>
                             </Border>
-                            <TextBlock DockPanel.Dock="Bottom" Padding="8,6" FontSize="10.5" TextWrapping="Wrap" Foreground="#FF64748B"
+                            <TextBlock DockPanel.Dock="Bottom" Padding="8,6" FontSize="10.5" TextWrapping="Wrap" Foreground="#FF94A3B8"
                                        Text="Đỏ liền: đường tâm builder đã xác minh. Cam đứt: chưa đủ dữ liệu hình học."/>
-                            <Canvas x:Name="AnchorageElevationCanvas" Margin="6" Background="#FFF9FBFE" ClipToBounds="True" SizeChanged="AnchorageElevationCanvas_SizeChanged"/>
+                            <Canvas x:Name="AnchorageElevationCanvas" Margin="6" Background="#FF090E1A" ClipToBounds="True" SizeChanged="AnchorageElevationCanvas_SizeChanged"/>
                         </DockPanel>
                     </Border>
                 </Grid>
@@ -770,22 +770,22 @@
 
             <!-- TAB 3: TRIỂN KHAI BẢN VẼ -->
             <TabItem Header="3. BẢN VẼ TRIỂN KHAI">
-                <Grid Margin="6" Background="White">
+                <Grid Margin="6" Background="#FF131C2E">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="67*"/>
                         <ColumnDefinition Width="33*"/>
                     </Grid.ColumnDefinitions>
-                    <Grid x:Name="DeploymentHost" Grid.Column="0" Background="White"/>
-                    <Border Grid.Column="1" Background="#FFF8FAFC" BorderBrush="#FFD2DDE9" BorderThickness="1,0,0,0" Padding="10">
+                    <Grid x:Name="DeploymentHost" Grid.Column="0" Background="#FF131C2E"/>
+                    <Border Grid.Column="1" Background="#FF0F172A" BorderBrush="#FF24324A" BorderThickness="1,0,0,0" Padding="10">
                         <DockPanel>
-                            <Border DockPanel.Dock="Top" Background="#FF17365D" Padding="10,6" CornerRadius="4" Margin="0,0,0,8">
+                            <Border DockPanel.Dock="Top" Background="#FF111C33" Padding="10,6" CornerRadius="4" Margin="0,0,0,8">
                                 <TextBlock Text="XEM TRƯỚC BỐ CỤC BẢN VẼ" Foreground="White" FontWeight="Bold" FontSize="11.5"/>
                             </Border>
                             <Border DockPanel.Dock="Bottom" Style="{StaticResource InfoNotice}" Margin="0,8,0,0">
-                                <TextBlock x:Name="DrawingPreviewStatus" TextWrapping="Wrap" FontSize="11" Foreground="#FF294565"
+                                <TextBlock x:Name="DrawingPreviewStatus" TextWrapping="Wrap" FontSize="11" Foreground="#FFCBD5E1"
                                            Text="Sơ đồ bố cục dự kiến; không phải View/Sheet Revit đã tạo"/>
                             </Border>
-                            <Canvas x:Name="DrawingPreviewCanvas" Background="White" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged" MinHeight="280"/>
+                            <Canvas x:Name="DrawingPreviewCanvas" Background="#FF090E1A" ClipToBounds="True" SizeChanged="DynamicPreview_SizeChanged" MinHeight="280"/>
                         </DockPanel>
                     </Border>
                 </Grid>

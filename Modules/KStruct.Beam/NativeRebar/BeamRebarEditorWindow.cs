@@ -969,6 +969,7 @@ namespace SDK_HD.KStruct.NativeRebar
         {
             List<BarRow> rows = BuildRows(types, defaults);
             bool isDark = BeamUiTheme.LoadIsDark();
+            bool isCanvasDark = isDark;
             var window = new Window
             {
                 Title = titleOverride ?? "KStruct | Tạo thép dầm",
@@ -982,6 +983,8 @@ namespace SDK_HD.KStruct.NativeRebar
             };
             BeamUiTheme.ApplyPalette(window.Resources, isDark);
             BeamUiTheme.RegisterStyles(window.Resources);
+            Action applyCanvasTheme = () =>
+                window.Resources["ThemeCanvasBg"] = BeamUiTheme.CanvasBackground(isCanvasDark);
             window.SetResourceReference(Window.BackgroundProperty, "ThemeWindow");
             window.SetResourceReference(Window.ForegroundProperty, "ThemeText");
 
@@ -1587,7 +1590,23 @@ namespace SDK_HD.KStruct.NativeRebar
             layerTools.Children.Add(layerLabel);
             barLayerSelector.Width = double.NaN; barLayerSelector.MinWidth = 120;
             layerTools.Children.Add(barLayerSelector);
-            var previewHeader = new StackPanel { Children = { spanTools, layerTools } };
+            var reviewHeading = new StackPanel { Margin = new Thickness(8, 4, 8, 5) };
+            var reviewTitle = new TextBlock
+            {
+                Text = "Review mô phỏng Revit",
+                FontSize = 14,
+                FontWeight = FontWeights.SemiBold
+            };
+            reviewTitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeStrong");
+            var reviewSubtitle = new TextBlock
+            {
+                Text = "Mặt đứng và mặt cắt cập nhật theo cấu kiện dầm, thép đang chỉnh",
+                FontSize = 10
+            };
+            reviewSubtitle.SetResourceReference(TextBlock.ForegroundProperty, "ThemeMuted");
+            reviewHeading.Children.Add(reviewTitle);
+            reviewHeading.Children.Add(reviewSubtitle);
+            var previewHeader = new StackPanel { Children = { reviewHeading, spanTools, layerTools } };
             var previewGrid = new Grid { ClipToBounds = true };
             previewGrid.SetResourceReference(System.Windows.Controls.Panel.BackgroundProperty, "ThemeSurface");
             previewGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1707,18 +1726,49 @@ namespace SDK_HD.KStruct.NativeRebar
             themeSelector.Items.Add("Sáng");
             themeSelector.Items.Add("Tối");
             themeSelector.SelectedIndex = isDark ? 1 : 0;
+            var canvasDarkSelector = new CheckBox
+            {
+                Content = "Canvas Âm bản",
+                IsChecked = isCanvasDark,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = "Đổi nền vùng review, không đổi giao diện cửa sổ"
+            };
             var titleRow = new DockPanel { Margin = new Thickness(12, 4, 12, 3) };
-            DockPanel.SetDock(themeSelector, Dock.Right);
-            titleRow.Children.Add(themeSelector);
+            var headerTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            headerTools.Children.Add(canvasDarkSelector);
+            headerTools.Children.Add(themeSelector);
+            DockPanel.SetDock(headerTools, Dock.Right);
+            titleRow.Children.Add(headerTools);
             titleRow.Children.Add(heading);
             var titleBand = new Border { BorderThickness = new Thickness(0, 0, 0, 2), Child = titleRow };
             titleBand.SetResourceReference(Border.BackgroundProperty, "ThemeHeaderBg");
             titleBand.SetResourceReference(Border.BorderBrushProperty, "ThemeHeaderBorder");
+            bool syncingCanvasTheme = false;
             themeSelector.SelectionChanged += (s, e) =>
             {
                 isDark = themeSelector.SelectedIndex == 1;
                 BeamUiTheme.ApplyPalette(window.Resources, isDark);
+                isCanvasDark = isDark;
+                syncingCanvasTheme = true;
+                canvasDarkSelector.IsChecked = isCanvasDark;
+                syncingCanvasTheme = false;
+                applyCanvasTheme();
                 BeamUiTheme.SaveIsDark(isDark);
+                redraw?.Invoke();
+            };
+            canvasDarkSelector.Checked += (s, e) =>
+            {
+                if (syncingCanvasTheme) return;
+                isCanvasDark = true;
+                applyCanvasTheme();
+                redraw?.Invoke();
+            };
+            canvasDarkSelector.Unchecked += (s, e) =>
+            {
+                if (syncingCanvasTheme) return;
+                isCanvasDark = false;
+                applyCanvasTheme();
                 redraw?.Invoke();
             };
             DockPanel.SetDock(titleBand, Dock.Top); DockPanel.SetDock(footer, Dock.Bottom);
@@ -1868,7 +1918,7 @@ namespace SDK_HD.KStruct.NativeRebar
                     defaults?.PreviewBeamSections, showBreakLines, breakLineSegments);
                 // Both elevation and section gallery are recomputed from the same edited bar geometry.
                 DrawAlignedSectionGallery(sectionCanvas, rows, beamCanvas.Tag as List<SectionMarker>,
-                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections, isDark,
+                    beamLengthMm, beamWidthMm, beamHeightMm, defaults?.PreviewBeamSections, isCanvasDark,
                     zoned, Number(tieSpacingBox.Text, 150), Number(endSpacingBox.Text, 100),
                     Number(middleSpacingBox.Text, 200), Number(zoneLengthBox.Text, 1000), previewSupports);
                 string tieSummary = tieRow?.Type != null
@@ -2827,14 +2877,15 @@ namespace SDK_HD.KStruct.NativeRebar
             var tieStroke = isDark ? new SolidColorBrush(Color.FromRgb(217, 119, 6)) : new SolidColorBrush(Color.FromRgb(187, 128, 35));
             var topDotBrush = isDark ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
             var bottomDotBrush = isDark ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
+            var detailDotBrush = isDark ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : MutedBlue;
             var body = new Rectangle { Width = bw, Height = bh, Fill = concreteFill, Stroke = outerStroke, StrokeThickness = 2, RadiusX = 8, RadiusY = 8 };
             Canvas.SetLeft(body, x); Canvas.SetTop(body, y); canvas.Children.Add(body);
             var tie = new Rectangle { Width = bw - 18, Height = bh - 18, Stroke = tieStroke, StrokeThickness = 1.5 };
             Canvas.SetLeft(tie, x + 9); Canvas.SetTop(tie, y + 9); canvas.Children.Add(tie);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "top"), x + 13, y + 13, bw - 26, topDotBrush);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "top1"), x + 13, y + bh * 0.24, bw - 26, MutedBlue);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "top2"), x + 13, y + bh * 0.35, bw - 26, MutedBlue);
-            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom2"), x + 13, y + bh * 0.65, bw - 26, MutedBlue);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "top1"), x + 13, y + bh * 0.24, bw - 26, detailDotBrush);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "top2"), x + 13, y + bh * 0.35, bw - 26, detailDotBrush);
+            DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom2"), x + 13, y + bh * 0.65, bw - 26, detailDotBrush);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom1"), x + 13, y + bh * 0.76, bw - 26, bottomDotBrush);
             DrawQuickLayer(canvas, rows.First(r => r.Key == "bottom"), x + 13, y + bh - 13, bw - 26, bottomDotBrush);
         }
@@ -2866,7 +2917,13 @@ namespace SDK_HD.KStruct.NativeRebar
             double w = canvas.ActualWidth > 40 ? canvas.ActualWidth : 96;
             double h = canvas.ActualHeight > 28 ? canvas.ActualHeight : 46;
             double left = 6, right = Math.Max(left + 20, w - 6), top = 8, bottom = h - 8;
-            var beam = new Rectangle { Width = right - left, Height = bottom - top, Fill = new SolidColorBrush(Color.FromRgb(235, 242, 251)), Stroke = new SolidColorBrush(Color.FromRgb(188, 201, 220)), StrokeThickness = 1 };
+            var bgBrush = canvas.Background as SolidColorBrush;
+            bool darkCanvas = bgBrush != null && (bgBrush.Color.R + bgBrush.Color.G + bgBrush.Color.B) < 384;
+            var beamFill = darkCanvas ? new SolidColorBrush(Color.FromRgb(30, 41, 59)) : new SolidColorBrush(Color.FromRgb(235, 242, 251));
+            var beamStroke = darkCanvas ? new SolidColorBrush(Color.FromRgb(100, 116, 139)) : new SolidColorBrush(Color.FromRgb(188, 201, 220));
+            var denseTie = darkCanvas ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) : new SolidColorBrush(Color.FromRgb(207, 128, 46));
+            var spacedTie = darkCanvas ? new SolidColorBrush(Color.FromRgb(253, 186, 116)) : new SolidColorBrush(Color.FromRgb(224, 169, 99));
+            var beam = new Rectangle { Width = right - left, Height = bottom - top, Fill = beamFill, Stroke = beamStroke, StrokeThickness = 1 };
             Canvas.SetLeft(beam, left); Canvas.SetTop(beam, top); canvas.Children.Add(beam);
             double span = 4000;
             double zoneLength = Math.Max(0, Math.Min(span / 2, length));
@@ -2886,7 +2943,7 @@ namespace SDK_HD.KStruct.NativeRebar
             {
                 double x = left + 8 + (right - left - 16) * station / span;
                 bool dense = !zoned || station <= denseEnd || station >= span - denseEnd;
-                var line = new Line { X1 = x, X2 = x, Y1 = top + 4, Y2 = bottom - 4, Stroke = dense ? new SolidColorBrush(Color.FromRgb(207, 128, 46)) : new SolidColorBrush(Color.FromRgb(224, 169, 99)), StrokeThickness = dense ? 1.15 : 0.75 };
+                var line = new Line { X1 = x, X2 = x, Y1 = top + 4, Y2 = bottom - 4, Stroke = dense ? denseTie : spacedTie, StrokeThickness = dense ? 1.15 : 0.75 };
                 canvas.Children.Add(line);
             }
         }
@@ -3944,7 +4001,9 @@ namespace SDK_HD.KStruct.NativeRebar
             var thin = darkCanvas ? new SolidColorBrush(Color.FromRgb(100, 116, 139)) : new SolidColorBrush(Color.FromRgb(148, 163, 184));
             var concrete = darkCanvas ? new SolidColorBrush(Color.FromRgb(226, 232, 240)) : new SolidColorBrush(Color.FromRgb(239, 242, 246));
             var concreteEdge = darkCanvas ? new SolidColorBrush(Color.FromRgb(148, 163, 184)) : new SolidColorBrush(Color.FromRgb(112, 128, 148));
-            var stirrup = new SolidColorBrush(Color.FromRgb(96, 106, 119));
+            var stirrup = darkCanvas
+                ? new SolidColorBrush(Color.FromRgb(148, 163, 184))
+                : new SolidColorBrush(Color.FromRgb(96, 106, 119));
 
             var visibleSupports = (supports ?? new List<ReinforceStraightBeamsCommand.BeamPreviewSupport>())
                 .Where(s => s != null && s.EndMm >= 0 && s.StartMm <= beamLengthMm)
@@ -4070,11 +4129,12 @@ namespace SDK_HD.KStruct.NativeRebar
                 {
                     double secondaryWidthMm = support.WidthMm > 0 ? support.WidthMm : 300;
                     double secondaryWidth = Math.Max(30, Math.Min(80, secondaryWidthMm * scale));
+                    var secondaryColor = darkCanvas ? new SolidColorBrush(Color.FromRgb(245, 158, 11)) : Earth;
                     var secondary = new Rectangle { Width = secondaryWidth, Height = 10,
-                        Fill = Earth, Stroke = Earth, StrokeThickness = 1 };
+                        Fill = secondaryColor, Stroke = secondaryColor, StrokeThickness = 1 };
                     Canvas.SetLeft(secondary, x - secondaryWidth / 2); Canvas.SetTop(secondary, top - 9);
                     canvas.Children.Add(secondary);
-                    AddCanvasText(canvas, "Dầm phụ", x - 24, top - 25, Earth, 9);
+                    AddCanvasText(canvas, "Dầm phụ", x - 24, top - 25, secondaryColor, 9);
                     continue;
                 }
                 if (support.Kind != "Cột giao" && support.Kind != "Móng giao") continue;
@@ -4089,7 +4149,9 @@ namespace SDK_HD.KStruct.NativeRebar
                 {
                     Width = supportWidth,
                     Height = colHeight,
-                    Fill = new SolidColorBrush(Color.FromRgb(232, 236, 241))
+                    Fill = darkCanvas
+                        ? new SolidColorBrush(Color.FromRgb(51, 65, 85))
+                        : new SolidColorBrush(Color.FromRgb(232, 236, 241))
                 };
                 Canvas.SetLeft(column, colLeft); Canvas.SetTop(column, colTop); canvas.Children.Add(column);
                 canvas.Children.Add(new Line { X1 = colLeft, X2 = colLeft, Y1 = colTop, Y2 = colBottom, Stroke = concreteEdge, StrokeThickness = 1 });
@@ -4347,15 +4409,18 @@ namespace SDK_HD.KStruct.NativeRebar
 
             double topMainY = top + (maxElevation - commonTopElevation) * beamHeight / elevationRange + 16;
             double bottomMainY = top + (maxElevation - commonBottomElevation) * beamHeight / elevationRange - 16;
-            DrawLayer("top1", topMainY + 15, MutedBlue, true);
-            DrawLayer("top2", topMainY + 28, MutedBlue, true);
-            DrawLayer("top", topMainY, Blue, true);
-            DrawLayer("bottom1", bottomMainY - 15, MutedBlue, false);
-            DrawLayer("bottom2", bottomMainY - 28, MutedBlue, false);
-            DrawLayer("bottom", bottomMainY, Teal, false);
+            var detailSteel = darkCanvas ? new SolidColorBrush(Color.FromRgb(203, 213, 225)) : MutedBlue;
+            var topSteel = darkCanvas ? new SolidColorBrush(Color.FromRgb(96, 165, 250)) : Blue;
+            var bottomSteel = darkCanvas ? new SolidColorBrush(Color.FromRgb(251, 146, 60)) : Teal;
+            DrawLayer("top1", topMainY + 15, detailSteel, true);
+            DrawLayer("top2", topMainY + 28, detailSteel, true);
+            DrawLayer("top", topMainY, topSteel, true);
+            DrawLayer("bottom1", bottomMainY - 15, detailSteel, false);
+            DrawLayer("bottom2", bottomMainY - 28, detailSteel, false);
+            DrawLayer("bottom", bottomMainY, bottomSteel, false);
 
             if (rows.First(r => r.Key == "side").Count > 0)
-                canvas.Children.Add(new Line { X1 = left + 8, X2 = right - 8, Y1 = (top + bottom) / 2, Y2 = (top + bottom) / 2, Stroke = Teal, StrokeThickness = 1.2 });
+                canvas.Children.Add(new Line { X1 = left + 8, X2 = right - 8, Y1 = (top + bottom) / 2, Y2 = (top + bottom) / 2, Stroke = bottomSteel, StrokeThickness = 1.2 });
 
 
             for (int i = 0; i < cleanNodes.Count - 1; i++)
