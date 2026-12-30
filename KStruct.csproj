@@ -82,6 +82,7 @@
   <!-- Build DLL riêng cho cầu thang (KStruct.StairRebar.dll) cùng thư mục output -->
   <Target Name="BuildStairRebarDll" AfterTargets="Build">
     <MSBuild Projects="StairRebar\KStruct.StairRebar.csproj"
+             Targets="Restore;Build"
              Properties="Configuration=$(Configuration);RevitInstallDir=$(RevitInstallDir)" />
   </Target>
 </Project>
