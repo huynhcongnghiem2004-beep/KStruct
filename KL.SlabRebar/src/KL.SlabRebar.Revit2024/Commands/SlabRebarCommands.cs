@@ -371,6 +371,7 @@ namespace KL.SlabRebar.Revit2024.Commands
 
                 var window = new SlabRebarPlansWindow(vm);
                 window.PreviewRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
+                window.UpdateRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
                 window.GenerateRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
                 window.ExportBbsRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
                 window.ExportPdfRequested += () => KL.SlabRebar.UI.Services.UiSettingsStore.SaveSlabPlansSettings(vm);
@@ -401,43 +402,66 @@ namespace KL.SlabRebar.Revit2024.Commands
                     }
                 });
 
-                window.GenerateRequested += () => runner.Run(app =>
+                void ExecutePlans(bool updateExistingOnly)
                 {
-                    try
+                    runner.Run(app =>
                     {
-                        cts?.Cancel();
-                        cts = new System.Threading.CancellationTokenSource();
-                        var activeDoc = app.ActiveUIDocument.Document;
-                        var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
-                        var opts = vm.ToOptions();
-                        var items = svc.ScanExistingSlabRebar();
-                        var (openings, spots) = svc.ScanOpeningsAndSpots();
-                        var preview = builder.BuildPreview(items, opts, svc.GetExistingManagedViewKeys(), openings, spots);
-                        lastPreview = preview;
-                        vm.ApplyPreview(preview);
-
-                        var report = svc.Execute(preview, opts, (pct, msg) =>
+                        try
                         {
-                            vm.ProgressPercent = pct;
-                            vm.StatusMessage = msg;
-                        }, cts.Token);
+                            cts?.Cancel();
+                            cts = new System.Threading.CancellationTokenSource();
+                            var activeDoc = app.ActiveUIDocument.Document;
+                            var svc = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(activeDoc);
+                            var opts = vm.ToOptions();
+                            if (updateExistingOnly)
+                            {
+                                opts.UpdateExistingOnly = true;
+                                opts.RebuildManagedTags = true;
+                            }
 
-                        if (report.Success)
-                            lastGeneratedSheetNumbers = report.GeneratedSheetNumbers.ToList();
+                            var existingKeys = svc.GetExistingManagedViewKeys();
+                            var items = svc.ScanExistingSlabRebar();
+                            var (openings, spots) = svc.ScanOpeningsAndSpots();
+                            var preview = builder.BuildPreview(items, opts, existingKeys, openings, spots);
+                            lastPreview = preview;
+                            vm.ApplyPreview(preview);
 
-                        vm.StatusMessage = report.Cancelled
-                            ? "Đã hủy thao tác (rollback an toàn)."
-                            : report.Success
-                                ? $"Hoàn tất: +{report.CreatedViews} view mới ({report.UpdatedViews} cập nhật), +{report.CreatedSheets} sheet, +{report.CreatedDistributionSymbols} đường rải <---•--->, +{report.CreatedTags} tag (giữ {report.PreservedManualTags} tag tay), +{report.CreatedDimensions} dim lưới, +{report.CreatedOpeningCrosses} lỗ mở X, +{report.CreatedSpotElevations} cao độ sàn."
-                                : $"Lỗi: {string.Join("; ", report.Errors)}";
-                        if (report.Warnings.Count > 0)
-                            vm.StatusMessage += " " + string.Join("; ", report.Warnings);
-                    }
-                    catch (Exception ex)
-                    {
-                        vm.StatusMessage = $"Lỗi tạo bản vẽ: {ex.Message}";
-                    }
-                });
+                            if (updateExistingOnly && preview.Views.Count == 0)
+                            {
+                                vm.StatusMessage = "Chưa có bản vẽ thép sàn nào đã tạo trên tầng/lớp đang chọn để cập nhật. Hãy bấm 'Tạo / Cập nhật' cho lần đầu.";
+                                return;
+                            }
+
+                            var report = svc.Execute(preview, opts, (pct, msg) =>
+                            {
+                                vm.ProgressPercent = pct;
+                                vm.StatusMessage = msg;
+                            }, cts.Token);
+
+                            if (report.Success)
+                                lastGeneratedSheetNumbers = report.GeneratedSheetNumbers.ToList();
+
+                            vm.StatusMessage = report.Cancelled
+                                ? "Đã hủy thao tác (rollback an toàn)."
+                                : report.Success
+                                    ? (updateExistingOnly
+                                        ? $"Đã cập nhật {report.UpdatedViews} mặt bằng hiện có: làm mới +{report.CreatedDistributionSymbols} đường rải <---•--->, +{report.CreatedTags} tag (giữ {report.PreservedManualTags} tag tay), +{report.CreatedDimensions} dim lưới, +{report.CreatedOpeningCrosses} lỗ mở X, +{report.CreatedSpotElevations} cao độ sàn."
+                                        : $"Hoàn tất: +{report.CreatedViews} view mới ({report.UpdatedViews} cập nhật), +{report.CreatedSheets} sheet, +{report.CreatedDistributionSymbols} đường rải <---•--->, +{report.CreatedTags} tag (giữ {report.PreservedManualTags} tag tay), +{report.CreatedDimensions} dim lưới, +{report.CreatedOpeningCrosses} lỗ mở X, +{report.CreatedSpotElevations} cao độ sàn.")
+                                    : $"Lỗi: {string.Join("; ", report.Errors)}";
+                            if (report.Warnings.Count > 0)
+                                vm.StatusMessage += " " + string.Join("; ", report.Warnings);
+                        }
+                        catch (Exception ex)
+                        {
+                            vm.StatusMessage = updateExistingOnly
+                                ? $"Lỗi cập nhật bản vẽ: {ex.Message}"
+                                : $"Lỗi tạo bản vẽ: {ex.Message}";
+                        }
+                    });
+                }
+
+                window.UpdateRequested += () => ExecutePlans(updateExistingOnly: true);
+                window.GenerateRequested += () => ExecutePlans(updateExistingOnly: false);
 
                 window.ExportBbsRequested += () => runner.Run(app =>
                 {
@@ -522,6 +546,87 @@ namespace KL.SlabRebar.Revit2024.Commands
 
                 window.CancelRequested += () => cts?.Cancel();
                 window.Show();
+                return Result.Succeeded;
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+                return Result.Failed;
+            }
+        }
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    public sealed class UpdateShopDrawingCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
+        {
+            try
+            {
+                var uiDoc = commandData.Application.ActiveUIDocument;
+                if (uiDoc == null || uiDoc.Document == null || uiDoc.Document.IsFamilyDocument)
+                    return Result.Cancelled;
+
+                var doc = uiDoc.Document;
+                var service = new KL.SlabRebar.Revit2024.Plans.RevitSlabRebarPlansService(doc);
+                var targetKeys = service.ResolveTargetManagedViewKeysForUpdate(doc.ActiveView, out string scopeDesc);
+                if (targetKeys.Count == 0)
+                {
+                    TaskDialog.Show("Cập nhật bản vẽ thép sàn",
+                        "Chưa tìm thấy bản vẽ thép sàn nào đã tạo để cập nhật.\n" +
+                        "Hãy mở lệnh 'Bản vẽ thép sàn' để tạo bản vẽ lần đầu.");
+                    return Result.Cancelled;
+                }
+
+                var vm = new SlabRebarPlansViewModel();
+                vm.LoadLevels(service.GetLevelsWithSlabRebar());
+                vm.LoadProjectOptions(
+                    service.GetPlanViewTypeNames(),
+                    service.GetViewTemplateNames(),
+                    service.GetRebarTagTypeNames(),
+                    service.GetMraTypeNames(),
+                    service.GetDimensionTypeNames(),
+                    service.GetTitleBlockNames());
+                KL.SlabRebar.UI.Services.UiSettingsStore.LoadSlabPlansSettings(vm);
+
+                var opts = vm.ToOptions();
+                opts.SelectedLevelUniqueIds.Clear(); // Scope strictly by targetKeys (active view / active sheet / all existing)
+                opts.IncludeBottom = true;
+                opts.IncludeTop = true;
+                opts.IncludeHat = true;
+                opts.UpdateExistingOnly = true;
+                opts.RebuildManagedTags = true;
+                opts.CreateSheets = false;
+
+                var builder = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder();
+                var items = service.ScanExistingSlabRebar();
+                var (openings, spots) = service.ScanOpeningsAndSpots();
+                var preview = builder.BuildPreview(items, opts, targetKeys, openings, spots);
+                if (preview.Views.Count == 0)
+                {
+                    TaskDialog.Show("Cập nhật bản vẽ thép sàn",
+                        $"Không còn cốt thép sàn hợp lệ trong phạm vi {scopeDesc} để cập nhật.");
+                    return Result.Cancelled;
+                }
+
+                var report = service.Execute(preview, opts);
+                if (!report.Success)
+                {
+                    message = string.Join("; ", report.Errors);
+                    TaskDialog.Show("Cập nhật bản vẽ thép sàn", "Lỗi cập nhật:\n" + message);
+                    return Result.Failed;
+                }
+
+                string summary =
+                    $"Phạm vi: {scopeDesc}\n" +
+                    $"Đã cập nhật tại chỗ: {report.UpdatedViews} mặt bằng (không xóa view / giữ nguyên bố cục Sheet)\n" +
+                    $"• Làm mới đường phân bố <---•--->: {report.CreatedDistributionSymbols}\n" +
+                    $"• Dựng lại Rebar Tag: {report.CreatedTags} (giữ {report.PreservedManualTags} tag thủ công)\n" +
+                    $"• Dim lưới / Lỗ mở X / Cao độ: +{report.CreatedDimensions} / +{report.CreatedOpeningCrosses} / +{report.CreatedSpotElevations}";
+                if (report.Warnings.Count > 0)
+                    summary += "\n\nLưu ý:\n" + string.Join("\n", report.Warnings.Take(8));
+
+                TaskDialog.Show("Cập nhật bản vẽ thép sàn", summary);
                 return Result.Succeeded;
             }
             catch (Exception ex)

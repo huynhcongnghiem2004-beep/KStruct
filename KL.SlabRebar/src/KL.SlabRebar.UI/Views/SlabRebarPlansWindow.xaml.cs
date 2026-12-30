@@ -10,6 +10,7 @@ namespace KL.SlabRebar.UI.Views
     {
         public SlabRebarPlansViewModel ViewModel { get; }
         public event Action PreviewRequested;
+        public event Action UpdateRequested;
         public event Action GenerateRequested;
         public event Action ExportBbsRequested;
         public event Action ExportPdfRequested;
@@ -30,6 +31,7 @@ namespace KL.SlabRebar.UI.Views
             DataContext = ViewModel;
 
             BtnPreview = (Button)FindName("BtnPreview");
+            BtnUpdate = FindName("BtnUpdate") as Button;
             BtnGenerate = (Button)FindName("BtnGenerate");
             BtnExportBbs = (Button)FindName("BtnExportBbs");
             BtnExportPdf = (Button)FindName("BtnExportPdf");
@@ -50,6 +52,7 @@ namespace KL.SlabRebar.UI.Views
             }
 
             BtnPreview.Click += (_, __) => PreviewRequested?.Invoke();
+            if (BtnUpdate != null) BtnUpdate.Click += (_, __) => UpdateRequested?.Invoke();
             BtnGenerate.Click += (_, __) => GenerateRequested?.Invoke();
             if (BtnExportBbs != null) BtnExportBbs.Click += (_, __) => ExportBbsRequested?.Invoke();
             if (BtnExportPdf != null) BtnExportPdf.Click += (_, __) => ExportPdfRequested?.Invoke();

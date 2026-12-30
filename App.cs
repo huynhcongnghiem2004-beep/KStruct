@@ -89,6 +89,7 @@ namespace SDK_HD.KStruct
                 Add(slabMenu, dll, "KStruct_KLSlabRebarClassic", "Tạo thép sàn 3.0", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarClassicWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_KLSlabRebarShopDrawing", "Bản vẽ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarShopDrawingWrapperCommand), "Floor");
                 Add(slabMenu, dll, "KStruct_SlabLongSection", "Mặt cắt sàn theo cạnh dài", typeof(global::SDK_HD.KStruct.NativeDocumentation.CreateSlabLongSectionCommand), "Floor");
+                Add(slabMenu, dll, "KStruct_UpdateKLSlabRebarShopDrawing", "Cập nhật bản vẽ thép sàn", typeof(global::SDK_HD.KStruct.NativeRebar.KLSlabRebarUpdateShopDrawingWrapperCommand), "Floor");
                 slabMenu.AddSeparator();
                 Add(slabMenu, dll, "KStruct_ReinforceFloorOpening", "Gia cường lỗ mở sàn", typeof(global::SDK_HD.KStruct.NativeRebar.ReinforceFloorOpeningCommand), "RebarColumnV3");
                 Add(slabMenu, dll, "KStruct_PlaceSlabChairBars", "Thép chân chó sàn", typeof(global::SDK_HD.KStruct.NativeRebar.PlaceSlabChairBarsCommand), "RebarColumnV3");

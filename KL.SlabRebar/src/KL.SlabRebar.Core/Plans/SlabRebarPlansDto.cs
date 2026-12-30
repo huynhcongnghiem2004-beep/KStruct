@@ -118,6 +118,7 @@ namespace KL.SlabRebar.Core.Plans
 
         public bool PreserveManualAnnotations { get; set; } = true;
         public bool RebuildManagedTags { get; set; } = false;
+        public bool UpdateExistingOnly { get; set; } = false;
     }
 
     public sealed class PlannedPlanView

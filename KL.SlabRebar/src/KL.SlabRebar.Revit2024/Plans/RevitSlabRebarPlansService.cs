@@ -360,6 +360,62 @@ namespace KL.SlabRebar.Revit2024.Plans
             return keys;
         }
 
+        /// <summary>
+        /// Resolves target managed view OwnershipKeys for 1-click update:
+        /// - If activeView is a managed slab rebar ViewPlan => returns just that view's key.
+        /// - If activeView is a ViewSheet containing managed slab rebar ViewPlans => returns those views' keys.
+        /// - Otherwise => returns all existing managed slab rebar ViewPlan keys in the document.
+        /// </summary>
+        public HashSet<string> ResolveTargetManagedViewKeysForUpdate(View activeView, out string scopeDescription)
+        {
+            var allKeys = GetExistingManagedViewKeys();
+            scopeDescription = "toàn bộ dự án";
+            if (allKeys.Count == 0 || activeView == null)
+                return allKeys;
+
+            var schema = Schema.Lookup(DrawingOwnershipGuid);
+            if (schema == null)
+                return allKeys;
+
+            if (activeView is ViewPlan activePlan && !activePlan.IsTemplate)
+            {
+                var ent = activePlan.GetEntity(schema);
+                if (ent != null && ent.IsValid() && ent.Get<bool>("PluginManaged"))
+                {
+                    string key = ent.Get<string>("OwnershipKey");
+                    if (!string.IsNullOrEmpty(key) && allKeys.Contains(key))
+                    {
+                        scopeDescription = $"view đang mở '{activePlan.Name}'";
+                        return new HashSet<string>(StringComparer.Ordinal) { key };
+                    }
+                }
+            }
+            else if (activeView is ViewSheet activeSheet)
+            {
+                var sheetKeys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var vpId in activeSheet.GetAllViewports())
+                {
+                    var vp = _doc.GetElement(vpId) as Viewport;
+                    var vpView = vp != null ? _doc.GetElement(vp.ViewId) as ViewPlan : null;
+                    if (vpView == null || vpView.IsTemplate) continue;
+                    var ent = vpView.GetEntity(schema);
+                    if (ent != null && ent.IsValid() && ent.Get<bool>("PluginManaged"))
+                    {
+                        string key = ent.Get<string>("OwnershipKey");
+                        if (!string.IsNullOrEmpty(key) && allKeys.Contains(key))
+                            sheetKeys.Add(key);
+                    }
+                }
+                if (sheetKeys.Count > 0)
+                {
+                    scopeDescription = $"sheet đang mở '{activeSheet.SheetNumber} - {activeSheet.Name}' ({sheetKeys.Count} view)";
+                    return sheetKeys;
+                }
+            }
+
+            return allKeys;
+        }
+
         public SlabRebarPlansExecutionReport Execute(
             SlabRebarPlansPreview preview,
             SlabRebarPlansOptions options,
@@ -488,10 +544,13 @@ namespace KL.SlabRebar.Revit2024.Plans
                             }
 
                             // 1. Find existing managed view or create new Structural Plan (idempotent).
-                            ViewPlan planView = FindManagedViewByKey(pv.OwnershipKey);
+                            ViewPlan planView = FindManagedViewByKey(pv.OwnershipKey, level, pv.ViewName);
                             bool isNew = planView == null;
                             if (isNew)
                             {
+                                if (options.UpdateExistingOnly)
+                                    continue;
+
                                 planView = ViewPlan.Create(_doc, structuralPlanType.Id, level.Id);
                                 planView.Name = EnsureUniqueViewName(pv.ViewName);
                                 TagManagedElement(planView, pv.OwnershipKey);
@@ -510,7 +569,14 @@ namespace KL.SlabRebar.Revit2024.Plans
                                         TagManagedElement(planView, pv.OwnershipKey);
                                     }
                                 }
-                                DeleteManaged2DHelpersInView(planView, pv.OwnershipKey, deleteManagedTagsToo: options.RebuildManagedTags || !options.PreserveManualAnnotations);
+                                var activeTagTargetUids = new HashSet<string>(
+                                    pv.TagPlacements.Select(t => t.TargetElementId).Where(id => !string.IsNullOrEmpty(id)),
+                                    StringComparer.Ordinal);
+                                DeleteManaged2DHelpersInView(
+                                    planView,
+                                    pv.OwnershipKey,
+                                    deleteManagedTagsToo: options.RebuildManagedTags || !options.PreserveManualAnnotations,
+                                    validTagTargetRebarUids: activeTagTargetUids);
                                 report.UpdatedViews++;
                             }
                             createdViewsByKey[pv.OwnershipKey] = planView;
@@ -894,6 +960,7 @@ namespace KL.SlabRebar.Revit2024.Plans
                 if (top <= bottom) { bottom = outline.Min.V + UnitConverter.MmToFeet(10); top = outline.Max.V - UnitConverter.MmToFeet(10); }
 
                 var createdVps = new List<Viewport>();
+                bool addedNewViewport = false;
                 foreach (var vpPlan in sheetPlan.PlacedViewports)
                 {
                     if (!viewsByKey.TryGetValue(vpPlan.ViewId, out var view)) continue;
@@ -916,11 +983,13 @@ namespace KL.SlabRebar.Revit2024.Plans
                         {
                             ApplyPreferredPlanViewportType(vp);
                             createdVps.Add(vp);
+                            addedNewViewport = true;
                         }
                     }
                 }
 
-                if (createdVps.Count == 0) continue;
+                // Preserve manual viewport positions on existing sheets unless a brand-new viewport was just added.
+                if (createdVps.Count == 0 || !addedNewViewport) continue;
                 _doc.Regenerate();
 
                 // Shelf-pack viewports side-by-side inside usable sheet outline and center title labels
@@ -1117,7 +1186,11 @@ namespace KL.SlabRebar.Revit2024.Plans
             return tagged;
         }
 
-        private void DeleteManaged2DHelpersInView(View view, string viewOwnershipKey, bool deleteManagedTagsToo)
+        private void DeleteManaged2DHelpersInView(
+            View view,
+            string viewOwnershipKey,
+            bool deleteManagedTagsToo,
+            HashSet<string> validTagTargetRebarUids = null)
         {
             var schema = Schema.Lookup(DrawingOwnershipGuid);
             if (schema == null) return;
@@ -1133,8 +1206,17 @@ namespace KL.SlabRebar.Revit2024.Plans
                     var e = elem.GetEntity(schema);
                     if (e == null || !e.IsValid() || !e.Get<bool>("PluginManaged")) continue;
                     string key = e.Get<string>("OwnershipKey") ?? string.Empty;
-                    if (key == helperPrefix || (deleteManagedTagsToo && key.StartsWith(tagPrefix, StringComparison.Ordinal)))
+                    if (key == helperPrefix)
+                    {
                         toDelete.Add(elem.Id);
+                    }
+                    else if (key.StartsWith(tagPrefix, StringComparison.Ordinal))
+                    {
+                        string targetUid = key.Substring(tagPrefix.Length);
+                        bool isOrphaned = validTagTargetRebarUids != null && !validTagTargetRebarUids.Contains(targetUid);
+                        if (deleteManagedTagsToo || isOrphaned)
+                            toDelete.Add(elem.Id);
+                    }
                 }
                 catch { }
             }
@@ -1206,17 +1288,36 @@ namespace KL.SlabRebar.Revit2024.Plans
             return ElementId.InvalidElementId;
         }
 
-        private ViewPlan FindManagedViewByKey(string key)
+        private ViewPlan FindManagedViewByKey(string key, Level level = null, string expectedViewName = null)
         {
+            var allPlans = new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
+                .Where(v => !v.IsTemplate)
+                .ToList();
+
             var schema = Schema.Lookup(DrawingOwnershipGuid);
-            if (schema == null) return null;
-            return new FilteredElementCollector(_doc).OfClass(typeof(ViewPlan)).Cast<ViewPlan>()
-                .FirstOrDefault(v =>
+            if (schema != null)
+            {
+                var owned = allPlans.FirstOrDefault(v =>
                 {
-                    if (v.IsTemplate) return false;
                     var e = v.GetEntity(schema);
                     return e != null && e.IsValid() && e.Get<bool>("PluginManaged") && e.Get<string>("OwnershipKey") == key;
                 });
+                if (owned != null) return owned;
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedViewName))
+            {
+                var byName = allPlans.FirstOrDefault(v =>
+                    string.Equals(v.Name, expectedViewName, StringComparison.OrdinalIgnoreCase) &&
+                    (level == null || v.GenLevel == null || v.GenLevel.Id == level.Id));
+                if (byName != null)
+                {
+                    TagManagedElement(byName, key);
+                    return byName;
+                }
+            }
+
+            return null;
         }
 
         private ViewSheet FindManagedSheetByKey(string key)

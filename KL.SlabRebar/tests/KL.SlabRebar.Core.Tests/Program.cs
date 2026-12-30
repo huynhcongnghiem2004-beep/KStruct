@@ -61,6 +61,7 @@ namespace KL.SlabRebar.Core.Tests
             Run("PL16 SlabLongSectionPlanner dimensions stepped slab transitions and thickness", TestPL16);
             Run("PL17 SlabLongSectionPlanner plans 2-tier section grid dims and per-step spot elevations", TestPL17);
             Run("PL18 SlabLongSectionPlanner plans 90-deg L-leader rebar tags dodging grids and steps", TestPL18);
+            Run("PL19 UpdateExistingOnly refreshes only existing managed views", TestPL19);
 
             Console.WriteLine();
             Console.WriteLine($"TOTAL: {_passed} PASSED, {_failed} FAILED");
@@ -842,6 +843,25 @@ namespace KL.SlabRebar.Core.Tests
                 // Must dodge Grid 2 at U = 0 (+-500mm)
                 AssertTrue(Math.Abs(t.AnchorUMm - 0.0) >= 499.0, $"Tag anchor {t.AnchorUMm} must keep >=10mm paper clearance from Grid 2 at U=0");
             }
+        }
+
+        private static void TestPL19()
+        {
+            var items = new List<KL.SlabRebar.Core.Plans.ExistingSlabRebarItem>
+            {
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "B1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 25, DiameterMm = 10, SpacingMm = 200, Quantity = 12, MidPointXYMm = new Point2D(2000, 2000) },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "T1", LevelUniqueId = "L1", LevelName = "Lầu 1", SlabBottomZMm = 0, SlabThicknessMm = 120, BarCenterZMm = 95, DiameterMm = 10, SpacingMm = 200, Quantity = 12, MidPointXYMm = new Point2D(2000, 2000) },
+                new KL.SlabRebar.Core.Plans.ExistingSlabRebarItem { ElementUniqueId = "B2", LevelUniqueId = "L2", LevelName = "Lầu 2", SlabBottomZMm = 3600, SlabThicknessMm = 120, BarCenterZMm = 3625, DiameterMm = 10, SpacingMm = 200, Quantity = 12, MidPointXYMm = new Point2D(2000, 2000) }
+            };
+            var existingKeys = new HashSet<string> { "L1|Bottom" };
+            var opt = new KL.SlabRebar.Core.Plans.SlabRebarPlansOptions { UpdateExistingOnly = true };
+            var preview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, opt, existingKeys);
+            AssertTrue(preview.Views.Count == 1 && preview.Views[0].OwnershipKey == "L1|Bottom" && preview.Views[0].WillUpdateExisting,
+                "UpdateExistingOnly must include only existing managed views without creating L1|Top or L2|Bottom");
+
+            var emptyPreview = new KL.SlabRebar.Core.Plans.SlabRebarPlanBuilder().BuildPreview(items, opt, new HashSet<string>());
+            AssertTrue(emptyPreview.Views.Count == 0 && emptyPreview.Diagnostics.Any(d => d.Code == "PLANS_NO_EXISTING_VIEWS"),
+                "UpdateExistingOnly with no existing views must return 0 views and PLANS_NO_EXISTING_VIEWS diagnostic");
         }
     }
 }

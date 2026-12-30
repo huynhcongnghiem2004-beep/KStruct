@@ -181,7 +181,11 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="BtnPreview" Content="Xem trước" Width="105" Height="32" Margin="0,0,8,0"/>
-                <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="134" Height="32" Margin="0,0,8,0"/>
+                <Button x:Name="BtnUpdate" Content="Cập nhật &amp; Tag lại" Width="140" Height="32" Margin="0,0,8,0"
+                        Background="#B45309" Foreground="White" FontWeight="SemiBold"
+                        ToolTip="Cập nhật trực tiếp các mặt bằng thép sàn đã tạo (khi thay đổi thép, đổi kiểu Tag, tỷ lệ...) mà không cần xóa bản vẽ"/>
+                <Button x:Name="BtnGenerate" Content="Tạo / Cập nhật" Width="118" Height="32" Margin="0,0,8,0"
+                        Background="#16324F" Foreground="White" FontWeight="SemiBold"/>
                 <Button x:Name="BtnCancel" Content="Hủy / Đóng" Width="95" Height="32" IsCancel="True"/>
             </StackPanel>
         </Grid>

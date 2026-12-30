@@ -44,6 +44,8 @@ namespace KL.SlabRebar.Core.Plans
                 string levelUpper = (g.LevelName ?? "TẦNG").ToUpperInvariant();
                 string viewName = $"MẶT BẰNG BỐ TRÍ THÉP SÀN {levelUpper}-{suffix}";
                 bool willUpdate = existingManagedViewKeys != null && existingManagedViewKeys.Contains(key);
+                if (options.UpdateExistingOnly && !willUpdate)
+                    continue;
 
                 var placedTags = new List<TagPlacement>();
                 if (options.CreateTags)
@@ -153,12 +155,19 @@ namespace KL.SlabRebar.Core.Plans
 
             if (preview.Views.Count == 0)
             {
-                preview.Diagnostics.Add(new ReviewResult
-                {
-                    Severity = ReviewSeverity.Warning,
-                    Code = "PLANS_NO_REBAR",
-                    Message = "Không tìm thấy cốt thép sàn nào khớp tầng và lớp đã chọn."
-                });
+                preview.Diagnostics.Add(options.UpdateExistingOnly
+                    ? new ReviewResult
+                    {
+                        Severity = ReviewSeverity.Warning,
+                        Code = "PLANS_NO_EXISTING_VIEWS",
+                        Message = "Chưa có bản vẽ thép sàn nào đã tạo trong phạm vi đã chọn để cập nhật."
+                    }
+                    : new ReviewResult
+                    {
+                        Severity = ReviewSeverity.Warning,
+                        Code = "PLANS_NO_REBAR",
+                        Message = "Không tìm thấy cốt thép sàn nào khớp tầng và lớp đã chọn."
+                    });
             }
 
             if (preview.ReviewRequiredTags > 0)
