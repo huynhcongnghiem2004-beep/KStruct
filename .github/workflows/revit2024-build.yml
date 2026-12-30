@@ -82,6 +82,8 @@ jobs:
         run: |
           $assemblyFile = Join-Path $PWD 'bin/Release/KStruct.dll'
           if (-not (Test-Path -LiteralPath $assemblyFile -PathType Leaf)) { throw "Missing built assembly: $assemblyFile" }
+          $stairAssemblyFile = Join-Path $PWD 'bin/Release/KStruct.StairRebar.dll'
+          if (-not (Test-Path -LiteralPath $stairAssemblyFile -PathType Leaf)) { throw "Missing built assembly: $stairAssemblyFile" }
           $assembly = [System.Reflection.AssemblyName]::GetAssemblyName($assemblyFile)
           if ($assembly.Name -ne 'KStruct') { throw "Unexpected assembly name: $($assembly.Name)" }
           # AssemblyName.ProcessorArchitecture is unreliable in modern .NET.

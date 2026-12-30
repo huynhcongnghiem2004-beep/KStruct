@@ -52,6 +52,9 @@
     <Page Remove="KL.SlabRebar\**\*.xaml" />
     <EmbeddedResource Remove="KL.SlabRebar\**\*" />
     <None Remove="KL.SlabRebar\**\*" />
+    <Compile Remove="StairRebar\**\*.cs" />
+    <Page Remove="StairRebar\**\*.xaml" />
+    <None Remove="StairRebar\**\*" />
     <!-- Compile KL.SlabRebar directly into KStruct.dll so Hot-Reload always loads
          the latest slab rebar & plans code in the same shadow Assembly instead of
          .NET Framework 4.8 permanently binding stale KL.SlabRebar.*.dll copies. -->
@@ -75,6 +78,12 @@
     <EmbeddedResource Include="Mcp\setup-claude.js" LogicalName="KStruct.Mcp.ClaudeSetup" />
     <EmbeddedResource Include="Mcp\revit-mcp-server.js" LogicalName="KStruct.Mcp.Proxy" />
   </ItemGroup>
+
+  <!-- Build DLL riêng cho cầu thang (KStruct.StairRebar.dll) cùng thư mục output -->
+  <Target Name="BuildStairRebarDll" AfterTargets="Build">
+    <MSBuild Projects="StairRebar\KStruct.StairRebar.csproj"
+             Properties="Configuration=$(Configuration);RevitInstallDir=$(RevitInstallDir)" />
+  </Target>
 </Project>
 
 

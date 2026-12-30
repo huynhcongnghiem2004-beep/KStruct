@@ -1,184 +1,86 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.IO;
+using System.Reflection;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Architecture;
-using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
-using Autodesk.Revit.UI.Selection;
-using SDK_HD.KStruct.NativeRebar.StairRebar;
 
 namespace SDK_HD.KStruct.NativeRebar
 {
+    /// <summary>
+    /// Wrapper nạp động KStruct.StairRebar.dll để tách hẳn mô-đun cốt thép cầu thang thành DLL riêng,
+    /// tương thích cả KStruct.Loader (Hot-Reload) lẫn nạp trực tiếp.
+    /// </summary>
     [Transaction(TransactionMode.Manual)]
     public sealed class ReinforceStraightStairCommand : IExternalCommand
     {
-        private sealed class StairElementFilter : ISelectionFilter
-        {
-            public bool AllowElement(Element element)
-            {
-                if (element == null || element.Category == null) return false;
-                if (element is Stairs || element is StairsRun || element is StairsLanding) return true;
-                long catId = element.Category.Id.Value;
-                return catId == (long)BuiltInCategory.OST_Floors
-                    || catId == (long)BuiltInCategory.OST_GenericModel;
-            }
-
-            public bool AllowReference(Reference reference, XYZ position) => false;
-        }
+        private const string StairDllName = "KStruct.StairRebar.dll";
+        private const string EntryTypeName = "SDK_HD.KStruct.NativeRebar.StairRebar.StairRebarEntryCommand";
 
         public Result Execute(ExternalCommandData data, ref string message, ElementSet elements)
         {
-            UIDocument uiDoc = data.Application.ActiveUIDocument;
-            if (uiDoc == null) return Result.Failed;
-            Document doc = uiDoc.Document;
-
-            Element selected = ResolveInitialSelection(uiDoc);
-            if (selected == null)
-            {
-                try
-                {
-                    Reference picked = uiDoc.Selection.PickObject(
-                        ObjectType.Element,
-                        new StairElementFilter(),
-                        "Chọn cầu thang (Model In-Place Floors, Sàn nghiêng hoặc Monolithic Stair)");
-                    selected = doc.GetElement(picked);
-                }
-                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
-                {
-                    return Result.Cancelled;
-                }
-            }
-
-            if (selected == null) return Result.Cancelled;
-
-            StairExtractionResult extraction = RevitStairSolidExtractor.Extract(doc, selected);
-            if (extraction.HostElement == null || extraction.Flights.Count == 0)
+            string dllPath = ResolveStairDllPath();
+            if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
             {
                 TaskDialog.Show("KStruct - Cốt thép cầu thang",
-                    extraction.Note ?? "Không nhận diện được vế thang BTCT có mặt đáy nghiêng từ đối tượng đã chọn.");
-                return Result.Cancelled;
+                    $"Không tìm thấy DLL riêng '{StairDllName}'. Hãy build lại solution/KStruct.StairRebar.csproj.");
+                return Result.Failed;
             }
 
-            var barChoices = new FilteredElementCollector(doc)
-                .OfClass(typeof(RebarBarType))
-                .Cast<RebarBarType>()
-                .Select(t =>
-                {
-                    Parameter p = t.get_Parameter(BuiltInParameter.REBAR_BAR_DIAMETER);
-                    double mm = p != null && p.HasValue
-                        ? UnitUtils.ConvertFromInternalUnits(p.AsDouble(), UnitTypeId.Millimeters)
-                        : 0;
-                    return new StairBarTypeChoice(t, mm);
-                })
-                .Where(c => c.DiameterMm > 0)
-                .OrderBy(c => c.DiameterMm)
-                .ThenBy(c => c.Type.Name)
-                .ToList();
-
-            if (barChoices.Count == 0)
+            try
             {
-                TaskDialog.Show("KStruct - Cốt thép cầu thang", "Dự án chưa có RebarBarType nào.");
-                return Result.Cancelled;
-            }
-
-            var dialog = new StairRebarWindow(
-                data.Application.MainWindowHandle,
-                extraction.HostElement.Name,
-                extraction.Note,
-                extraction.Flights,
-                barChoices);
-
-            if (dialog.ShowDialog() != true || dialog.DialogOutput == null)
-                return Result.Cancelled;
-
-            StairDialogResult output = dialog.DialogOutput;
-            var targetFlights = output.ApplyAllFlights
-                ? extraction.Flights
-                : extraction.Flights.Where(f => f.FlightIndex == output.SelectedFlightIndex).ToList();
-
-            var planner = new StairRebarPlanner();
-            int totalCreated = 0;
-            int totalDeleted = 0;
-            int totalSections = 0;
-            int totalDims = 0;
-            int totalSpots = 0;
-            int totalTags = 0;
-            var createdViews = new List<string>();
-            var warnings = new List<string>();
-
-            ViewFamilyType detailType = output.CreateDetailSections
-                ? StairDetailSectionService.FindDefaultDetailViewType(doc)
-                : null;
-            View viewTemplate = output.CreateDetailSections
-                ? StairDetailSectionService.FindDefaultStairViewTemplate(doc)
-                : null;
-
-            using (var tx = new Transaction(doc, "KStruct - Cốt thép cầu thang 3D & Mặt cắt"))
-            {
-                tx.Start();
-                foreach (var flight in targetFlights)
+                Assembly stairAsm = Assembly.Load(File.ReadAllBytes(dllPath));
+                Type entryType = stairAsm.GetType(EntryTypeName, throwOnError: true);
+                if (!(Activator.CreateInstance(entryType) is IExternalCommand cmd))
                 {
-                    StairFlightRebarPlan plan = planner.BuildPlan(flight, output.Options);
-                    StairRebarBuildSummary res = RevitStairRebarBuilder.BuildFlightRebar(
-                        doc,
-                        extraction.HostElement,
-                        plan,
-                        output.MainBarType,
-                        output.TopHatBarType,
-                        output.DistBarType,
-                        output.StepBarType,
-                        uiDoc.ActiveView);
-
-                    totalCreated += res.CreatedRebarSets;
-                    totalDeleted += res.DeletedOldRebars;
-                    warnings.AddRange(res.Warnings);
-
-                    if (output.CreateDetailSections && detailType != null)
-                    {
-                        StairDetailSectionResult secRes = StairDetailSectionService.CreateFlightDetailSection(
-                            doc,
-                            extraction.HostElement,
-                            flight,
-                            detailType,
-                            viewTemplate);
-
-                        if (secRes.SectionView != null)
-                        {
-                            totalSections++;
-                            createdViews.Add(secRes.SectionView.Name);
-                        }
-                        totalDims += secRes.DimensionsCreated;
-                        totalSpots += secRes.SpotElevationsCreated;
-                        totalTags += secRes.TagsCreated;
-                        warnings.AddRange(secRes.Warnings);
-                    }
+                    message = $"Type '{EntryTypeName}' không triển khai IExternalCommand.";
+                    return Result.Failed;
                 }
-                tx.Commit();
+                return cmd.Execute(data, ref message, elements);
             }
-
-            string summary = $"Đã tạo {totalCreated} nhóm Rebar Set cho {targetFlights.Count} vế thang trên '{extraction.HostElement.Name}'.";
-            if (totalDeleted > 0)
-                summary += $"\nĐã thay thế {totalDeleted} nhóm thép cũ của các vế tương ứng.";
-            if (totalSections > 0)
-                summary += $"\nĐã tạo {totalSections} mặt cắt Detail ({string.Join(", ", createdViews)}): {totalDims} Dim, {totalSpots} Cao độ, {totalTags} Tag thép.";
-            if (warnings.Count > 0)
-                summary += "\n\nLưu ý:\n- " + string.Join("\n- ", warnings.Distinct().Take(6));
-
-            TaskDialog.Show("KStruct - Cốt thép cầu thang", summary);
-            return Result.Succeeded;
+            catch (Exception ex)
+            {
+                message = ex.ToString();
+                TaskDialog.Show("KStruct - Lỗi nạp KStruct.StairRebar.dll", ex.Message);
+                return Result.Failed;
+            }
         }
 
-        private static Element ResolveInitialSelection(UIDocument uiDoc)
+        private static string ResolveStairDllPath()
         {
-            var filter = new StairElementFilter();
-            foreach (ElementId id in uiDoc.Selection.GetElementIds())
+            var candidates = new List<string>();
+
+            string asmLoc = typeof(ReinforceStraightStairCommand).Assembly.Location;
+            if (!string.IsNullOrEmpty(asmLoc))
             {
-                Element el = uiDoc.Document.GetElement(id);
-                if (filter.AllowElement(el))
-                    return el;
+                string dir = Path.GetDirectoryName(asmLoc);
+                if (!string.IsNullOrEmpty(dir))
+                    candidates.Add(Path.Combine(dir, StairDllName));
             }
+
+            string execLoc = Assembly.GetExecutingAssembly().Location;
+            if (!string.IsNullOrEmpty(execLoc))
+            {
+                string dir = Path.GetDirectoryName(execLoc);
+                if (!string.IsNullOrEmpty(dir))
+                    candidates.Add(Path.Combine(dir, StairDllName));
+            }
+
+            // Fallback cho Hot-Reload shadow-copy: kiểm tra các thư mục build chuẩn và AppData Loader
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (!string.IsNullOrEmpty(appData))
+                candidates.Add(Path.Combine(appData, "KStruct", "Loader", StairDllName));
+
+            candidates.Add(Path.Combine(@"d:\SDK_HD\KStruct\bin\Release", StairDllName));
+            candidates.Add(Path.Combine(@"d:\SDK_HD\KStruct\bin\Debug", StairDllName));
+
+            foreach (string path in candidates)
+            {
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    return path;
+            }
+
             return null;
         }
     }
