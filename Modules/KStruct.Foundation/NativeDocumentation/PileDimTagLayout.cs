@@ -1,10 +1,12 @@
+extern alias ColumnModule;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using Autodesk.Revit.DB;
-using ColumnRebarPro.V3;
 using Point = System.Windows.Point;
+using V3StructuralPlanDimensionCommand = ColumnModule::ColumnRebarPro.V3.V3StructuralPlanDimensionCommand;
 
 namespace SDK_HD.KStruct.NativeDocumentation
 {

@@ -38,6 +38,9 @@
     <ProjectReference Include="..\KStruct.Column\KStruct.Column.csproj">
       <Private>False</Private>
     </ProjectReference>
+    <ProjectReference Include="..\KStruct.Foundation\KStruct.Foundation.csproj">
+      <Private>False</Private>
+    </ProjectReference>
   </ItemGroup>
 
 </Project>

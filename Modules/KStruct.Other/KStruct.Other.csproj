@@ -41,6 +41,9 @@
     <ProjectReference Include="..\..\KStruct.csproj">
       <Private>False</Private>
     </ProjectReference>
+    <ProjectReference Include="..\KStruct.Foundation\KStruct.Foundation.csproj">
+      <Private>False</Private>
+    </ProjectReference>
   </ItemGroup>
 
 </Project>

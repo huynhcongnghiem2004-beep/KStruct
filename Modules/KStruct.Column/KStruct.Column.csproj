@@ -32,4 +32,9 @@
     </ProjectReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Compile the Foundation-owned policy here to avoid a Foundation/Column project-reference cycle. -->
+    <Compile Include="..\KStruct.Foundation\thepmong\FootingPileIdentityPolicy.cs" Link="NativeDocumentation\FootingPileIdentityPolicy.cs" />
+  </ItemGroup>
+
 </Project>

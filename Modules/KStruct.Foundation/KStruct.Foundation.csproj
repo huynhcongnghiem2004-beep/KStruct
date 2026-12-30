@@ -35,6 +35,7 @@
     </ProjectReference>
     <ProjectReference Include="..\KStruct.Column\KStruct.Column.csproj">
       <Private>False</Private>
+      <Aliases>ColumnModule</Aliases>
     </ProjectReference>
   </ItemGroup>
 

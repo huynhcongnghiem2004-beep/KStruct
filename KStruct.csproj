@@ -56,9 +56,6 @@
     <Compile Remove="StairRebar\**\*.cs" />
     <Page Remove="StairRebar\**\*.xaml" />
     <None Remove="StairRebar\**\*" />
-    <Compile Include="thepmong\FootingPileIdentityPolicy.cs" />
-    <Compile Include="thepmong\FootingDrawingStorage.cs" />
-    <Compile Include="thepmong\FootingDrawingTheme.cs" />
     <Compile Remove="NativeRebar\**\*.cs" />
     <Compile Include="NativeRebar\ExistingProjectRebar.cs" />
     <Compile Include="NativeRebar\FootingRebarProfileStore.cs" />

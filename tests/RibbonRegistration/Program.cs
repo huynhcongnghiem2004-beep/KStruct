@@ -59,6 +59,17 @@ internal static class Program
         string stairProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Stair", "KStruct.Stair.csproj"));
         string otherProject = File.ReadAllText(Path.Combine(directory.FullName, "Modules", "KStruct.Other", "KStruct.Other.csproj"));
         string loader = File.ReadAllText(Path.Combine(directory.FullName, "Loader", "HotReloadLoader.cs"));
+        string foundationModulePath = Path.Combine(directory.FullName, "Modules", "KStruct.Foundation", "thepmong");
+        foreach (string helper in new[] { "FootingDrawingStorage.cs", "FootingDrawingTheme.cs", "FootingPileIdentityPolicy.cs" })
+            Require(File.Exists(Path.Combine(foundationModulePath, helper)) &&
+                    !File.Exists(Path.Combine(directory.FullName, "thepmong", helper)),
+                helper + " must be owned by the Foundation module.");
+        Require(beamProject.Contains(@"..\KStruct.Foundation\KStruct.Foundation.csproj") &&
+                otherProject.Contains(@"..\KStruct.Foundation\KStruct.Foundation.csproj") &&
+                columnProject.Contains(@"..\KStruct.Foundation\thepmong\FootingPileIdentityPolicy.cs") &&
+                foundationProject.Contains("<Aliases>ColumnModule</Aliases>") &&
+                !columnProject.Contains(@"..\KStruct.Foundation\KStruct.Foundation.csproj"),
+            "Shared Foundation helpers must be referenced without creating a Column/Foundation project cycle.");
         Require(hostProject.Contains(@"<Compile Remove=""thepmong\**\*.cs"" />") &&
                 foundationProject.Contains("<AssemblyName>KStruct.Foundation</AssemblyName>") &&
                 foundationProject.Contains(@"\Modules\"),
