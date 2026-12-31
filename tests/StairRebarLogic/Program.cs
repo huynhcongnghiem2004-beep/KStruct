@@ -512,53 +512,10 @@ namespace StairRebarLogicTests
             Assert(s01.CenterYMm > s02.CenterYMm && s01.CenterXMm < s03.CenterXMm, "THANG-01 top-left, THANG-02 bottom-left, THANG-03 top-right");
             Assert(sSch.CenterXMm > s02.CenterXMm && sSch.CenterYMm < s03.CenterYMm, "Schedule should be placed bottom-right");
 
-            // Kiem tra tach to phu khi > 4 o
-            var overflowLayout = StairSheetLayoutPlanner.PlanLayout(new[] { "THANG-01", "THANG-02", "THANG-03", "THANG-04" }, includeSchedule: true);
-            Assert(overflowLayout.Any(p => p.SheetIndex == 1), "5 items must split onto second sheet");
-
-            // Kiem tra StairDrawingSpecBuilder cho mau thang chu U 2 ve trong PDF (3900 x 2300, khe 100, 20 co x 165 = 3300)
-            var pdfF1 = new StairFlightGeometry
-            {
-                FlightIndex = 1,
-                SoffitStartCenterMm = new Point3Mm(0, 550, 0),
-                SoffitEndCenterMm = new Point3Mm(2700, 550, 1650),
-                RunDir = new Vector3Mm(1, 0, 0),
-                WidthDir = new Vector3Mm(0, 1, 0),
-                WidthMm = 1100,
-                HorizontalRunLengthMm = 2700,
-                RiseHeightMm = 1650,
-                WaistThicknessMm = 150,
-                StartTopZMm = 0,
-                EndTopZMm = 1650,
-                EndLandingLengthMm = 1200,
-                EndLandingThicknessMm = 120,
-                NumberOfSteps = 10
-            };
-            var pdfF2 = new StairFlightGeometry
-            {
-                FlightIndex = 2,
-                SoffitStartCenterMm = new Point3Mm(2700, 1750, 1650),
-                SoffitEndCenterMm = new Point3Mm(0, 1750, 3300),
-                RunDir = new Vector3Mm(-1, 0, 0),
-                WidthDir = new Vector3Mm(0, -1, 0),
-                WidthMm = 1100,
-                HorizontalRunLengthMm = 2700,
-                RiseHeightMm = 1650,
-                WaistThicknessMm = 150,
-                StartTopZMm = 1650,
-                EndTopZMm = 3300,
-                StartLandingLengthMm = 1200,
-                StartLandingThicknessMm = 120,
-                NumberOfSteps = 10
-            };
-            var spec = StairDrawingSpecBuilder.Build("CT-01", "Thang Chu U", new[] { pdfF1, pdfF2 });
-            Assert(spec.TotalRisers == 20, "U-stair PDF sample must have 20 risers");
-            AssertClose(spec.TotalPlanLengthMm, 3900.0, 1.0, "TotalPlanLengthMm = 2700 + 1200 = 3900");
-            AssertClose(spec.TotalPlanWidthMm, 2300.0, 1.0, "TotalPlanWidthMm = 1100 + 100 + 1100 = 2300");
-            AssertClose(spec.GapWidthMm, 100.0, 1.0, "GapWidthMm = 100");
-            Assert(spec.RebarRows.Count == 5 && spec.RebarRows[0].Code == "T1" && spec.RebarRows[4].Code == "T5",
-                "Spec must contain 5 rebar summary rows T1..T5");
-            Assert(StairDrawingSpecBuilder.FormatElevationMeters(1650) == "+1,650", "Elevation formatting");
+            // Kiem tra gom tat ca vao 1 to duy nhat ke ca khi co > 4 o
+            var fiveItemsLayout = StairSheetLayoutPlanner.PlanLayout(new[] { "THANG-01", "THANG-02", "THANG-03", "THANG-04" }, includeSchedule: true);
+            Assert(fiveItemsLayout.Count == 5 && fiveItemsLayout.All(p => p.SheetIndex == 0),
+                "All runs and schedule must be combined onto a single sheet (SheetIndex == 0)");
         }
     }
 }

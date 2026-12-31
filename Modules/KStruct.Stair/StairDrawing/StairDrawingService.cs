@@ -16,7 +16,6 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
     public sealed class StairDrawingExecutionResult
     {
-        public List<ViewDrafting> DraftingViews { get; } = new List<ViewDrafting>();
         public List<ViewSection> SectionViews { get; } = new List<ViewSection>();
         public List<ViewSheet> Sheets { get; } = new List<ViewSheet>();
         public ViewSchedule RebarSchedule { get; set; }
@@ -137,6 +136,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             options = options ?? new StairDrawingOptions();
 
             var result = new StairDrawingExecutionResult();
+            ViewFamilyType viewType = FindSectionOrDetailViewType(doc, options.UseSectionViewInsteadOfDetail);
+            if (viewType == null)
+            {
+                result.Warnings.Add("Không tìm thấy ViewFamilyType dạng Section hoặc Detail trong dự án.");
+                return result;
+            }
+
             string cluster = string.IsNullOrWhiteSpace(options.ClusterCode) ? "CT-01" : options.ClusterCode.Trim();
 
             using (var txGroup = new TransactionGroup(doc, $"KStruct - Bản vẽ cầu thang {cluster}"))
@@ -157,113 +163,63 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                         }
                     }
 
-                    // 2. Tạo bộ 3 bản vẽ 2D chuẩn PDF mẫu (KC-01 Mặt bằng, KC-02 Mặt cắt khai triển, KC-03 Sơ đồ thép & Bảng thống kê)
-                    var observedBars = ReadObservedBars(doc, analysis.HostElement.Id);
-                    var spec = StairDrawingSpecBuilder.Build(
-                        cluster,
-                        analysis.HostElement.Name,
-                        selectedRuns.Select(r => r.Geometry).ToList(),
-                        observedBars);
-
-                    var draftingByCode = new Dictionary<string, (ViewDrafting view, string title)>(StringComparer.OrdinalIgnoreCase);
-                    using (var txDraft = new Transaction(doc, $"Vẽ bản vẽ 2D cầu thang {cluster}"))
+                    // 2. Tạo / cập nhật mặt cắt 3D thật (ViewSection) hiển thị cốt thép 3D thật cho từng vế thang
+                    var runViews = new Dictionary<string, ViewSection>(StringComparer.OrdinalIgnoreCase);
+                    using (var txViews = new Transaction(doc, $"Tạo mặt cắt thép thật cầu thang {cluster}"))
                     {
-                        txDraft.Start();
-                        if (options.CreatePlanDraftingView)
+                        txViews.Start();
+                        foreach (var run in selectedRuns)
                         {
-                            var vPlan = StairDraftingViewRenderer.RenderPlanView(doc, spec, options.PlanViewScale, out bool upd);
-                            if (vPlan != null)
+                            try
                             {
-                                result.DraftingViews.Add(vPlan);
-                                if (upd) result.ViewsUpdated++; else result.ViewsCreated++;
-                                draftingByCode["KC-01"] = (vPlan, "MẶT BẰNG ĐỊNH VỊ CẦU THANG");
+                                ViewSection sec = CreateOrUpdateRunSection(doc, cluster, run, options, viewType, viewTemplate, result);
+                                if (sec != null)
+                                {
+                                    EnsureRealRebarVisibleInSection(doc, sec, analysis.HostElement.Id);
+                                    runViews[run.RunKey] = sec;
+                                    result.SectionViews.Add(sec);
+                                }
                             }
-                        }
-                        if (options.CreateDevelopedSectionDraftingView)
-                        {
-                            var vSec = StairDraftingViewRenderer.RenderDevelopedSectionView(doc, spec, options.ViewScale, out bool upd);
-                            if (vSec != null)
+                            catch (Exception ex)
                             {
-                                result.DraftingViews.Add(vSec);
-                                if (upd) result.ViewsUpdated++; else result.ViewsCreated++;
-                                draftingByCode["KC-02"] = (vSec, "MẶT CẮT KHAI TRIỂN THEO ĐƯỜNG ĐI");
-                            }
-                        }
-                        if (options.CreateRebarDiagramDraftingView)
-                        {
-                            var vReb = StairDraftingViewRenderer.RenderRebarDiagramView(doc, spec, options.ViewScale, out bool upd);
-                            if (vReb != null)
-                            {
-                                result.DraftingViews.Add(vReb);
-                                if (upd) result.ViewsUpdated++; else result.ViewsCreated++;
-                                draftingByCode["KC-03"] = (vReb, "SƠ ĐỒ CỐT THÉP VÀ BẢNG THỐNG KÊ");
+                                result.Warnings.Add($"{run.RunKey} (Tạo mặt cắt): {ex.Message}");
                             }
                         }
                         doc.Regenerate();
-                        txDraft.Commit();
+                        txViews.Commit();
                     }
 
-                    // 3. Tùy chọn: tạo thêm mặt cắt 3D thật (ViewSection) — cô lập lỗi để không làm hỏng bộ 3 bản vẽ chính
-                    var runViews = new Dictionary<string, ViewSection>(StringComparer.OrdinalIgnoreCase);
-                    if (options.CreateModel3DSections)
+                    // 3. Ghi kích thước, cao độ và gắn nhãn thép trên từng mặt cắt (cô lập lỗi từng bước)
+                    using (var txAnno = new Transaction(doc, $"Ghi chú mặt cắt cầu thang {cluster}"))
                     {
-                        ViewFamilyType viewType = FindSectionOrDetailViewType(doc, options.UseSectionViewInsteadOfDetail);
-                        if (viewType != null)
+                        txAnno.Start();
+                        foreach (var run in selectedRuns)
                         {
-                            using (var txViews = new Transaction(doc, $"Tạo mặt cắt 3D cầu thang {cluster}"))
+                            if (!runViews.TryGetValue(run.RunKey, out ViewSection sec)) continue;
+                            var basis = StairSectionBasis.Compute(run.Geometry, options);
+
+                            if (options.CreateDimensions)
                             {
-                                txViews.Start();
-                                foreach (var run in selectedRuns)
-                                {
-                                    try
-                                    {
-                                        ViewSection sec = CreateOrUpdateRunSection(doc, cluster, run, options, viewType, viewTemplate, result);
-                                        if (sec != null)
-                                        {
-                                            runViews[run.RunKey] = sec;
-                                            result.SectionViews.Add(sec);
-                                        }
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        result.Warnings.Add($"{run.RunKey} (Section 3D): {ex.Message}");
-                                    }
-                                }
-                                doc.Regenerate();
-                                txViews.Commit();
+                                try { result.DimensionsCreated += CreateRunDimensions(doc, sec, run.Geometry, basis); }
+                                catch (Exception ex) { result.Warnings.Add($"{run.RunKey} (Dim): {ex.Message}"); }
                             }
 
-                            using (var txAnno = new Transaction(doc, $"Ghi chú mặt cắt 3D cầu thang {cluster}"))
+                            if (options.CreateSpotElevations)
                             {
-                                txAnno.Start();
-                                foreach (var run in selectedRuns)
-                                {
-                                    if (!runViews.TryGetValue(run.RunKey, out ViewSection sec)) continue;
-                                    try
-                                    {
-                                        var basis = StairSectionBasis.Compute(run.Geometry, options);
-                                        if (options.CreateDimensions)
-                                            result.DimensionsCreated += CreateRunDimensions(doc, sec, run.Geometry, basis);
-                                        if (options.CreateSpotElevations)
-                                            result.SpotElevationsCreated += CreateRunSpotElevations(doc, sec, analysis.HostElement, run.Geometry, result.Warnings);
-                                        if (options.CreateRebarTags && options.RebarMode != StairDrawingRebarMode.SkipRebar)
-                                            result.TagsCreated += CreateRunRebarTags(doc, sec, analysis.HostElement.Id, run.Geometry, basis, result.Warnings);
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        result.Warnings.Add($"{run.RunKey} (Ghi chú): {ex.Message}");
-                                    }
-                                }
-                                txAnno.Commit();
+                                try { result.SpotElevationsCreated += CreateRunSpotElevations(doc, sec, analysis.HostElement, run.Geometry, result.Warnings); }
+                                catch (Exception ex) { result.Warnings.Add($"{run.RunKey} (Spot): {ex.Message}"); }
+                            }
+
+                            if (options.CreateRebarTags && options.RebarMode != StairDrawingRebarMode.SkipRebar)
+                            {
+                                try { result.TagsCreated += CreateRunRebarTags(doc, sec, analysis.HostElement.Id, run.Geometry, basis, result.Warnings); }
+                                catch (Exception ex) { result.Warnings.Add($"{run.RunKey} (Tag): {ex.Message}"); }
                             }
                         }
-                        else
-                        {
-                            result.Warnings.Add("Không tìm thấy ViewFamilyType dạng Section/Detail cho mặt cắt 3D.");
-                        }
+                        txAnno.Commit();
                     }
 
-                    // 4. Tạo bảng thống kê cốt thép (ViewSchedule) nếu được chọn
+                    // 4. Tạo bảng thống kê cốt thép thật (ViewSchedule) nếu được chọn
                     if (options.CreateRebarSchedule && options.RebarMode != StairDrawingRebarMode.SkipRebar)
                     {
                         using (var txSched = new Transaction(doc, $"Tạo bảng thống kê thép {cluster}"))
@@ -274,18 +230,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                         }
                     }
 
-                    // 5. Dàn trang lên ViewSheet (3 tờ A3 riêng KC-01/KC-02/KC-03 hoặc gom tờ A1)
-                    if (options.CreateSheet && (draftingByCode.Count > 0 || runViews.Count > 0))
+                    // 5. Gom toàn bộ mặt cắt thép thật + Bảng thống kê thép lên 1 tờ ViewSheet duy nhất
+                    if (options.CreateSheet && runViews.Count > 0)
                     {
-                        using (var txSheet = new Transaction(doc, $"Dàn trang bản vẽ cầu thang {cluster}"))
+                        using (var txSheet = new Transaction(doc, $"Dàn trang 1 tờ bản vẽ cầu thang {cluster}"))
                         {
                             txSheet.Start();
-                            if (options.SplitIntoThreeA3Sheets && draftingByCode.Count > 0)
-                                PlaceDraftingOnSeparateSheets(doc, cluster, draftingByCode, result.RebarSchedule, titleBlock, result);
-                            else if (draftingByCode.Count > 0)
-                                PlaceDraftingOnCombinedSheet(doc, options, draftingByCode, result.RebarSchedule, titleBlock, result);
-                            else
-                                PlaceOnSheets(doc, selectedRuns, runViews, result.RebarSchedule, options, titleBlock, result);
+                            PlaceOnSheets(doc, selectedRuns, runViews, result.RebarSchedule, options, titleBlock, result);
                             txSheet.Commit();
                         }
                     }
@@ -881,129 +832,28 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             }
         }
 
-        private static List<StairObservedBarInfo> ReadObservedBars(Document doc, ElementId hostId)
+        private static void EnsureRealRebarVisibleInSection(Document doc, ViewSection section, ElementId hostId)
         {
-            var list = new List<StairObservedBarInfo>();
-            var rebars = new FilteredElementCollector(doc)
+            if (section == null) return;
+            try
+            {
+                ElementId rebarCatId = new ElementId(BuiltInCategory.OST_Rebar);
+                if (section.CanCategoryBeHidden(rebarCatId))
+                    section.SetCategoryHidden(rebarCatId, false);
+            }
+            catch { }
+
+            var hostRebars = new FilteredElementCollector(doc)
                 .OfClass(typeof(Rebar))
                 .WhereElementIsNotElementType()
                 .Cast<Rebar>()
                 .Where(r => r.GetHostId() == hostId)
                 .ToList();
 
-            foreach (Rebar rb in rebars)
+            foreach (Rebar rb in hostRebars)
             {
-                var rbt = doc.GetElement(rb.GetTypeId()) as RebarBarType;
-                double dMm = 0;
-                if (rbt != null)
-                {
-                    Parameter p = rbt.get_Parameter(BuiltInParameter.REBAR_BAR_DIAMETER);
-                    if (p != null && p.HasValue) dMm = Math.Round(p.AsDouble() * FtToMm, 1);
-                }
-                double spMm = 0;
-                try { spMm = Math.Round(rb.MaxSpacing * FtToMm, 0); } catch { }
-                string cmt = rb.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)?.AsString() ?? string.Empty;
-                list.Add(new StairObservedBarInfo
-                {
-                    RoleHint = cmt,
-                    DiameterMm = dMm,
-                    SpacingMm = spMm,
-                    Quantity = rb.Quantity
-                });
+                try { rb.SetUnobscuredInView(section, true); } catch { }
             }
-            return list;
-        }
-
-        private static void PlaceDraftingOnSeparateSheets(
-            Document doc,
-            string cluster,
-            Dictionary<string, (ViewDrafting view, string title)> draftingByCode,
-            ViewSchedule schedule,
-            FamilySymbol titleBlock,
-            StairDrawingExecutionResult result)
-        {
-            ElementId tbId = titleBlock != null ? titleBlock.Id : ElementId.InvalidElementId;
-            foreach (var code in new[] { "KC-01", "KC-02", "KC-03" })
-            {
-                if (!draftingByCode.TryGetValue(code, out var entry)) continue;
-                string sheetNum = BuildUniqueSheetNumber(doc, $"{cluster}-{code}", 0);
-                ViewSheet sheet = ViewSheet.Create(doc, tbId);
-                sheet.SheetNumber = sheetNum;
-                sheet.Name = $"{cluster} - {entry.title}";
-
-                XYZ center = ResolveSheetCenter(doc, sheet, tbId);
-                if (Viewport.CanAddViewToSheet(doc, sheet.Id, entry.view.Id))
-                {
-                    Viewport.Create(doc, sheet.Id, entry.view.Id, center);
-                }
-                else
-                {
-                    result.Warnings.Add($"View '{entry.view.Name}' đã nằm trên tờ khác, giữ nguyên vị trí cũ.");
-                }
-
-                result.Sheets.Add(sheet);
-            }
-        }
-
-        private static void PlaceDraftingOnCombinedSheet(
-            Document doc,
-            StairDrawingOptions options,
-            Dictionary<string, (ViewDrafting view, string title)> draftingByCode,
-            ViewSchedule schedule,
-            FamilySymbol titleBlock,
-            StairDrawingExecutionResult result)
-        {
-            ElementId tbId = titleBlock != null ? titleBlock.Id : ElementId.InvalidElementId;
-            ViewSheet sheet = ViewSheet.Create(doc, tbId);
-            sheet.SheetNumber = BuildUniqueSheetNumber(doc, options.SheetNumber, 0);
-            sheet.Name = options.SheetName;
-
-            double paperW = 841.0, paperH = 594.0;
-            if (tbId != ElementId.InvalidElementId)
-            {
-                var tbInst = new FilteredElementCollector(doc, sheet.Id)
-                    .OfCategory(BuiltInCategory.OST_TitleBlocks)
-                    .WhereElementIsNotElementType()
-                    .FirstOrDefault();
-                BoundingBoxXYZ tbb = tbInst?.get_BoundingBox(sheet);
-                if (tbb != null && (tbb.Max.X - tbb.Min.X) > 0.5 && (tbb.Max.Y - tbb.Min.Y) > 0.5)
-                {
-                    paperW = (tbb.Max.X - tbb.Min.X) * FtToMm;
-                    paperH = (tbb.Max.Y - tbb.Min.Y) * FtToMm;
-                }
-            }
-
-            var keys = draftingByCode.Keys.ToList();
-            var placements = StairSheetLayoutPlanner.PlanLayout(keys, includeSchedule: schedule != null, paperWidthMm: paperW, paperHeightMm: paperH);
-            foreach (var slot in placements.Where(p => p.SheetIndex == 0))
-            {
-                XYZ pt = new XYZ(slot.CenterXMm * MmToFt, slot.CenterYMm * MmToFt, 0);
-                if (slot.IsSchedule && schedule != null)
-                {
-                    try { ScheduleSheetInstance.Create(doc, sheet.Id, schedule.Id, pt); } catch { }
-                    continue;
-                }
-                if (draftingByCode.TryGetValue(slot.Key, out var entry) && Viewport.CanAddViewToSheet(doc, sheet.Id, entry.view.Id))
-                    Viewport.Create(doc, sheet.Id, entry.view.Id, pt);
-            }
-            result.Sheets.Add(sheet);
-        }
-
-        private static XYZ ResolveSheetCenter(Document doc, ViewSheet sheet, ElementId tbId)
-        {
-            if (tbId != ElementId.InvalidElementId)
-            {
-                var tbInst = new FilteredElementCollector(doc, sheet.Id)
-                    .OfCategory(BuiltInCategory.OST_TitleBlocks)
-                    .WhereElementIsNotElementType()
-                    .FirstOrDefault();
-                BoundingBoxXYZ tbb = tbInst?.get_BoundingBox(sheet);
-                if (tbb != null && (tbb.Max.X - tbb.Min.X) > 0.5 && (tbb.Max.Y - tbb.Min.Y) > 0.5)
-                {
-                    return new XYZ(0.5 * (tbb.Min.X + tbb.Max.X), 0.5 * (tbb.Min.Y + tbb.Max.Y), 0.0);
-                }
-            }
-            return new XYZ(210.0 * MmToFt, 148.5 * MmToFt, 0.0);
         }
 
         private static string BuildUniqueSheetNumber(Document doc, string baseNumber, int sheetOffset)

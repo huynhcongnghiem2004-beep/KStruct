@@ -18,15 +18,9 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
     {
         public string ClusterCode { get; set; } = "CT-01";
         public string RunCodePrefix { get; set; } = "THANG-";
-        public int PlanViewScale { get; set; } = 15;
         public int ViewScale { get; set; } = 20;
         public bool InvertViewDirection { get; set; } = false;
         public bool UseSectionViewInsteadOfDetail { get; set; } = true;
-
-        public bool CreatePlanDraftingView { get; set; } = true;
-        public bool CreateDevelopedSectionDraftingView { get; set; } = true;
-        public bool CreateRebarDiagramDraftingView { get; set; } = true;
-        public bool CreateModel3DSections { get; set; } = false;
 
         public StairDrawingRebarMode RebarMode { get; set; } = StairDrawingRebarMode.ReadExistingOnly;
         public bool CreateDimensions { get; set; } = true;
@@ -34,8 +28,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         public bool CreateRebarTags { get; set; } = true;
 
         public bool CreateSheet { get; set; } = true;
-        public bool SplitIntoThreeA3Sheets { get; set; } = true;
-        public string SheetNumber { get; set; } = "KC-01";
+        public string SheetNumber { get; set; } = "KC-CT-01";
         public string SheetName { get; set; } = "CHI TIẾT CẦU THANG BỘ";
         public bool CreateRebarSchedule { get; set; } = true;
 
@@ -249,21 +242,46 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             if (includeSchedule)
                 items.Add(("SCHEDULE", "BẢNG THỐNG KÊ THÉP CẦU THANG", true));
 
-            for (int idx = 0; idx < items.Count; idx++)
+            // Gom tất cả vào 1 tờ bản vẽ duy nhất (SheetIndex = 0)
+            if (items.Count <= 4)
             {
-                int sheetIdx = idx / 4;
-                int slotIdx = idx % 4;
-                result.Add(new StairSheetSlotPlacement
+                for (int idx = 0; idx < items.Count; idx++)
                 {
-                    Key = items[idx].key,
-                    Title = items[idx].title,
-                    SheetIndex = sheetIdx,
-                    CenterXMm = slotCoords[slotIdx].x,
-                    CenterYMm = slotCoords[slotIdx].y,
-                    SlotWidthMm = cellW,
-                    SlotHeightMm = cellH,
-                    IsSchedule = items[idx].isSchedule
-                });
+                    result.Add(new StairSheetSlotPlacement
+                    {
+                        Key = items[idx].key,
+                        Title = items[idx].title,
+                        SheetIndex = 0,
+                        CenterXMm = slotCoords[idx].x,
+                        CenterYMm = slotCoords[idx].y,
+                        SlotWidthMm = cellW,
+                        SlotHeightMm = cellH,
+                        IsSchedule = items[idx].isSchedule
+                    });
+                }
+            }
+            else
+            {
+                int cols = (int)Math.Ceiling(items.Count / 2.0);
+                double dynW = (usableW - gapMm * (cols - 1)) / cols;
+                for (int idx = 0; idx < items.Count; idx++)
+                {
+                    int col = idx % cols;
+                    int row = idx / cols; // 0 = hàng trên, 1 = hàng dưới
+                    double cx = leftMarginMm + col * (dynW + gapMm) + 0.5 * dynW;
+                    double cy = row == 0 ? rowTopY : rowBotY;
+                    result.Add(new StairSheetSlotPlacement
+                    {
+                        Key = items[idx].key,
+                        Title = items[idx].title,
+                        SheetIndex = 0,
+                        CenterXMm = cx,
+                        CenterYMm = cy,
+                        SlotWidthMm = dynW,
+                        SlotHeightMm = cellH,
+                        IsSchedule = items[idx].isSchedule
+                    });
+                }
             }
 
             return result;

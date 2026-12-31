@@ -88,26 +88,24 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             var lines = new List<string>
             {
                 $"Cụm {output.Options.ClusterCode} — '{analysis.HostElement.Name}':",
-                $"- Bản vẽ 2D chuẩn PDF: {res.DraftingViews.Count} view ({string.Join(", ", res.DraftingViews.Select(v => v.Name))})"
+                $"- Mặt cắt thép thật: tạo mới {res.ViewsCreated}, cập nhật {res.ViewsUpdated} ({string.Join(", ", res.SectionViews.Select(v => v.Name))})",
+                $"- Ghi chú: {res.DimensionsCreated} Dim, {res.SpotElevationsCreated} Spot Elevation, {res.TagsCreated} Rebar Tag"
             };
-            if (res.SectionViews.Count > 0)
-                lines.Add($"- Mặt cắt 3D: {res.SectionViews.Count} view ({string.Join(", ", res.SectionViews.Select(v => v.Name))}) | {res.DimensionsCreated} Dim, {res.SpotElevationsCreated} Spot, {res.TagsCreated} Tag");
             if (res.CreatedRebarSets > 0)
                 lines.Add($"- Cốt thép 3D: đã tạo {res.CreatedRebarSets} Rebar Set");
             if (res.RebarSchedule != null)
                 lines.Add($"- Bảng thống kê thép: {res.RebarSchedule.Name}");
             if (res.Sheets.Count > 0)
-                lines.Add($"- Tờ bản vẽ: {string.Join(", ", res.Sheets.Select(s => $"{s.SheetNumber} ({s.Name})"))}");
+                lines.Add($"- Tờ bản vẽ (1 tờ gom): {string.Join(", ", res.Sheets.Select(s => $"{s.SheetNumber} ({s.Name})"))}");
             if (res.Warnings.Count > 0)
                 lines.Add("\nLưu ý QC:\n- " + string.Join("\n- ", res.Warnings.Distinct().Take(8)));
 
-            // Tự động mở tờ đầu tiên (KC-01) hoặc view đầu tiên để người dùng thấy kết quả ngay
             try
             {
                 if (res.Sheets.Count > 0)
                     uiDoc.ActiveView = res.Sheets[0];
-                else if (res.DraftingViews.Count > 0)
-                    uiDoc.ActiveView = res.DraftingViews[0];
+                else if (res.SectionViews.Count > 0)
+                    uiDoc.ActiveView = res.SectionViews[0];
             }
             catch { }
 
