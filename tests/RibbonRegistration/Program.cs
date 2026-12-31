@@ -21,7 +21,7 @@ internal static class Program
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 107, "Expected exactly 107 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 108, "Expected exactly 108 registered KStruct commands; found " + buttons.Count);
         Require(buttons.Contains("KStruct_SlabLongSection"), "Missing slab long section command");
         Require(buttons.Contains("KStruct_UpdateKLSlabRebarShopDrawing"), "Missing update slab rebar shop drawing command");
         Require(Regex.IsMatch(source,
