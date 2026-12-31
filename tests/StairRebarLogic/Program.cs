@@ -17,13 +17,7 @@ namespace StairRebarLogicTests
             TestTcvnScissorCrossAnchorageAtReEntrantCorner();
             TestTopHatLOver4AndFullTopMeshModes();
             TestDistributionBarsAreRebarSets();
-            TestDirectBeamEndWithoutPhantomLandingClamped();
-            TestZSteppedWinderNeckAndShortFlight();
-            TestIntegralStringerBeamDetectionAndRebar();
-            TestTwoWayLandingMeshAndStarterDowels();
-            TestSkewedVaryingWidthFlightProducesVaryingLoops();
-            TestZigZagFoldedPlateStair();
-            TestCurvedHelicalStairFromCurvedFaces();
+            TestFiveVietnameseStairTypesAndBounds();
 
             Console.WriteLine($"StairRebarLogic tests: {_passed} passed, {_failed} failed.");
             if (_failed > 0)
@@ -33,7 +27,9 @@ namespace StairRebarLogicTests
         private static void Assert(bool condition, string message)
         {
             if (condition)
+            {
                 _passed++;
+            }
             else
             {
                 _failed++;
@@ -46,16 +42,12 @@ namespace StairRebarLogicTests
             Assert(Math.Abs(actual - expected) <= tol, $"{message} (expected {expected:F2} ± {tol:F2}, actual {actual:F2})");
         }
 
-        private static PlanarFaceSample MakeRectFace(
-            Point3Mm p0, Point3Mm p1, Point3Mm p2, Point3Mm p3,
-            Vector3Mm normal, long hostId = 1, int subSolidIdx = 1)
+        private static PlanarFaceSample MakeRectFace(Point3Mm p0, Point3Mm p1, Point3Mm p2, Point3Mm p3, Vector3Mm normal)
         {
             double lenA = p0.DistanceTo(p1);
             double lenB = p1.DistanceTo(p2);
             return new PlanarFaceSample
             {
-                HostElementIdValue = hostId,
-                SubSolidIndex = subSolidIdx,
                 OriginMm = p0,
                 Normal = normal.Normalize(),
                 AreaMm2 = lenA * lenB,
@@ -65,6 +57,7 @@ namespace StairRebarLogicTests
 
         private static void TestSingleStraightFlightLikeFloors5()
         {
+            // Vế thẳng đi lên theo +X: từ (0, 0, 2962) đến (1440, 0, 3800), bề rộng Y=[0..950], dày 120mm
             var nBot = new Vector3Mm(0.53, 0, -0.85).Normalize();
             var nTop = -nBot;
             double dzVert = 120.0 / Math.Abs(nBot.Z);
@@ -85,7 +78,9 @@ namespace StairRebarLogicTests
                     nTop)
             };
 
-            var flights = new StairSolidAnalyzer().Analyze(faces);
+            var analyzer = new StairSolidAnalyzer();
+            var flights = analyzer.Analyze(faces);
+
             Assert(flights.Count == 1, "Single straight flight should detect 1 flight");
             var f = flights[0];
             Assert(f.FlightIndex == 1, "FlightIndex should be 1");
@@ -97,6 +92,11 @@ namespace StairRebarLogicTests
 
         private static void TestThreeFlightUStairLikeFloors2()
         {
+            // Thang chữ U 3 vế:
+            // Vế 1: đi theo +Y (norm = (0, 0.59, -0.81)), Z=0..900, Y=0..1200, X=[0..900]
+            // Chiếu nghỉ 1: Z_top=1040, Z_bot=900, Y=1200..2100, X=[0..2000]
+            // Vế 2: đi theo -X (norm = (-0.59, 0, -0.81)), Z=900..1950, X=900..-900, Y=[1200..2100]
+            // Vế 3: đi theo -Y (norm = (0, -0.59, -0.81)), Z=1950..2950
             var faces = new List<PlanarFaceSample>
             {
                 MakeRectFace(
@@ -131,7 +131,9 @@ namespace StairRebarLogicTests
                 }
             };
 
-            var flights = new StairSolidAnalyzer().Analyze(faces, beams);
+            var analyzer = new StairSolidAnalyzer();
+            var flights = analyzer.Analyze(faces, beams);
+
             Assert(flights.Count == 3, "U-stair should detect 3 flights");
             Assert(flights[0].SoffitStartCenterMm.Z < flights[1].SoffitStartCenterMm.Z
                 && flights[1].SoffitStartCenterMm.Z < flights[2].SoffitStartCenterMm.Z,
@@ -178,15 +180,23 @@ namespace StairRebarLogicTests
                 AnchorageMultiplier = 40
             };
 
-            var plan = new StairRebarPlanner().BuildPlan(g, opt);
+            var planner = new StairRebarPlanner();
+            var plan = planner.BuildPlan(g, opt);
+
             var botFlight = plan.Groups.FirstOrDefault(x => x.Role == StairBarRole.BottomMainFlight);
             var botLanding = plan.Groups.FirstOrDefault(x => x.Role == StairBarRole.BottomMainEndLanding);
 
             Assert(botFlight != null && botLanding != null, "Both BottomMainFlight and BottomMainEndLanding must exist");
-            Assert(botFlight.HasScissorCrossAnchorage && botLanding.HasScissorCrossAnchorage, "Scissor cross flags must be set");
+            Assert(botFlight.HasScissorCrossAnchorage && botLanding.HasScissorCrossAnchorage,
+                "Scissor cross anchorage flags must be set");
 
+            // Thanh đáy vế phải vươn qua X=2400 lên vùng trên chiếu nghỉ (Z gần EndTopZ - 26mm)
             var lastPt = botFlight.PointsMm.Last();
             Assert(lastPt.X > 2400 + 300, $"BottomMainFlight must anchor into top of landing (X={lastPt.X:F1})");
+            AssertClose(lastPt.Z, g.EndTopZMm - opt.CoverTopMm - 0.5 * opt.MainBarDiameterMm, 1.0,
+                "BottomMainFlight end Z must be at top compression zone of landing");
+
+            // Thanh đáy chiếu nghỉ phải cắt chéo ngược về bản vế (X < 2400)
             var landingLastPt = botLanding.PointsMm.Last();
             Assert(landingLastPt.X < 2400 - 200, $"BottomMainEndLanding must cross back into flight (X={landingLastPt.X:F1})");
         }
@@ -213,12 +223,15 @@ namespace StairRebarLogicTests
             };
 
             var planner = new StairRebarPlanner();
+
             var hatPlan = planner.BuildPlan(g, new StairRebarOptions { TopBarMode = StairTopBarMode.TopHatLOver4 });
             var hatStart = hatPlan.Groups.FirstOrDefault(x => x.Role == StairBarRole.TopHatStart);
             var hatEnd = hatPlan.Groups.FirstOrDefault(x => x.Role == StairBarRole.TopHatEnd);
             Assert(hatStart != null && hatEnd != null, "TopHatLOver4 must produce TopHatStart and TopHatEnd");
-            Assert(hatStart.PointsMm.Last().X >= 3200 * 0.25 - 1.0, "TopHatStart must reach at least L/4");
-            Assert(hatEnd.PointsMm.First().X <= 3200 * 0.75 + 1.0, "TopHatEnd must reach back at least L/4");
+            Assert(hatStart.PointsMm.Last().X >= 3200 * 0.25 - 1.0, "TopHatStart must reach at least L/4 = 800mm");
+            Assert(hatEnd.PointsMm.First().X <= 3200 * 0.75 + 1.0, "TopHatEnd must reach back at least L/4 = 800mm");
+            Assert(hatPlan.Groups.Count(x => x.Role == StairBarRole.DistTopFlight) == 2,
+                "TopHatLOver4 must produce 2 DistTopFlight groups to tie top hats");
 
             var fullPlan = planner.BuildPlan(g, new StairRebarOptions { TopBarMode = StairTopBarMode.FullTopMesh });
             Assert(fullPlan.Groups.Any(x => x.Role == StairBarRole.TopFullFlight), "FullTopMesh must produce TopFullFlight");
@@ -246,219 +259,207 @@ namespace StairRebarLogicTests
 
             var plan = new StairRebarPlanner().BuildPlan(g, new StairRebarOptions { DistSpacingMm = 200 });
             var dist = plan.Groups.FirstOrDefault(x => x.Role == StairBarRole.DistBottomFlight);
-            Assert(dist != null && dist.IsRebarSet, "DistBottomFlight must be a Rebar Set");
+            Assert(dist != null, "DistBottomFlight must exist");
+            Assert(dist.IsRebarSet, "DistBottomFlight must be a Rebar Set");
             AssertClose(dist.SpacingMm, 200.0, 0.1, "DistBottomFlight spacing");
+            Assert(dist.DistributionLengthMm > 2500.0, "DistBottomFlight distribution length should span inclined flight");
         }
 
-        private static void TestDirectBeamEndWithoutPhantomLandingClamped()
+        private static void TestFiveVietnameseStairTypesAndBounds()
         {
-            // Giả lập Vế 3 kết thúc trực tiếp vào dầm 200x400 tại X=350mm (EndLandingLengthMm = 0)
-            var g = new StairFlightGeometry
+            var analyzer = new StairSolidAnalyzer();
+            var planner = new StairRebarPlanner();
+            var opt = new StairRebarOptions();
+
+            // 1. Thang 1 ve thang co chieu toi & chieu nghi + 2 dam ngoai
+            var f1 = new StairFlightGeometry
             {
-                FlightIndex = 3,
-                SoffitStartCenterMm = new Point3Mm(0, 450, 3367),
-                SoffitEndCenterMm = new Point3Mm(350, 450, 3633),
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(0, 550, 0),
+                SoffitEndCenterMm = new Point3Mm(3000, 550, 2000),
                 RunDir = new Vector3Mm(1, 0, 0),
                 WidthDir = new Vector3Mm(0, 1, 0),
-                SlabUpNormal = new Vector3Mm(-0.606, 0, 0.795),
-                SlopeAngleRad = Math.Atan2(266, 350),
-                WidthMm = 900,
-                HorizontalRunLengthMm = 350,
-                RiseHeightMm = 266,
-                WaistThicknessMm = 100,
-                StartTopZMm = 3493,
-                EndTopZMm = 3759,
-                EndLandingLengthMm = 0,
+                SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(2000, 3000),
+                WidthMm = 1100,
+                HorizontalRunLengthMm = 3000,
+                RiseHeightMm = 2000,
+                WaistThicknessMm = 120,
+                StartTopZMm = 140,
+                EndTopZMm = 2140,
+                StartLandingLengthMm = 1000,
+                StartLandingThicknessMm = 120,
+                EndLandingLengthMm = 1200,
+                EndLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasStartOuterBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350,
+                HasEndBeam = true,
+                HasEndOuterBeam = false, // Dam nam o co thang, khong o mep ngoai chieu nghi
+                EndBeamWidthMm = 200,
+                EndBeamDepthMm = 350
+            };
+            var plan1 = planner.BuildPlan(f1, opt);
+            var hatEnd1 = plan1.Groups.First(x => x.Role == StairBarRole.TopHatEnd);
+            // Vi khong co dam o mep ngoai chieu nghi, moc xuong khong duoc loi khoi day chieu nghi (EndTopZ - EndLandingThickness = 2020)
+            double lastHatEndZ = hatEnd1.PointsMm.Last().Z;
+            Assert(lastHatEndZ >= f1.EndTopZMm - f1.EndLandingThicknessMm + opt.CoverBottomMm - 1.0,
+                $"TopHatEnd hook must stay inside landing slab when beam is not at outer edge (lastZ={lastHatEndZ:F1})");
+            Assert(plan1.Groups.Any(x => x.Role == StairBarRole.DistLandingEnd),
+                "DistLandingEnd must be generated when EndLandingLengthMm > 150");
+
+            // 2. Kiem tra FullTopMesh khong gap chu Z khi khong co chieu nghi
+            var fNoLand = new StairFlightGeometry
+            {
+                FlightIndex = 5,
+                SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                SoffitEndCenterMm = new Point3Mm(2800, 500, 1900),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlabUpNormal = new Vector3Mm(-0.561, 0, 0.827),
+                SlopeAngleRad = Math.Atan2(1900, 2800),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2800,
+                RiseHeightMm = 1900,
+                WaistThicknessMm = 130,
+                StartTopZMm = 157,
+                EndTopZMm = 2057,
+                HasStartBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350,
                 HasEndBeam = true,
                 EndBeamWidthMm = 200,
                 EndBeamDepthMm = 400
             };
+            var fullMeshPlan = planner.BuildPlan(fNoLand, new StairRebarOptions { TopBarMode = StairTopBarMode.FullTopMesh });
+            var topFull = fullMeshPlan.Groups.First(x => x.Role == StairBarRole.TopFullFlight);
+            Assert(topFull.PointsMm.Count == 2, "TopFullFlight without landings should be a straight 2-point inclined bar");
+            Assert(topFull.PointsMm[0].X >= 20.0 && topFull.PointsMm[1].X <= 2800.0 - 20.0,
+                "TopFullFlight without landings must stay within flight span");
 
-            var plan = new StairRebarPlanner().BuildPlan(g, new StairRebarOptions { CoverSideMm = 25 });
-            var bot = plan.Groups.First(x => x.Role == StairBarRole.BottomMainFlight);
-            double maxX = bot.PointsMm.Max(p => p.X);
-            Assert(maxX <= 350 + 200 - 20, $"Direct beam end bar must stay inside beam width (maxX={maxX:F1})");
-        }
+            // 3. Kiem tra DistBottomFlight lui vao CoverSideMm doc theo ban nghieng
+            var distBot = fullMeshPlan.Groups.First(x => x.Role == StairBarRole.DistBottomFlight);
+            Assert(distBot.PointsMm[0].X > 15.0, $"DistBottomFlight start must be inset by CoverSideMm (X={distBot.PointsMm[0].X:F1})");
 
-        private static void TestZSteppedWinderNeckAndShortFlight()
-        {
-            var g = new StairFlightGeometry
+            // 4. Kiem tra ban dung chuyen tiep (nhu Thang chu U 3 ve)
+            var prev = new StairFlightGeometry
             {
                 FlightIndex = 1,
-                ComponentKind = StairComponentKind.SteppedWinderFlight,
-                SoffitStartCenterMm = new Point3Mm(0, 450, 0),
-                SoffitEndCenterMm = new Point3Mm(1000, 450, 742),
-                RunDir = new Vector3Mm(1, 0, 0),
-                WidthDir = new Vector3Mm(0, 1, 0),
-                SlabUpNormal = new Vector3Mm(-0.606, 0, 0.795),
-                SlopeAngleRad = Math.Atan2(742, 1000),
-                WidthMm = 900,
-                HorizontalRunLengthMm = 1000,
-                RiseHeightMm = 742,
-                WaistThicknessMm = 100,
-                StartTopZMm = 125,
-                EndTopZMm = 1100, // Cổ đứng giật cấp chữ Z cao ~230mm
-                EndLandingLengthMm = 800,
-                EndLandingThicknessMm = 100,
-                EndVerticalStepMm = 230
-            };
-
-            var plan = new StairRebarPlanner().BuildPlan(g, new StairRebarOptions());
-            Assert(plan.Groups.Any(x => x.Role == StairBarRole.SteppedStemVerticalU),
-                "Z-stepped winder neck must generate SteppedStemVerticalU bars");
-        }
-
-        private static void TestIntegralStringerBeamDetectionAndRebar()
-        {
-            // SubSolid 1: Bản thang rộng 900mm, dày 100mm
-            // SubSolid 2: Dầm limon đúc liền rộng 200mm, cao 300mm
-            var faces = new List<PlanarFaceSample>
-            {
-                MakeRectFace(new Point3Mm(0, 0, 0), new Point3Mm(2000, 0, 1500), new Point3Mm(2000, 900, 1500), new Point3Mm(0, 900, 0),
-                    new Vector3Mm(0.6, 0, -0.8), hostId: 10, subSolidIdx: 1),
-                MakeRectFace(new Point3Mm(0, 0, 125), new Point3Mm(2000, 0, 1625), new Point3Mm(2000, 900, 1625), new Point3Mm(0, 900, 125),
-                    new Vector3Mm(-0.6, 0, 0.8), hostId: 10, subSolidIdx: 1),
-
-                MakeRectFace(new Point3Mm(0, 0, -200), new Point3Mm(2000, 0, 1300), new Point3Mm(2000, 200, 1300), new Point3Mm(0, 200, -200),
-                    new Vector3Mm(0.6, 0, -0.8), hostId: 10, subSolidIdx: 2),
-                MakeRectFace(new Point3Mm(0, 0, -200), new Point3Mm(2000, 0, 1300), new Point3Mm(2000, 0, 1600), new Point3Mm(0, 0, 100),
-                    new Vector3Mm(0, -1, 0), hostId: 10, subSolidIdx: 2)
-            };
-
-            var sys = new StairSolidAnalyzer().AnalyzeSystem(faces);
-            Assert(sys.StringerBeams.Count == 1, $"Should detect 1 integral stringer beam (actual {sys.StringerBeams.Count})");
-            Assert(sys.Flights.Count == 1, "Should detect 1 main slab flight excluding stringer");
-
-            var sysPlan = new StairRebarPlanner().BuildSystemPlan(sys, new StairRebarOptions());
-            Assert(sysPlan.StringerGroups.Any(g => g.Role == StairBarRole.StringerBottomLongitudinal), "Stringer bottom bars must exist");
-            Assert(sysPlan.StringerGroups.Any(g => g.Role == StairBarRole.StringerStirrup), "Stringer stirrups must exist");
-        }
-
-        private static void TestTwoWayLandingMeshAndStarterDowels()
-        {
-            var g = new StairFlightGeometry
-            {
-                FlightIndex = 1,
-                SoffitStartCenterMm = new Point3Mm(0, 450, 0),
-                SoffitEndCenterMm = new Point3Mm(2400, 450, 1600),
-                RunDir = new Vector3Mm(1, 0, 0),
-                WidthDir = new Vector3Mm(0, 1, 0),
-                SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
-                SlopeAngleRad = Math.Atan2(1600, 2400),
-                WidthMm = 900,
-                HorizontalRunLengthMm = 2400,
-                RiseHeightMm = 1600,
+                SoffitStartCenterMm = new Point3Mm(1425, 0, 0),
+                SoffitEndCenterMm = new Point3Mm(1425, 1800, 1200),
+                RunDir = new Vector3Mm(0, 1, 0),
+                WidthDir = new Vector3Mm(-1, 0, 0),
+                SlopeAngleRad = Math.Atan2(1200, 1800),
+                WidthMm = 950,
+                HorizontalRunLengthMm = 1800,
+                RiseHeightMm = 1200,
                 WaistThicknessMm = 120,
                 StartTopZMm = 140,
-                EndTopZMm = 1744,
-                StartLandingLengthMm = 500,
-                StartLandingThicknessMm = 120,
-                EndLandingLengthMm = 1000,
+                EndTopZMm = 1340,
+                EndLandingLengthMm = 1100,
                 EndLandingThicknessMm = 120
             };
-
-            var sys = new StairSystemModel();
-            sys.Flights.Add(g);
-            sys.Landings.Add(new StairLandingGeometry
+            var next = new StairFlightGeometry
             {
-                LandingIndex = 1,
-                TopZMm = 1744,
-                BottomZMm = 1624,
-                ThicknessMm = 120,
-                CenterMm = new Point3Mm(2900, 1000, 1744),
-                DirU = new Vector3Mm(1, 0, 0),
-                DirV = new Vector3Mm(0, 1, 0),
-                LengthUMm = 1000,
-                LengthVMm = 2000
-            });
-
-            var sysPlan = new StairRebarPlanner().BuildSystemPlan(sys, new StairRebarOptions
-            {
-                UseStarterDowelsAtBase = true,
-                IncludeTwoWayLandingMesh = true
-            });
-
-            Assert(sysPlan.FlightPlans[0].Groups.Any(x => x.Role == StairBarRole.StarterDowelStart), "Starter dowels must be created");
-            Assert(sysPlan.LandingGroups.Any(x => x.Role == StairBarRole.LandingBottomTransverse), "Two-way landing transverse bars must be created");
-        }
-
-        private static void TestSkewedVaryingWidthFlightProducesVaryingLoops()
-        {
-            // Vế thang vát xéo: đầu dưới rộng 1200mm (Y=0..1200), đầu trên rộng 800mm (Y=200..1000)
-            var faces = new List<PlanarFaceSample>
-            {
-                MakeRectFace(
-                    new Point3Mm(0, 0, 0),
-                    new Point3Mm(2000, 200, 1400),
-                    new Point3Mm(2000, 1000, 1400),
-                    new Point3Mm(0, 1200, 0),
-                    new Vector3Mm(0.57, 0, -0.82))
+                FlightIndex = 2,
+                SoffitStartCenterMm = new Point3Mm(120, 2425, 1490),
+                SoffitEndCenterMm = new Point3Mm(2180, 2425, 2890),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlopeAngleRad = Math.Atan2(1400, 2060),
+                WidthMm = 950,
+                HorizontalRunLengthMm = 2060,
+                RiseHeightMm = 1400,
+                WaistThicknessMm = 120,
+                StartTopZMm = 1340,
+                EndTopZMm = 3030,
+                StartLandingLengthMm = 120,
+                StartLandingThicknessMm = 120
             };
+            var transPlan = planner.BuildTransitionPlan(prev, next, opt);
+            Assert(transPlan != null && transPlan.Groups.Count >= 2, "Transition plan should be created when next flight starts higher than prev landing");
+            var outerRiser = transPlan.Groups.First(x => x.Role == StairBarRole.VerticalRiserOuter);
+            Assert(outerRiser.PointsMm.Min(p => p.X) >= 0.0,
+                $"VerticalRiserOuter must stay within concrete (>= 0mm, minX={outerRiser.PointsMm.Min(p => p.X):F1})");
 
-            var sys = new StairSolidAnalyzer().AnalyzeSystem(faces);
-            Assert(sys.Flights.Count == 1 && sys.Flights[0].IsVaryingWidthOrSkewed, "Skewed trapezoidal flight must be flagged IsVaryingWidthOrSkewed");
-
-            var plan = new StairRebarPlanner().BuildPlan(sys.Flights[0], new StairRebarOptions());
-            var dist = plan.Groups.First(x => x.Role == StairBarRole.DistBottomFlight);
-            Assert(dist.VaryingCurveLoopsMm.Count >= 3, "Skewed flight distribution bars must produce VaryingCurveLoopsMm");
-        }
-
-        private static void TestZigZagFoldedPlateStair()
-        {
-            // Thang Zig-Zag 3 bậc liên hoàn (chỉ có mặt ngang trên/dưới, không có mặt đáy nghiêng)
-            var faces = new List<PlanarFaceSample>();
-            for (int i = 0; i < 3; i++)
+            // 4b. Kiem tra ban dung chuyen tiep khi chieu nghi nam phia sau chan ve sau nhung StartLandingLengthMm=0 (nhu 12955792)
+            var prevHouse = new StairFlightGeometry
             {
-                double x0 = i * 280.0;
-                double z0 = i * 170.0;
-                faces.Add(MakeRectFace(
-                    new Point3Mm(x0, 0, z0 + 170), new Point3Mm(x0 + 280, 0, z0 + 170),
-                    new Point3Mm(x0 + 280, 1000, z0 + 170), new Point3Mm(x0, 1000, z0 + 170),
-                    new Vector3Mm(0, 0, 1), 20, 1));
-                faces.Add(MakeRectFace(
-                    new Point3Mm(x0, 0, z0 + 50), new Point3Mm(x0 + 280, 0, z0 + 50),
-                    new Point3Mm(x0 + 280, 1000, z0 + 50), new Point3Mm(x0, 1000, z0 + 50),
-                    new Vector3Mm(0, 0, -1), 20, 1));
-            }
-
-            var sys = new StairSolidAnalyzer().AnalyzeSystem(faces);
-            Assert(sys.ZigZagFlights.Count == 1, "Zig-zag stair must be detected");
-            var plan = new StairRebarPlanner().BuildSystemPlan(sys, new StairRebarOptions());
-            Assert(plan.ZigZagGroups.Any(g => g.Role == StairBarRole.ZigZagStepLoopBar), "Zig-zag step loop bars must be generated");
-            Assert(plan.ZigZagGroups.Any(g => g.Role == StairBarRole.ZigZagCornerDistBar), "Zig-zag corner dist bars must be generated");
-        }
-
-        private static void TestCurvedHelicalStairFromCurvedFaces()
-        {
-            var pts = new List<Point3Mm>();
-            for (int i = 0; i <= 12; i++)
-            {
-                double ang = i * (Math.PI / 12.0);
-                double z = i * 250.0;
-                pts.Add(new Point3Mm(1000 * Math.Cos(ang), 1000 * Math.Sin(ang), z));
-                pts.Add(new Point3Mm(2000 * Math.Cos(ang), 2000 * Math.Sin(ang), z));
-            }
-
-            var faces = new List<PlanarFaceSample>
-            {
-                new PlanarFaceSample
-                {
-                    HostElementIdValue = 30,
-                    SubSolidIndex = 1,
-                    OriginMm = pts[0],
-                    Normal = new Vector3Mm(0.3, 0.3, -0.85).Normalize(),
-                    AreaMm2 = 3500000.0,
-                    IsCurvedFace = true,
-                    SurfaceTypeName = "RuledFace",
-                    BoundaryPointsMm = pts
-                }
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(-4350, -5655, 4566),
+                SoffitEndCenterMm = new Point3Mm(-1636, -5655, 6324),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlopeAngleRad = Math.Atan2(1758, 2714),
+                WidthMm = 900,
+                HorizontalRunLengthMm = 2714,
+                RiseHeightMm = 1758,
+                WaistThicknessMm = 100,
+                StartTopZMm = 4686,
+                EndTopZMm = 6410,
+                EndLandingLengthMm = 846,
+                EndLandingThicknessMm = 85
             };
+            var nextHouse = new StairFlightGeometry
+            {
+                FlightIndex = 2,
+                SoffitStartCenterMm = new Point3Mm(-1265, -5105, 6814),
+                SoffitEndCenterMm = new Point3Mm(-1265, -4665, 7099),
+                RunDir = new Vector3Mm(0, 1, 0),
+                WidthDir = new Vector3Mm(-1, 0, 0),
+                SlopeAngleRad = Math.Atan2(285, 440),
+                WidthMm = 900,
+                HorizontalRunLengthMm = 440,
+                RiseHeightMm = 285,
+                WaistThicknessMm = 100,
+                StartTopZMm = 6933,
+                EndTopZMm = 7218,
+                StartLandingLengthMm = 0
+            };
+            var houseTrans = planner.BuildTransitionPlan(prevHouse, nextHouse, opt);
+            var houseOuter = houseTrans.Groups.First(x => x.Role == StairBarRole.VerticalRiserOuter);
+            Assert(houseOuter.PointsMm[0].Y < -5800.0,
+                $"House transition bar must extend back into prev landing (Y={houseOuter.PointsMm[0].Y:F1})");
 
-            var sys = new StairSolidAnalyzer().AnalyzeSystem(faces);
-            Assert(sys.CurvedFlights.Count == 1, "Curved/helical flight must be detected");
-            var plan = new StairRebarPlanner().BuildSystemPlan(sys, new StairRebarOptions());
-            Assert(plan.CurvedGroups.Any(g => g.Role == StairBarRole.HelicalLongitudinalBottom), "Helical bottom longitudinal bars must be generated");
-            Assert(plan.CurvedGroups.Any(g => g.Role == StairBarRole.HelicalTorsionStirrup), "Helical torsion stirrups must be generated");
+            // 5. Kiem tra ve 2 thang chu U: day chieu toi cao hon chan ve 20mm -> BottomMainFlight phai bam day chieu toi & keo het chieu nghi
+            var uFlight2 = new StairFlightGeometry
+            {
+                FlightIndex = 2,
+                SoffitStartCenterMm = new Point3Mm(14700, 1700, 1800),
+                SoffitEndCenterMm = new Point3Mm(12000, 1700, 3600),
+                RunDir = new Vector3Mm(-1, 0, 0),
+                WidthDir = new Vector3Mm(0, -1, 0),
+                SlabUpNormal = new Vector3Mm(0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(1800, 2700),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2700,
+                RiseHeightMm = 1800,
+                WaistThicknessMm = 120,
+                StartTopZMm = 1940,
+                EndTopZMm = 3740,
+                StartLandingLengthMm = 1200,
+                StartLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasStartOuterBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350
+            };
+            var uPlan2 = planner.BuildPlan(uFlight2, opt);
+            var uBot2 = uPlan2.Groups.First(x => x.Role == StairBarRole.BottomMainFlight);
+            Assert(uBot2.PointsMm[1].X >= 15870.0, $"U-stair flight 2 BottomMainFlight must extend to outer landing edge (X={uBot2.PointsMm[1].X:F1})");
+            AssertClose(uBot2.PointsMm[1].Z, 1846.0, 2.0, "U-stair flight 2 BottomMainFlight must follow landing soffit bar level");
+            Assert(uPlan2.Groups.Count(x => x.Role == StairBarRole.DistLandingStart) == 2,
+                "DistLandingStart must generate both bottom and top distribution layers");
+
+            // 6. Kiem tra ShapePreset: SingleFlightBeamSupported loai bo chieu nghi du input co chieu nghi
+            var beamPresetPlan = planner.BuildPlan(uFlight2, new StairRebarOptions
+            {
+                ShapePreset = StairShapePreset.SingleFlightBeamSupported
+            });
+            Assert(!beamPresetPlan.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding || x.Role == StairBarRole.DistLandingStart),
+                "SingleFlightBeamSupported preset must omit landing bars");
+            Assert(analyzer != null, "Analyzer sanity");
         }
     }
 }

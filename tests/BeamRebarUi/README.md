@@ -1,6 +1,6 @@
 # Beam editor UI verification
 
-This harness compiles the **actual** [beam editor](../../NativeRebar/BeamRebarEditorWindow.cs)
+This harness compiles the **actual** [beam editor](../../Modules/KStruct.Beam/NativeRebar/BeamRebarEditorWindow.cs)
 with minimal Revit data fixtures, opens its modal WPF window, exercises controls,
 and renders PNGs at 1648×928, 1280×760, 1024×640 and 960×540 logical pixels.
 

@@ -6,7 +6,7 @@ Provide **local coordinate frames** for structural hosts before implementing Bea
 ## New code
 - `Core/V5/HostCoordinateFrame.cs` – pure vector and orthonormal-coordinate-frame operations. Handles straight and sloped location lines, transform-based instances, world/local projections, validation and serialization, with no Revit API dependency.
 - `Core/V5/RevitHostGeometryResolver.cs` – Revit 2024 adapter. For straight framing, canonicalize the `LocationCurve` endpoints for diagnostics and project the Family `BasisY` onto its normal plane as a transverse reference; the resulting frame reflects a reference to section rotation but does not certify the concrete solid. An axis parallel to the beam is rejected. For columns/foundations, use the FamilyInstance transform and validate handedness, orthogonality and scale.
-- `NativeDocumentation/AuditModelV2Command.cs` – for every eligible host, export `hostLocalFrame`. For each Rebar whose host frame can be resolved, report `fromHostLocalMm` and `toHostLocalMm` on each exported centerline segment.
+- `Modules/` – for every eligible host, export `hostLocalFrame`. For each Rebar whose host frame can be resolved, report `fromHostLocalMm` and `toHostLocalMm` on each exported centerline segment.
 
 ## Interpretation
 - Coordinate values are in **millimeters**; axes are unitless vectors.

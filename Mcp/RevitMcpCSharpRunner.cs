@@ -97,8 +97,7 @@ namespace SDK_HD.KStruct.Mcp
                 "Autodesk.Revit.DB.Structure",
                 "Autodesk.Revit.UI",
                 "Autodesk.Revit.UI.Selection",
-                "SDK_HD.KStruct",
-                "ColumnRebarPro.V3"
+                "SDK_HD.KStruct"
             };
             foreach (string u in extraUsings)
                 usings.Add(u);
@@ -147,6 +146,19 @@ namespace SDK_HD.KStruct.Mcp
                 AddAssemblyLocation(refPaths, typeof(Document).Assembly);
                 AddAssemblyLocation(refPaths, typeof(UIApplication).Assembly);
                 AddAssemblyLocation(refPaths, Assembly.GetExecutingAssembly());
+                var seenModuleNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (Assembly loadedAsm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (loadedAsm.IsDynamic) continue;
+                    string asmName = loadedAsm.GetName().Name;
+                    if (!string.IsNullOrWhiteSpace(asmName) &&
+                        asmName.StartsWith("KStruct.", StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(loadedAsm.Location) &&
+                        seenModuleNames.Add(asmName))
+                    {
+                        AddAssemblyLocation(refPaths, loadedAsm);
+                    }
+                }
 
                 foreach (string path in refPaths)
                     cp.ReferencedAssemblies.Add(path);

@@ -76,7 +76,7 @@ Bạn là Lead Software Engineer kiêm chuyên gia Autodesk Revit API và BIM k�
 ### Cấu trúc repository dự kiến
 
 ```text
-KL.SlabRebar/
+Modules/KStruct.Slab/KL.SlabRebar/
 ├── KL.SlabRebar.sln
 ├── Directory.Build.props
 ├── README.md

@@ -14,7 +14,35 @@ Add-in C# cho Revit 2024, .NET Framework 4.8, WPF, x64. Mã nguồn gồm các l
 
 Workflow `Repository checks` chạy khi push, mở/cập nhật pull request hoặc chạy thủ công. Workflow chỉ kiểm tra các tệp nền và lỗi khoảng trắng trong thay đổi. Đây chưa phải build/test ứng dụng.
 
-Workflow `Revit 2024 build and preferences` chạy trên Windows, kiểm tra lưu lựa chọn/preset cũ và build toàn bộ add-in với compile references Revit 2024 được cố định phiên bản/checksum. Artifact gồm `KStruct.dll` và log build; workflow không chạy Revit hoặc tự cài DLL.
+Workflow `Revit 2024 build and preferences` chạy trên Windows, kiểm tra lưu lựa chọn/preset cũ và build solution với compile references Revit 2024 được cố định phiên bản/checksum. Artifact gồm `KStruct.dll`, sáu module trong `Modules\` và log build; workflow không chạy Revit hoặc tự cài DLL.
+
+`KStruct.addin` vẫn nạp Loader làm entry point duy nhất. Loader nạp `KStruct.dll` (host) và các module trong `Modules\`. Ribbon tra command type trong module registry; host không tham chiếu compile-time ngược tới module. Các implementation được chuyển nguyên trạng, ngoại trừ service boundary của MCP để Column module cung cấp hành động Rebar cho host. Loader bỏ qua DLL Stair cũ còn sót ở thư mục build root để tránh nạp trùng command type.
+
+### Kiến trúc module đích
+
+```text
+KStruct.addin
+  -> KStruct.Loader.dll
+     -> KStruct.dll (host)
+        -> Modules\KStruct.Foundation.dll
+        -> Modules\KStruct.Column.dll
+        -> Modules\KStruct.Beam.dll
+        -> Modules\KStruct.Slab.dll
+        -> Modules\KStruct.Stair.dll
+        -> Modules\KStruct.Other.dll
+```
+
+Column, Beam, Slab, Stair, Other và Foundation hiện build thành các DLL riêng trong `Modules\`. Stair assembly được phát hành với identity `KStruct.Stair` và bao gồm Stair Rebar cùng lệnh cầu thang native. Build/test tự động không thay thế smoke test trong Revit; smoke test Revit vẫn cần thực hiện trên bản sao model trước khi phát hành.
+
+Source implementation được gom theo module tại `Modules\KStruct.Column`, `KStruct.Beam`, `KStruct.Slab`, `KStruct.Stair`, `KStruct.Foundation` và `KStruct.Other`; riêng bộ KL Slab giữ project/test độc lập bên trong thư mục Slab. Foundation sở hữu các helper dùng chung về metadata hồ sơ móng, theme bản vẽ và nhận diện cọc; các module phụ thuộc được khai báo rõ trong project.
+
+Tạo gói Revit 2024 đã build/test và lưu theo phiên bản, không ghi đè gói cũ:
+
+```powershell
+.\Build-Release.ps1 -Version 2026.01.01.1
+```
+
+Script yêu cầu worktree sạch để manifest trỏ đúng commit. Sau khi kiểm tra gói, có thể thêm `-Activate` để đổi `bin\Loader\kstruct-target.txt` sang `KStruct.dll` trong gói versioned. Revit phải đóng; script sao lưu target cũ vào thư mục `rollback` và kiểm tra SHA-256 trước khi kích hoạt. Gói nằm trong `%LOCALAPPDATA%\KStruct\Revit2024\versions`. Build và checksum không thay thế smoke test thực tế trong Revit.
 
 Kiểm tra độc lập: `dotnet run --project tests/FootingPreferences/FootingPreferences.csproj --configuration Release` và `dotnet run --project tests/BeamRebarLogic/BeamRebarLogic.csproj --configuration Release`.
 
