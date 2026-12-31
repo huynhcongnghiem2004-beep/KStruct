@@ -19,6 +19,7 @@ namespace StairRebarLogicTests
             TestDistributionBarsAreRebarSets();
             TestFiveVietnameseStairTypesAndBounds();
             TestStairDrawingBasisRotated37AndSheetLayout();
+            TestEightStairRebarLayoutPresets();
 
             Console.WriteLine($"StairRebarLogic tests: {_passed} passed, {_failed} failed.");
             if (_failed > 0)
@@ -516,6 +517,68 @@ namespace StairRebarLogicTests
             var fiveItemsLayout = StairSheetLayoutPlanner.PlanLayout(new[] { "THANG-01", "THANG-02", "THANG-03", "THANG-04" }, includeSchedule: true);
             Assert(fiveItemsLayout.Count == 5 && fiveItemsLayout.All(p => p.SheetIndex == 0),
                 "All runs and schedule must be combined onto a single sheet (SheetIndex == 0)");
+        }
+
+        private static void TestEightStairRebarLayoutPresets()
+        {
+            var g = new StairFlightGeometry
+            {
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                SoffitEndCenterMm = new Point3Mm(2700, 500, 1800),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(1800, 2700),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2700,
+                RiseHeightMm = 1800,
+                WaistThicknessMm = 120,
+                StartTopZMm = 140,
+                EndTopZMm = 1940,
+                StartLandingLengthMm = 1000,
+                StartLandingThicknessMm = 120,
+                EndLandingLengthMm = 1200,
+                EndLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasEndBeam = true,
+                StartBeamDepthMm = 350,
+                EndBeamDepthMm = 350
+            };
+
+            var planner = new StairRebarPlanner();
+
+            var p1 = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type1Folded });
+            Assert(p1.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding), "Type1Folded must include end landing rebar");
+
+            var p1u = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type1Unfolded });
+            Assert(!p1u.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding || x.Role == StairBarRole.DistLandingStart),
+                "Type1Unfolded must omit folded landing segments");
+
+            var p2 = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type2 });
+            Assert(p2.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding) && !p2.Groups.Any(x => x.Role == StairBarRole.DistLandingStart),
+                "Type2 must keep end landing and omit start landing");
+
+            var p3 = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type3 });
+            Assert(!p3.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding) && p3.Groups.Any(x => x.Role == StairBarRole.DistLandingStart),
+                "Type3 must keep start landing and omit end landing");
+
+            var p5 = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type5 });
+            Assert(p5.Groups.Any(x => x.Role == StairBarRole.TopFullFlight), "Type5 must force full top mesh");
+
+            var p6 = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.Type6 });
+            Assert(p6.Groups.Any(x => x.Role == StairBarRole.BottomMainFlight), "Type6 must generate flight rebar");
+
+            var pLand = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.LandingOnly });
+            Assert(pLand.Groups.Count >= 4 && pLand.Groups.All(x => x.Role != StairBarRole.BottomMainFlight),
+                "LandingOnly must produce 2-way 2-layer landing mesh without inclined flight bars");
+
+            var pBeam = planner.BuildPlan(g, new StairRebarOptions { ShapePreset = StairShapePreset.StairBeam });
+            var stirrup = pBeam.Groups.FirstOrDefault(x => x.Role == StairBarRole.StairBeamStirrup);
+            Assert(stirrup != null && stirrup.PointsMm.Count == 5,
+                "StairBeam must produce closed 5-point stirrup rebar set along slope");
+            Assert(pBeam.Groups.Any(x => x.Role == StairBarRole.BottomMainFlight) && pBeam.Groups.Any(x => x.Role == StairBarRole.TopFullFlight),
+                "StairBeam must produce top and bottom longitudinal bars");
         }
     }
 }

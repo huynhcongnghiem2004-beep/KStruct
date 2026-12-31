@@ -166,14 +166,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
             _cbShapePreset = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             _cbShapePreset.Items.Add("Tự động nhận diện từ Solid 3D");
-            _cbShapePreset.Items.Add("1 vế thẳng (có chiếu tới & chiếu nghỉ)");
-            _cbShapePreset.Items.Add("2 vế chữ U (chiếu nghỉ chung)");
-            _cbShapePreset.Items.Add("2 vế chữ L (quay góc 90°)");
-            _cbShapePreset.Items.Add("3 vế chữ U (có bản đứng chuyển tiếp)");
-            _cbShapePreset.Items.Add("1 vế không chiếu nghỉ (tựa dầm 2 đầu)");
+            _cbShapePreset.Items.Add("Type 1 — Bản vế + 2 chiếu nghỉ (tách chữ X cổ thang)");
+            _cbShapePreset.Items.Add("Type 1 không gấp — Bản vế thẳng + mũ gối 2 đầu");
+            _cbShapePreset.Items.Add("Type 2 — Bản vế + chiếu nghỉ trên (dưới tựa gối)");
+            _cbShapePreset.Items.Add("Type 3 — Bản vế + chiếu tới dưới (trên tựa gối)");
+            _cbShapePreset.Items.Add("Type 5 — Lưới 2 lớp chạy suốt vế thang");
+            _cbShapePreset.Items.Add("Type 6 — Thang chữ U / 3 vế (chiếu nghỉ chung & bản đứng)");
+            _cbShapePreset.Items.Add("Chiếu nghỉ (Landing) — Lưới 2 lớp 2 phương");
+            _cbShapePreset.Items.Add("Dầm thang (Stair Beam) — Thép dọc 2 lớp & thép đai kín");
             _cbShapePreset.SelectedIndex = (int)SuggestShapePreset(_flights);
             _cbShapePreset.SelectionChanged += (s, e) => RefreshPreview();
-            AddLabeled(form, "Loại hình dạng cầu thang:", _cbShapePreset);
+            AddLabeled(form, "Kiểu bố trí cốt thép (Layout):", _cbShapePreset);
 
             _cbFlight = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             foreach (var f in _flights)
@@ -483,30 +486,28 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         private StairShapePreset GetSelectedShapePreset()
         {
             int idx = _cbShapePreset?.SelectedIndex ?? 0;
-            if (idx < 0 || idx > 5) return StairShapePreset.AutoDetect;
+            if (idx < 0 || idx > 8) return StairShapePreset.AutoDetect;
             return (StairShapePreset)idx;
         }
 
         private static StairShapePreset SuggestShapePreset(IReadOnlyList<StairFlightGeometry> flights)
         {
-            if (flights == null || flights.Count == 0) return StairShapePreset.TwoFlightUStair;
-            if (flights.Count >= 3) return StairShapePreset.ThreeFlightUStair;
-            if (flights.Count == 2)
-            {
-                return flights[1].HasSharedStartLandingWithPrev
-                    ? StairShapePreset.TwoFlightUStair
-                    : StairShapePreset.TwoFlightLStair;
-            }
+            if (flights == null || flights.Count == 0) return StairShapePreset.Type1Folded;
+            if (flights.Count >= 2) return StairShapePreset.Type6;
             var f = flights[0];
             if (f.StartLandingLengthMm <= 0 && f.EndLandingLengthMm <= 0)
-                return StairShapePreset.SingleFlightBeamSupported;
-            return StairShapePreset.SingleFlightWithLandings;
+                return StairShapePreset.Type1Unfolded;
+            if (f.StartLandingLengthMm <= 0 && f.EndLandingLengthMm > 0)
+                return StairShapePreset.Type2;
+            if (f.StartLandingLengthMm > 0 && f.EndLandingLengthMm <= 0)
+                return StairShapePreset.Type3;
+            return StairShapePreset.Type1Folded;
         }
 
         private static List<StairFlightGeometry> BuildSampleFlightsForPreset(StairShapePreset preset)
         {
             var list = new List<StairFlightGeometry>();
-            if (preset == StairShapePreset.TwoFlightUStair)
+            if (preset == StairShapePreset.Type6)
             {
                 list.Add(new StairFlightGeometry
                 {
@@ -563,117 +564,52 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 return list;
             }
 
-            if (preset == StairShapePreset.TwoFlightLStair)
+            if (preset == StairShapePreset.LandingOnly)
             {
                 list.Add(new StairFlightGeometry
                 {
                     FlightIndex = 1,
-                    SoffitStartCenterMm = new Point3Mm(0, 500, 0),
-                    SoffitEndCenterMm = new Point3Mm(2400, 500, 1600),
+                    SoffitStartCenterMm = new Point3Mm(0, 1100, 0),
+                    SoffitEndCenterMm = new Point3Mm(0, 1100, 0),
+                    RunDir = new Vector3Mm(1, 0, 0),
+                    WidthDir = new Vector3Mm(0, 1, 0),
+                    SlabUpNormal = new Vector3Mm(0, 0, 1),
+                    SlopeAngleRad = 0,
+                    WidthMm = 2200,
+                    HorizontalRunLengthMm = 1200,
+                    RiseHeightMm = 0,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 120,
+                    EndTopZMm = 120,
+                    EndLandingLengthMm = 1200,
+                    EndLandingThicknessMm = 120
+                });
+                return list;
+            }
+
+            if (preset == StairShapePreset.StairBeam)
+            {
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 1,
+                    SoffitStartCenterMm = new Point3Mm(0, 150, 0),
+                    SoffitEndCenterMm = new Point3Mm(2700, 150, 1800),
                     RunDir = new Vector3Mm(1, 0, 0),
                     WidthDir = new Vector3Mm(0, 1, 0),
                     SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
-                    SlopeAngleRad = Math.Atan2(1600, 2400),
-                    WidthMm = 1000,
-                    HorizontalRunLengthMm = 2400,
-                    RiseHeightMm = 1600,
-                    WaistThicknessMm = 120,
-                    StartTopZMm = 140,
-                    EndTopZMm = 1740,
-                    EndLandingLengthMm = 1200,
-                    EndLandingThicknessMm = 120,
-                    HasEndBeam = true,
-                    HasEndOuterBeam = true,
-                    EndBeamWidthMm = 200,
-                    EndBeamDepthMm = 350
-                });
-                list.Add(new StairFlightGeometry
-                {
-                    FlightIndex = 2,
-                    SoffitStartCenterMm = new Point3Mm(3100, 1200, 1600),
-                    SoffitEndCenterMm = new Point3Mm(3100, 3600, 3200),
-                    RunDir = new Vector3Mm(0, 1, 0),
-                    WidthDir = new Vector3Mm(-1, 0, 0),
-                    SlabUpNormal = new Vector3Mm(0, -0.5547, 0.8320),
-                    SlopeAngleRad = Math.Atan2(1600, 2400),
-                    WidthMm = 1000,
-                    HorizontalRunLengthMm = 2400,
-                    RiseHeightMm = 1600,
-                    WaistThicknessMm = 120,
-                    StartTopZMm = 1740,
-                    EndTopZMm = 3340,
-                    StartLandingLengthMm = 1200,
-                    StartLandingThicknessMm = 120,
-                    EndLandingLengthMm = 1000,
-                    EndLandingThicknessMm = 120
+                    SlopeAngleRad = Math.Atan2(1800, 2700),
+                    WidthMm = 250,
+                    HorizontalRunLengthMm = 2700,
+                    RiseHeightMm = 1800,
+                    WaistThicknessMm = 350,
+                    StartTopZMm = 420,
+                    EndTopZMm = 2220
                 });
                 return list;
             }
 
-            if (preset == StairShapePreset.ThreeFlightUStair)
-            {
-                list.Add(new StairFlightGeometry
-                {
-                    FlightIndex = 1,
-                    SoffitStartCenterMm = new Point3Mm(475, 0, 0),
-                    SoffitEndCenterMm = new Point3Mm(475, 1800, 1200),
-                    RunDir = new Vector3Mm(0, 1, 0),
-                    WidthDir = new Vector3Mm(-1, 0, 0),
-                    SlabUpNormal = new Vector3Mm(0, -0.5547, 0.8320),
-                    SlopeAngleRad = Math.Atan2(1200, 1800),
-                    WidthMm = 950,
-                    HorizontalRunLengthMm = 1800,
-                    RiseHeightMm = 1200,
-                    WaistThicknessMm = 120,
-                    StartTopZMm = 140,
-                    EndTopZMm = 1340,
-                    EndLandingLengthMm = 1100,
-                    EndLandingThicknessMm = 120
-                });
-                list.Add(new StairFlightGeometry
-                {
-                    FlightIndex = 2,
-                    SoffitStartCenterMm = new Point3Mm(1070, 2425, 1490),
-                    SoffitEndCenterMm = new Point3Mm(3130, 2425, 2890),
-                    RunDir = new Vector3Mm(1, 0, 0),
-                    WidthDir = new Vector3Mm(0, 1, 0),
-                    SlabUpNormal = new Vector3Mm(-0.561, 0, 0.827),
-                    SlopeAngleRad = Math.Atan2(1400, 2060),
-                    WidthMm = 950,
-                    HorizontalRunLengthMm = 2060,
-                    RiseHeightMm = 1400,
-                    WaistThicknessMm = 120,
-                    StartTopZMm = 1340,
-                    EndTopZMm = 3030,
-                    StartLandingLengthMm = 1070,
-                    StartLandingThicknessMm = 120,
-                    EndLandingLengthMm = 1100,
-                    EndLandingThicknessMm = 120
-                });
-                list.Add(new StairFlightGeometry
-                {
-                    FlightIndex = 3,
-                    SoffitStartCenterMm = new Point3Mm(3775, 1800, 2910),
-                    SoffitEndCenterMm = new Point3Mm(3775, 0, 4110),
-                    RunDir = new Vector3Mm(0, -1, 0),
-                    WidthDir = new Vector3Mm(1, 0, 0),
-                    SlabUpNormal = new Vector3Mm(0, 0.5547, 0.8320),
-                    SlopeAngleRad = Math.Atan2(1200, 1800),
-                    WidthMm = 950,
-                    HorizontalRunLengthMm = 1800,
-                    RiseHeightMm = 1200,
-                    WaistThicknessMm = 120,
-                    StartTopZMm = 3030,
-                    EndTopZMm = 4250,
-                    StartLandingLengthMm = 1100,
-                    StartLandingThicknessMm = 120
-                });
-                return list;
-            }
-
-            bool noLandings = preset == StairShapePreset.SingleFlightBeamSupported;
-            bool hasStartLand = !noLandings && preset == StairShapePreset.SingleFlightWithLandings;
-            bool hasEndLand = !noLandings;
+            bool hasStartLand = preset == StairShapePreset.Type1Folded || preset == StairShapePreset.Type3 || preset == StairShapePreset.Type5 || preset == StairShapePreset.AutoDetect;
+            bool hasEndLand = preset == StairShapePreset.Type1Folded || preset == StairShapePreset.Type2 || preset == StairShapePreset.Type5 || preset == StairShapePreset.AutoDetect;
             list.Add(new StairFlightGeometry
             {
                 FlightIndex = 1,
@@ -912,6 +848,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 case StairBarRole.DistLandingStart:
                 case StairBarRole.DistLandingEnd:
                 case StairBarRole.DistVerticalRiser:
+                case StairBarRole.StairBeamStirrup:
                     thick = 1.1;
                     return BrushFrom("#F472B6");
                 case StairBarRole.VerticalRiserOuter:

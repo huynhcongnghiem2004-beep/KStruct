@@ -15,16 +15,29 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
     {
         /// <summary>Tự động nhận diện từ hình học Solid 3D.</summary>
         AutoDetect = 0,
-        /// <summary>Thang 1 vế thẳng có chiếu tới &amp; chiếu nghỉ.</summary>
-        SingleFlightWithLandings = 1,
-        /// <summary>Thang 2 vế chữ U có chiếu nghỉ chung.</summary>
-        TwoFlightUStair = 2,
-        /// <summary>Thang 2 vế chữ L quay góc 90°.</summary>
-        TwoFlightLStair = 3,
-        /// <summary>Thang 3 vế chữ U có bản đứng chuyển tiếp.</summary>
-        ThreeFlightUStair = 4,
-        /// <summary>Thang 1 vế không chiếu nghỉ (tựa dầm 2 đầu).</summary>
-        SingleFlightBeamSupported = 5
+        /// <summary>Type 1: Bản vế + 2 chiếu nghỉ (tách chữ X cổ thang).</summary>
+        Type1Folded = 1,
+        /// <summary>Type 1 không gấp: Bản vế thẳng, thép đáy chạy gọn + mũ gối 2 đầu.</summary>
+        Type1Unfolded = 2,
+        /// <summary>Type 2: Bản vế + chiếu nghỉ trên (đầu dưới tựa dầm/gối).</summary>
+        Type2 = 3,
+        /// <summary>Type 3: Bản vế + chiếu tới dưới (đầu trên tựa dầm/gối).</summary>
+        Type3 = 4,
+        /// <summary>Type 5: Lưới 2 lớp chạy suốt vế thang.</summary>
+        Type5 = 5,
+        /// <summary>Type 6: Thang chữ U / 3 vế có chiếu nghỉ chung và bản đứng chuyển tiếp.</summary>
+        Type6 = 6,
+        /// <summary>Chiếu nghỉ (Landing): Lưới thép 2 lớp 2 phương có móc biên.</summary>
+        LandingOnly = 7,
+        /// <summary>Dầm thang (Stair Beam): Thép dọc trên/dưới + thép đai khép kín dọc vế.</summary>
+        StairBeam = 8,
+
+        // Alias giữ tương thích ngược với các bản test trước
+        SingleFlightWithLandings = Type1Folded,
+        TwoFlightUStair = Type6,
+        TwoFlightLStair = Type2,
+        ThreeFlightUStair = Type6,
+        SingleFlightBeamSupported = Type1Unfolded
     }
 
     public enum StairBarRole
@@ -42,7 +55,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         StepNosing,
         VerticalRiserOuter,
         VerticalRiserInner,
-        DistVerticalRiser
+        DistVerticalRiser,
+        StairBeamStirrup
     }
 
     public sealed class StairRebarOptions
