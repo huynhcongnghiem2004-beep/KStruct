@@ -383,6 +383,45 @@ namespace StairRebarLogicTests
             Assert(outerRiser.PointsMm.Min(p => p.X) >= 0.0,
                 $"VerticalRiserOuter must stay within concrete (>= 0mm, minX={outerRiser.PointsMm.Min(p => p.X):F1})");
 
+            // 4b. Kiem tra ban dung chuyen tiep khi chieu nghi nam phia sau chan ve sau nhung StartLandingLengthMm=0 (nhu 12955792)
+            var prevHouse = new StairFlightGeometry
+            {
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(-4350, -5655, 4566),
+                SoffitEndCenterMm = new Point3Mm(-1636, -5655, 6324),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlopeAngleRad = Math.Atan2(1758, 2714),
+                WidthMm = 900,
+                HorizontalRunLengthMm = 2714,
+                RiseHeightMm = 1758,
+                WaistThicknessMm = 100,
+                StartTopZMm = 4686,
+                EndTopZMm = 6410,
+                EndLandingLengthMm = 846,
+                EndLandingThicknessMm = 85
+            };
+            var nextHouse = new StairFlightGeometry
+            {
+                FlightIndex = 2,
+                SoffitStartCenterMm = new Point3Mm(-1265, -5105, 6814),
+                SoffitEndCenterMm = new Point3Mm(-1265, -4665, 7099),
+                RunDir = new Vector3Mm(0, 1, 0),
+                WidthDir = new Vector3Mm(-1, 0, 0),
+                SlopeAngleRad = Math.Atan2(285, 440),
+                WidthMm = 900,
+                HorizontalRunLengthMm = 440,
+                RiseHeightMm = 285,
+                WaistThicknessMm = 100,
+                StartTopZMm = 6933,
+                EndTopZMm = 7218,
+                StartLandingLengthMm = 0
+            };
+            var houseTrans = planner.BuildTransitionPlan(prevHouse, nextHouse, opt);
+            var houseOuter = houseTrans.Groups.First(x => x.Role == StairBarRole.VerticalRiserOuter);
+            Assert(houseOuter.PointsMm[0].Y < -5800.0,
+                $"House transition bar must extend back into prev landing (Y={houseOuter.PointsMm[0].Y:F1})");
+
             // 5. Kiem tra ve 2 thang chu U: day chieu toi cao hon chan ve 20mm -> BottomMainFlight phai bam day chieu toi & keo het chieu nghi
             var uFlight2 = new StairFlightGeometry
             {

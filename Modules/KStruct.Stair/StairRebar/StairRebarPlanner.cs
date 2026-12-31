@@ -618,9 +618,21 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             double zNextBotBar = next.SoffitStartCenterMm.Z + (opt.CoverBottomMm + 0.5 * opt.MainBarDiameterMm) / cosA;
             double zNextTopBar = next.SoffitStartCenterMm.Z + (next.WaistThicknessMm / cosA) - (opt.CoverTopMm + 0.5 * opt.MainBarDiameterMm) / cosA;
 
-            double availBackU = next.StartLandingLengthMm > 0
-                ? Math.Max(wallThick, next.StartLandingLengthMm)
-                : wallThick;
+            double availBackU;
+            if (next.StartLandingLengthMm > wallThick + 20.0)
+            {
+                availBackU = next.StartLandingLengthMm;
+            }
+            else
+            {
+                // Kiểm tra tâm chiếu nghỉ của prev nằm về phía -next.RunDir hay +next.RunDir
+                var prevLandCenter = prev.SoffitEndCenterMm + prev.RunDir * (0.5 * prev.EndLandingLengthMm);
+                double centerUInNext = next.RunDir.Dot(prevLandCenter - next.SoffitStartCenterMm);
+                double halfSpanAlongNext = Math.Abs(prev.RunDir.Dot(next.RunDir)) * (0.5 * prev.EndLandingLengthMm)
+                    + Math.Abs(prev.WidthDir.Dot(next.RunDir)) * (0.5 * prev.WidthMm);
+                double backExtent = -centerUInNext + halfSpanAlongNext;
+                availBackU = backExtent > wallThick + 20.0 ? backExtent : wallThick;
+            }
             double uLandOuter = -availBackU + opt.CoverSideMm;
             double lNeoSlope = Math.Min(opt.GetAnchorageLengthMm(opt.MainBarDiameterMm), Math.Max(200.0, next.HorizontalRunLengthMm * 0.4));
 
