@@ -16,6 +16,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             if (g == null) throw new ArgumentNullException(nameof(g));
             if (opt == null) throw new ArgumentNullException(nameof(opt));
 
+            g = ApplyShapePreset(g, opt.ShapePreset);
+
             var plan = new StairFlightRebarPlan
             {
                 FlightIndex = g.FlightIndex,
@@ -709,6 +711,62 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             }
 
             return plan;
+        }
+
+        private static StairFlightGeometry ApplyShapePreset(StairFlightGeometry src, StairShapePreset preset)
+        {
+            if (preset == StairShapePreset.AutoDetect)
+                return src;
+
+            var g = new StairFlightGeometry
+            {
+                FlightIndex = src.FlightIndex,
+                SoffitStartCenterMm = src.SoffitStartCenterMm,
+                SoffitEndCenterMm = src.SoffitEndCenterMm,
+                RunDir = src.RunDir,
+                WidthDir = src.WidthDir,
+                SlabUpNormal = src.SlabUpNormal,
+                SlopeAngleRad = src.SlopeAngleRad,
+                WidthMm = src.WidthMm,
+                HorizontalRunLengthMm = src.HorizontalRunLengthMm,
+                RiseHeightMm = src.RiseHeightMm,
+                WaistThicknessMm = src.WaistThicknessMm,
+                StartTopZMm = src.StartTopZMm,
+                EndTopZMm = src.EndTopZMm,
+                StartLandingLengthMm = src.StartLandingLengthMm,
+                StartLandingThicknessMm = src.StartLandingThicknessMm,
+                StartLandingOffsetMinVMm = src.StartLandingOffsetMinVMm,
+                StartLandingOffsetMaxVMm = src.StartLandingOffsetMaxVMm,
+                HasSharedStartLandingWithPrev = src.HasSharedStartLandingWithPrev,
+                HasStartBeam = src.HasStartBeam,
+                HasStartOuterBeam = src.HasStartOuterBeam,
+                StartBeamWidthMm = src.StartBeamWidthMm,
+                StartBeamDepthMm = src.StartBeamDepthMm,
+                EndLandingLengthMm = src.EndLandingLengthMm,
+                EndLandingThicknessMm = src.EndLandingThicknessMm,
+                EndLandingOffsetMinVMm = src.EndLandingOffsetMinVMm,
+                EndLandingOffsetMaxVMm = src.EndLandingOffsetMaxVMm,
+                HasEndBeam = src.HasEndBeam,
+                HasEndOuterBeam = src.HasEndOuterBeam,
+                EndBeamWidthMm = src.EndBeamWidthMm,
+                EndBeamDepthMm = src.EndBeamDepthMm,
+                NumberOfSteps = src.NumberOfSteps,
+                RiserHeightMm = src.RiserHeightMm,
+                TreadDepthMm = src.TreadDepthMm
+            };
+
+            if (preset == StairShapePreset.SingleFlightBeamSupported)
+            {
+                g.StartLandingLengthMm = 0;
+                g.EndLandingLengthMm = 0;
+                g.HasSharedStartLandingWithPrev = false;
+            }
+            else if (preset == StairShapePreset.TwoFlightLStair)
+            {
+                g.HasSharedStartLandingWithPrev = false;
+            }
+
+            return g;
         }
 
         private static void AddSharedLandingGapBars(

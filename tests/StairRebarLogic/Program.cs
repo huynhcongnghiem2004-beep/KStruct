@@ -451,6 +451,14 @@ namespace StairRebarLogicTests
             AssertClose(uBot2.PointsMm[1].Z, 1846.0, 2.0, "U-stair flight 2 BottomMainFlight must follow landing soffit bar level");
             Assert(uPlan2.Groups.Count(x => x.Role == StairBarRole.DistLandingStart) == 2,
                 "DistLandingStart must generate both bottom and top distribution layers");
+
+            // 6. Kiem tra ShapePreset: SingleFlightBeamSupported loai bo chieu nghi du input co chieu nghi
+            var beamPresetPlan = planner.BuildPlan(uFlight2, new StairRebarOptions
+            {
+                ShapePreset = StairShapePreset.SingleFlightBeamSupported
+            });
+            Assert(!beamPresetPlan.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding || x.Role == StairBarRole.DistLandingStart),
+                "SingleFlightBeamSupported preset must omit landing bars");
             Assert(analyzer != null, "Analyzer sanity");
         }
     }

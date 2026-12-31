@@ -51,6 +51,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
         private bool _isDarkMode = true;
 
+        private ComboBox _cbShapePreset;
         private ComboBox _cbFlight;
         private CheckBox _chkAllFlights;
         private ComboBox _cbMainType;
@@ -156,16 +157,38 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var form = new StackPanel();
 
+            _cbShapePreset = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
+            _cbShapePreset.Items.Add("Tự động nhận diện từ Solid 3D");
+            _cbShapePreset.Items.Add("1 vế thẳng (có chiếu tới & chiếu nghỉ)");
+            _cbShapePreset.Items.Add("2 vế chữ U (chiếu nghỉ chung)");
+            _cbShapePreset.Items.Add("2 vế chữ L (quay góc 90°)");
+            _cbShapePreset.Items.Add("3 vế chữ U (có bản đứng chuyển tiếp)");
+            _cbShapePreset.Items.Add("1 vế không chiếu nghỉ (tựa dầm 2 đầu)");
+            _cbShapePreset.SelectedIndex = (int)SuggestShapePreset(_flights);
+            _cbShapePreset.SelectionChanged += (s, e) => RefreshPreview();
+            AddLabeled(form, "Loại hình dạng cầu thang:", _cbShapePreset);
+
             _cbFlight = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             foreach (var f in _flights)
                 _cbFlight.Items.Add($"Vế {f.FlightIndex} — L={f.HorizontalRunLengthMm:0}mm, H={f.RiseHeightMm:0}mm, hb={f.WaistThicknessMm:0}mm");
-            _cbFlight.SelectedIndex = 0;
+            if (_flights.Count > 0)
+            {
+                _cbFlight.SelectedIndex = 0;
+            }
+            else
+            {
+                _cbFlight.Items.Add("Chưa chọn cầu thang (sẽ chọn trên mô hình sau)");
+                _cbFlight.SelectedIndex = 0;
+                _cbFlight.IsEnabled = false;
+            }
             _cbFlight.SelectionChanged += (s, e) => RefreshPreview();
             AddLabeled(form, "Chọn vế thang xem & cấu hình:", _cbFlight);
 
             _chkAllFlights = new CheckBox
             {
-                Content = $"Áp dụng đồng bộ cho cả {_flights.Count} vế thang",
+                Content = _flights.Count > 0
+                    ? $"Áp dụng đồng bộ cho cả {_flights.Count} vế thang"
+                    : "Áp dụng đồng bộ cho tất cả vế thang",
                 IsChecked = true,
                 Margin = new Thickness(0, 2, 0, 8)
             };
@@ -273,7 +296,14 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 Margin = new Thickness(0, 10, 0, 0)
             };
             var btnCancel = new Button { Content = "Hủy", Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
-            var btnOk = new Button { Content = "Tạo Cốt thép 3D", Width = 140, Height = 32, IsDefault = true, FontWeight = FontWeights.Bold };
+            var btnOk = new Button
+            {
+                Content = _flights.Count > 0 ? "Tạo Cốt thép 3D" : "Chọn cầu thang & Tạo thép",
+                Width = _flights.Count > 0 ? 140 : 185,
+                Height = 32,
+                IsDefault = true,
+                FontWeight = FontWeights.Bold
+            };
             btnOk.Click += OnSubmit;
             footer.Children.Add(btnCancel);
             footer.Children.Add(btnOk);
@@ -373,6 +403,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
             return new StairRebarOptions
             {
+                ShapePreset = GetSelectedShapePreset(),
                 MainBarDiameterMm = mainChoice?.DiameterMm ?? 12.0,
                 MainSpacingMm = ParsePos(_txtMainSpacing?.Text, 150.0),
                 TopBarMode = _cbTopMode?.SelectedIndex == 1 ? StairTopBarMode.FullTopMesh : StairTopBarMode.TopHatLOver4,
@@ -393,17 +424,79 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 ? v : fallback;
         }
 
+        private StairShapePreset GetSelectedShapePreset()
+        {
+            int idx = _cbShapePreset?.SelectedIndex ?? 0;
+            if (idx < 0 || idx > 5) return StairShapePreset.AutoDetect;
+            return (StairShapePreset)idx;
+        }
+
+        private static StairShapePreset SuggestShapePreset(IReadOnlyList<StairFlightGeometry> flights)
+        {
+            if (flights == null || flights.Count == 0) return StairShapePreset.TwoFlightUStair;
+            if (flights.Count >= 3) return StairShapePreset.ThreeFlightUStair;
+            if (flights.Count == 2)
+            {
+                return flights[1].HasSharedStartLandingWithPrev
+                    ? StairShapePreset.TwoFlightUStair
+                    : StairShapePreset.TwoFlightLStair;
+            }
+            var f = flights[0];
+            if (f.StartLandingLengthMm <= 0 && f.EndLandingLengthMm <= 0)
+                return StairShapePreset.SingleFlightBeamSupported;
+            return StairShapePreset.SingleFlightWithLandings;
+        }
+
+        private static StairFlightGeometry BuildSampleGeometryForPreset(StairShapePreset preset)
+        {
+            bool noLandings = preset == StairShapePreset.SingleFlightBeamSupported;
+            bool hasStartLand = !noLandings && (preset == StairShapePreset.SingleFlightWithLandings || preset == StairShapePreset.TwoFlightUStair);
+            bool hasEndLand = !noLandings;
+            return new StairFlightGeometry
+            {
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                SoffitEndCenterMm = new Point3Mm(2700, 500, 1800),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(1800, 2700),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2700,
+                RiseHeightMm = 1800,
+                WaistThicknessMm = 120,
+                StartTopZMm = 140,
+                EndTopZMm = 1940,
+                StartLandingLengthMm = hasStartLand ? 1000 : 0,
+                StartLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasStartOuterBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350,
+                EndLandingLengthMm = hasEndLand ? 1200 : 0,
+                EndLandingThicknessMm = 120,
+                HasEndBeam = true,
+                HasEndOuterBeam = true,
+                EndBeamWidthMm = 200,
+                EndBeamDepthMm = 350
+            };
+        }
+
         private void RefreshPreview()
         {
-            if (_previewCanvas == null || _flights.Count == 0) return;
+            if (_previewCanvas == null) return;
             _previewCanvas.Children.Clear();
 
-            int idx = Math.Max(0, _cbFlight?.SelectedIndex ?? 0);
-            var g = _flights[idx];
+            var preset = GetSelectedShapePreset();
+            var g = _flights.Count > 0
+                ? _flights[Math.Max(0, _cbFlight?.SelectedIndex ?? 0)]
+                : BuildSampleGeometryForPreset(preset);
             var opt = TryBuildOptions();
             var plan = new StairRebarPlanner().BuildPlan(g, opt);
 
-            _lblFlightInfo.Text = $"Vế {g.FlightIndex}: Dài L={g.HorizontalRunLengthMm:0}mm | Cao H={g.RiseHeightMm:0}mm | Dốc {g.SlopeAngleRad * 180 / Math.PI:0.0}° | Rộng B={g.WidthMm:0}mm | Chiếu nghỉ: {(g.EndLandingLengthMm > 0 ? g.EndLandingLengthMm.ToString("0") + "mm" : "Không")} | Dầm: {(g.HasEndBeam ? "Có" : "Không")}";
+            _lblFlightInfo.Text = _flights.Count > 0
+                ? $"Vế {g.FlightIndex}: Dài L={g.HorizontalRunLengthMm:0}mm | Cao H={g.RiseHeightMm:0}mm | Dốc {g.SlopeAngleRad * 180 / Math.PI:0.0}° | Rộng B={g.WidthMm:0}mm | Chiếu nghỉ: {(g.EndLandingLengthMm > 0 ? g.EndLandingLengthMm.ToString("0") + "mm" : "Không")} | Dầm: {(g.HasEndBeam ? "Có" : "Không")}"
+                : $"Xem trước mẫu ({_cbShapePreset?.SelectedItem}) — L=2700mm, H=1800mm, hb=120mm. Bấm nút bên dưới để chọn cầu thang trong Revit.";
 
             double cw = _previewCanvas.ActualWidth;
             double ch = _previewCanvas.ActualHeight;
@@ -507,10 +600,15 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             var topChoice = _cbTopType.SelectedItem as StairBarTypeChoice ?? mainChoice;
             var distChoice = _cbDistType.SelectedItem as StairBarTypeChoice ?? mainChoice;
 
+            int selectedIdx = _cbFlight?.SelectedIndex ?? 0;
+            int selectedFlightIdx = (_flights.Count > 0 && selectedIdx >= 0 && selectedIdx < _flights.Count)
+                ? _flights[selectedIdx].FlightIndex
+                : 1;
+
             DialogOutput = new StairDialogResult
             {
                 ApplyAllFlights = _chkAllFlights.IsChecked == true,
-                SelectedFlightIndex = _flights[Math.Max(0, _cbFlight.SelectedIndex)].FlightIndex,
+                SelectedFlightIndex = selectedFlightIdx,
                 Options = TryBuildOptions(),
                 MainBarType = mainChoice.Type,
                 TopHatBarType = topChoice.Type,
