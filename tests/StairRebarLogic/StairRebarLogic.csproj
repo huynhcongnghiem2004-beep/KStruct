@@ -9,6 +9,7 @@
     <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairSolidAnalyzer.cs" Link="StairSolidAnalyzer.cs" />
     <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairRebarOptions.cs" Link="StairRebarOptions.cs" />
     <Compile Include="../../Modules/KStruct.Stair/StairRebar/StairRebarPlanner.cs" Link="StairRebarPlanner.cs" />
+    <Compile Include="../../Modules/KStruct.Stair/StairDrawing/StairDrawingModels.cs" Link="StairDrawingModels.cs" />
     <Compile Include="Program.cs" />
   </ItemGroup>
 </Project>

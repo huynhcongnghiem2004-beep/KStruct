@@ -159,6 +159,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 case StairBarRole.DistLandingStart:
                 case StairBarRole.DistLandingEnd:
                 case StairBarRole.DistVerticalRiser:
+                case StairBarRole.StairBeamStirrup:
                     return distType ?? mainType;
 
                 case StairBarRole.StepNosing:

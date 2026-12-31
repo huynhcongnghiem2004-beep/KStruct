@@ -114,6 +114,7 @@ namespace SDK_HD.KStruct
                 Add(wallStairMenu, dll, "KStruct_ReinforceWallPilasters", "Thép bổ trụ tường", "SDK_HD.KStruct.NativeRebar.ReinforceWallPilastersCommand", "RebarColumnV3");
                 Add(wallStairMenu, dll, "KStruct_ReinforceRetainingWall", "Cốt thép tường chắn", "SDK_HD.KStruct.NativeRebar.ReinforceRetainingWallCommand", "RebarColumnV3");
                 Add(wallStairMenu, dll, "KStruct_ReinforceStraightStair", "Cốt thép cầu thang (vế & chiếu nghỉ)", "SDK_HD.KStruct.NativeRebar.StairRebar.StairRebarEntryCommand", "RebarColumnV3");
+                AddModule(wallStairMenu, "stair", "KStruct_CreateStairDrawings", "Tạo bản vẽ cầu thang", "SDK_HD.KStruct.NativeRebar.StairRebar.CreateStairDrawingsCommand", "RebarColumnV3");
 
                 var rebarStatsPanel = Panel(app, tab, "Rebar & Thống kê");
                 var rebarEditMenu = Pulldown(rebarStatsPanel, "KStruct_RebarEditMenu", "Sửa\nRebar", "KStruct_SplitStraightRebar", "RebarColumnV3", "KStruct - Chỉnh sửa hình học, móc & thuộc tính Rebar");
