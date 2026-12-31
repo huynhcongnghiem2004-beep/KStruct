@@ -150,6 +150,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 out double startLandingThick,
                 out double startTopZ,
                 out bool hasStartBeam,
+                out bool hasStartOuterBeam,
                 out double startBeamW,
                 out double startBeamD);
 
@@ -169,6 +170,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 out double endLandingThick,
                 out double endTopZ,
                 out bool hasEndBeam,
+                out bool hasEndOuterBeam,
                 out double endBeamW,
                 out double endBeamD);
 
@@ -213,11 +215,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 StartLandingLengthMm = startLandingLen,
                 StartLandingThicknessMm = startLandingThick,
                 HasStartBeam = hasStartBeam,
+                HasStartOuterBeam = hasStartOuterBeam,
                 StartBeamWidthMm = startBeamW,
                 StartBeamDepthMm = startBeamD,
                 EndLandingLengthMm = endLandingLen,
                 EndLandingThicknessMm = endLandingThick,
                 HasEndBeam = hasEndBeam,
+                HasEndOuterBeam = hasEndOuterBeam,
                 EndBeamWidthMm = endBeamW,
                 EndBeamDepthMm = endBeamD,
                 NumberOfSteps = steps,
@@ -310,6 +314,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             out double landingThick,
             out double topZ,
             out bool hasBeam,
+            out bool hasOuterBeam,
             out double beamW,
             out double beamD)
         {
@@ -317,6 +322,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             landingThick = Math.Max(defaultThickness, DefaultLandingThicknessMm);
             topZ = double.NaN;
             hasBeam = false;
+            hasOuterBeam = false;
             beamW = 0;
             beamD = 0;
 
@@ -404,10 +410,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 if (vOverlap && zNear && uNear)
                 {
                     hasBeam = true;
+                    double outerU = isEnd ? boundaryU + landingLen : boundaryU - landingLen;
+                    if (bMinU <= outerU + 150 && bMaxU >= outerU - 150)
+                        hasOuterBeam = true;
                     double beyondU = isEnd ? Math.Max(0.0, bMaxU - boundaryU) : Math.Max(0.0, boundaryU - bMinU);
-                    beamW = Math.Round(Math.Min(bSpanU, Math.Max(150.0, beyondU)), 1);
-                    beamD = Math.Round(b.HeightZ, 1);
-                    break;
+                    double candidateW = Math.Round(Math.Min(bSpanU, Math.Max(150.0, beyondU)), 1);
+                    if (candidateW > beamW) beamW = candidateW;
+                    if (b.HeightZ > beamD) beamD = Math.Round(b.HeightZ, 1);
                 }
             }
         }

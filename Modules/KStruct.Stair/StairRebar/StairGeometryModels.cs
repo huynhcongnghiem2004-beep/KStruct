@@ -117,6 +117,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         public double StartLandingLengthMm { get; set; }
         public double StartLandingThicknessMm { get; set; }
         public bool HasStartBeam { get; set; }
+        public bool HasStartOuterBeam { get; set; }
         public double StartBeamWidthMm { get; set; }
         public double StartBeamDepthMm { get; set; }
 
@@ -124,6 +125,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         public double EndLandingLengthMm { get; set; }
         public double EndLandingThicknessMm { get; set; }
         public bool HasEndBeam { get; set; }
+        public bool HasEndOuterBeam { get; set; }
         public double EndBeamWidthMm { get; set; }
         public double EndBeamDepthMm { get; set; }
 
