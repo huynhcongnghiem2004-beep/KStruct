@@ -16,11 +16,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
     public sealed class StairDrawingOptions
     {
-        public string ClusterCode { get; set; } = "CT-A";
+        public string ClusterCode { get; set; } = "CT-01";
         public string RunCodePrefix { get; set; } = "THANG-";
+        public int PlanViewScale { get; set; } = 15;
         public int ViewScale { get; set; } = 20;
         public bool InvertViewDirection { get; set; } = false;
         public bool UseSectionViewInsteadOfDetail { get; set; } = true;
+
+        public bool CreatePlanDraftingView { get; set; } = true;
+        public bool CreateDevelopedSectionDraftingView { get; set; } = true;
+        public bool CreateRebarDiagramDraftingView { get; set; } = true;
+        public bool CreateModel3DSections { get; set; } = false;
 
         public StairDrawingRebarMode RebarMode { get; set; } = StairDrawingRebarMode.ReadExistingOnly;
         public bool CreateDimensions { get; set; } = true;
@@ -28,7 +34,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         public bool CreateRebarTags { get; set; } = true;
 
         public bool CreateSheet { get; set; } = true;
-        public string SheetNumber { get; set; } = "KC-CT-01";
+        public bool SplitIntoThreeA3Sheets { get; set; } = true;
+        public string SheetNumber { get; set; } = "KC-01";
         public string SheetName { get; set; } = "CHI TIẾT CẦU THANG BỘ";
         public bool CreateRebarSchedule { get; set; } = true;
 

@@ -55,6 +55,11 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         private ComboBox _cbViewKind;
         private ComboBox _cbTemplate;
         private ComboBox _cbRebarMode;
+        private CheckBox _chkPlan2D;
+        private CheckBox _chkDevSec2D;
+        private CheckBox _chkRebarDiag2D;
+        private CheckBox _chkModel3DSec;
+        private CheckBox _chkSplit3Sheets;
         private CheckBox _chkInvertDir;
         private CheckBox _chkDims;
         private CheckBox _chkSpots;
@@ -162,9 +167,25 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             }
 
             // Mã cụm & mã vế
-            _txtCluster = CreateTextBox("CT-A");
+            _txtCluster = CreateTextBox("CT-01");
             _txtRunPrefix = CreateTextBox("THANG-");
             AddTwoCol(form, "Mã cụm cầu thang:", _txtCluster, "Tiền tố mã vế:", _txtRunPrefix);
+
+            form.Children.Add(new TextBlock { Text = "Bộ 3 bản vẽ chuẩn (theo mẫu PDF KC-01 / KC-02 / KC-03):", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 3) });
+            _chkPlan2D = new CheckBox { Content = "KC-01: Mặt bằng định vị cầu thang (đánh số bậc, mũi tên, Dim)", IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            _chkDevSec2D = new CheckBox { Content = "KC-02: Mặt cắt khai triển theo đường đi (duỗi thẳng, cao độ)", IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            _chkRebarDiag2D = new CheckBox { Content = "KC-03: Sơ đồ cốt thép (T1..T5) & Bảng thống kê mẫu", IsChecked = true, Margin = new Thickness(0, 2, 0, 2) };
+            _chkModel3DSec = new CheckBox { Content = "Tạo thêm mặt cắt 3D thật (ViewSection) trên mô hình", IsChecked = false, Margin = new Thickness(0, 2, 0, 6) };
+            _chkPlan2D.Checked += (s, e) => RefreshSheetPreview();
+            _chkPlan2D.Unchecked += (s, e) => RefreshSheetPreview();
+            _chkDevSec2D.Checked += (s, e) => RefreshSheetPreview();
+            _chkDevSec2D.Unchecked += (s, e) => RefreshSheetPreview();
+            _chkRebarDiag2D.Checked += (s, e) => RefreshSheetPreview();
+            _chkRebarDiag2D.Unchecked += (s, e) => RefreshSheetPreview();
+            form.Children.Add(_chkPlan2D);
+            form.Children.Add(_chkDevSec2D);
+            form.Children.Add(_chkRebarDiag2D);
+            form.Children.Add(_chkModel3DSec);
 
             // Tỷ lệ & Loại View
             _cbScale = new ComboBox { Height = 26, Margin = new Thickness(0, 2, 0, 6) };
@@ -212,12 +233,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
             // Dàn trang Sheet
             form.Children.Add(new TextBlock { Text = "2. Dàn trang & Bảng thống kê thép:", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 4) });
-            _chkSheet = new CheckBox { Content = "Tự động tạo tờ bản vẽ (ViewSheet) và dàn Viewport", IsChecked = true, Margin = new Thickness(0, 2, 0, 4) };
+            _chkSheet = new CheckBox { Content = "Tự động tạo tờ bản vẽ (ViewSheet) và dàn Viewport", IsChecked = true, Margin = new Thickness(0, 2, 0, 3) };
             _chkSheet.Checked += (s, e) => RefreshSheetPreview();
             _chkSheet.Unchecked += (s, e) => RefreshSheetPreview();
             form.Children.Add(_chkSheet);
 
-            _txtSheetNumber = CreateTextBox("KC-CT-01");
+            _chkSplit3Sheets = new CheckBox { Content = "Tách 3 tờ A3 riêng (KC-01 / KC-02 / KC-03) đúng mẫu PDF", IsChecked = true, Margin = new Thickness(16, 0, 0, 4) };
+            _chkSplit3Sheets.Checked += (s, e) => RefreshSheetPreview();
+            _chkSplit3Sheets.Unchecked += (s, e) => RefreshSheetPreview();
+            form.Children.Add(_chkSplit3Sheets);
+
+            _txtSheetNumber = CreateTextBox("KC-01");
             _txtSheetName = CreateTextBox("CHI TIẾT CẦU THANG BỘ");
             AddTwoCol(form, "Số hiệu tờ:", _txtSheetNumber, "Tên tờ bản vẽ:", _txtSheetName);
 
@@ -447,9 +473,13 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 SelectedTitleBlock = tbItem?.Symbol,
                 Options = new StairDrawingOptions
                 {
-                    ClusterCode = string.IsNullOrWhiteSpace(_txtCluster.Text) ? "CT-A" : _txtCluster.Text.Trim(),
+                    ClusterCode = string.IsNullOrWhiteSpace(_txtCluster.Text) ? "CT-01" : _txtCluster.Text.Trim(),
                     RunCodePrefix = prefix,
                     ViewScale = scale,
+                    CreatePlanDraftingView = _chkPlan2D.IsChecked == true,
+                    CreateDevelopedSectionDraftingView = _chkDevSec2D.IsChecked == true,
+                    CreateRebarDiagramDraftingView = _chkRebarDiag2D.IsChecked == true,
+                    CreateModel3DSections = _chkModel3DSec.IsChecked == true,
                     UseSectionViewInsteadOfDetail = _cbViewKind.SelectedIndex == 0,
                     InvertViewDirection = _chkInvertDir.IsChecked == true,
                     RebarMode = (StairDrawingRebarMode)Math.Max(0, _cbRebarMode.SelectedIndex),
@@ -457,7 +487,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     CreateSpotElevations = _chkSpots.IsChecked == true,
                     CreateRebarTags = _chkTags.IsChecked == true,
                     CreateSheet = _chkSheet.IsChecked == true,
-                    SheetNumber = string.IsNullOrWhiteSpace(_txtSheetNumber.Text) ? "KC-CT-01" : _txtSheetNumber.Text.Trim(),
+                    SplitIntoThreeA3Sheets = _chkSplit3Sheets.IsChecked == true,
+                    SheetNumber = string.IsNullOrWhiteSpace(_txtSheetNumber.Text) ? "KC-01" : _txtSheetNumber.Text.Trim(),
                     SheetName = string.IsNullOrWhiteSpace(_txtSheetName.Text) ? "CHI TIẾT CẦU THANG BỘ" : _txtSheetName.Text.Trim(),
                     CreateRebarSchedule = _chkSchedule.IsChecked == true
                 }
