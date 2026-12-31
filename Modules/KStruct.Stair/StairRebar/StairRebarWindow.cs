@@ -71,11 +71,10 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         private TextBlock _lblFlightInfo;
         private Canvas _previewCanvas;
         private TextBlock _lblPreviewLegend;
-        private Button _btnThemeToggle;
-
+        private ComboBox _cbTheme;
+        private Border _headerBanner;
+        private Border _canvasFrame;
         private Grid _rootGrid;
-        private Border _leftCard;
-        private Border _rightCard;
 
         private double _yawDeg = -38.0;
         private double _pitchDeg = 24.0;
@@ -97,16 +96,17 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             _flights = flights;
             _barTypes = barTypes;
 
-            Title = "KStruct - Cốt thép Cầu thang 3D (TCVN)";
+            _isDarkMode = StairModernTheme.LoadIsDark();
+            Title = "Tạo thép cầu thang 3D — KL STRUCTURE";
             Width = 1040;
-            Height = 680;
-            MinWidth = 920;
-            MinHeight = 600;
+            Height = 690;
+            MinWidth = 940;
+            MinHeight = 620;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             new WindowInteropHelper(this).Owner = ownerHwnd;
 
+            StairModernTheme.Apply(this, _isDarkMode);
             BuildUi();
-            ApplyTheme();
             RefreshPreview();
         }
 
@@ -117,52 +117,72 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             _rootGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _rootGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            // Header
-            var headerPanel = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
-            var titleStack = new StackPanel();
-            titleStack.Children.Add(new TextBlock
+            // Header Banner đồng bộ Thép sàn 3.0
+            _headerBanner = new Border
             {
-                Text = $"BỐ TRÍ CỐT THÉP CẦU THANG — {_hostName}",
-                FontSize = 15,
+                CornerRadius = new CornerRadius(8),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 9, 14, 9),
+                Margin = new Thickness(0, 0, 0, 10)
+            };
+            _headerBanner.SetResourceReference(Border.BackgroundProperty, "StairHeaderBg");
+            _headerBanner.SetResourceReference(Border.BorderBrushProperty, "StairHeaderBorder");
+
+            var headerPanel = new DockPanel();
+            _cbTheme = new ComboBox { Width = 156, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            _cbTheme.Items.Add("Giao diện Âm bản");
+            _cbTheme.Items.Add("Giao diện Sáng");
+            _cbTheme.SelectedIndex = _isDarkMode ? 0 : 1;
+            _cbTheme.SelectionChanged += (s, e) =>
+            {
+                _isDarkMode = _cbTheme.SelectedIndex == 0;
+                StairModernTheme.ApplyPalette(Resources, _isDarkMode);
+                StairModernTheme.SaveIsDark(_isDarkMode);
+                RefreshPreview();
+            };
+            DockPanel.SetDock(_cbTheme, Dock.Right);
+            headerPanel.Children.Add(_cbTheme);
+
+            var titleStack = new StackPanel();
+            var lblMainTitle = new TextBlock
+            {
+                Text = $"KL STRUCTURE — CỐT THÉP CẦU THANG 3D ({_hostName})",
+                FontSize = 14.5,
                 FontWeight = FontWeights.Bold
-            });
-            titleStack.Children.Add(new TextBlock
+            };
+            lblMainTitle.SetResourceReference(TextBlock.ForegroundProperty, "StairHeaderTitle");
+            titleStack.Children.Add(lblMainTitle);
+
+            var lblSubTitle = new TextBlock
             {
                 Text = string.IsNullOrEmpty(_extractionNote)
-                    ? $"Nhận diện {_flights.Count} vế thang từ Solid 3D. Tự động tách thanh neo chéo chữ X tại góc lõm cổ thang."
+                    ? $"Nhận diện {_flights.Count} vế thang từ Solid 3D • 8 kiểu bố trí TCVN • Mô phỏng 3D trực quan"
                     : _extractionNote,
-                FontSize = 11.5,
-                Opacity = 0.8,
+                FontSize = 11,
                 Margin = new Thickness(0, 2, 0, 0),
                 TextWrapping = TextWrapping.Wrap
-            });
-            DockPanel.SetDock(titleStack, Dock.Left);
-            headerPanel.Children.Add(titleStack);
-
-            _btnThemeToggle = new Button
-            {
-                Content = "☀ Sáng / Âm bản",
-                Padding = new Thickness(10, 5, 10, 5),
-                VerticalAlignment = VerticalAlignment.Center,
-                Cursor = System.Windows.Input.Cursors.Hand
             };
-            _btnThemeToggle.Click += (s, e) => { _isDarkMode = !_isDarkMode; ApplyTheme(); RefreshPreview(); };
-            DockPanel.SetDock(_btnThemeToggle, Dock.Right);
-            headerPanel.Children.Add(_btnThemeToggle);
+            lblSubTitle.SetResourceReference(TextBlock.ForegroundProperty, "StairHeaderSub");
+            titleStack.Children.Add(lblSubTitle);
 
-            Grid.SetRow(headerPanel, 0);
-            _rootGrid.Children.Add(headerPanel);
+            headerPanel.Children.Add(titleStack);
+            _headerBanner.Child = headerPanel;
 
-            // Body 2 columns
+            Grid.SetRow(_headerBanner, 0);
+            _rootGrid.Children.Add(_headerBanner);
+
+            // Body 2 columns (410 | 12 | *)
             var bodyGrid = new Grid();
-            bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(370) });
+            bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(410) });
             bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // Left Card: Inputs
-            _leftCard = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12), BorderThickness = new Thickness(1) };
+            // Left Column: Scrollable GroupBoxes matching SlabRebarWindow
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var form = new StackPanel();
+
+            var grpShape = new GroupBox { Header = "Hình dạng & Vế thang", Margin = new Thickness(0, 0, 0, 8) };
+            var shapeStack = new StackPanel();
 
             _cbShapePreset = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             _cbShapePreset.Items.Add("Tự động nhận diện từ Solid 3D");
@@ -176,7 +196,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             _cbShapePreset.Items.Add("Dầm thang (Stair Beam) — Thép dọc 2 lớp & thép đai kín");
             _cbShapePreset.SelectedIndex = (int)SuggestShapePreset(_flights);
             _cbShapePreset.SelectionChanged += (s, e) => RefreshPreview();
-            AddLabeled(form, "Kiểu bố trí cốt thép (Layout):", _cbShapePreset);
+            AddLabeled(shapeStack, "Kiểu bố trí cốt thép (Layout):", _cbShapePreset);
 
             _cbFlight = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             foreach (var f in _flights)
@@ -192,7 +212,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 _cbFlight.IsEnabled = false;
             }
             _cbFlight.SelectionChanged += (s, e) => RefreshPreview();
-            AddLabeled(form, "Chọn vế thang xem & cấu hình:", _cbFlight);
+            AddLabeled(shapeStack, "Chọn vế thang xem & cấu hình:", _cbFlight);
 
             _chkAllFlights = new CheckBox
             {
@@ -200,36 +220,41 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     ? $"Áp dụng đồng bộ cho cả {_flights.Count} vế thang"
                     : "Áp dụng đồng bộ cho tất cả vế thang",
                 IsChecked = true,
-                Margin = new Thickness(0, 2, 0, 8)
+                Margin = new Thickness(0, 2, 0, 6)
             };
-            form.Children.Add(_chkAllFlights);
+            shapeStack.Children.Add(_chkAllFlights);
 
-            _lblFlightInfo = new TextBlock { FontSize = 11, Opacity = 0.85, Margin = new Thickness(0, 0, 0, 10), TextWrapping = TextWrapping.Wrap };
-            form.Children.Add(_lblFlightInfo);
+            _lblFlightInfo = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap };
+            _lblFlightInfo.SetResourceReference(TextBlock.ForegroundProperty, "StairTextMuted");
+            shapeStack.Children.Add(_lblFlightInfo);
+            grpShape.Content = shapeStack;
+            form.Children.Add(grpShape);
 
-            // Thép dọc đáy
+            var grpMain = new GroupBox { Header = "Cốt thép chủ lực & Lớp trên", Margin = new Thickness(0, 0, 0, 8) };
+            var mainStack = new StackPanel();
             _cbMainType = CreateBarCombo(12.0);
             _txtMainSpacing = CreateNumericBox("150");
-            AddTwoCol(form, "Thép dọc đáy (chủ lực):", _cbMainType, "a (mm):", _txtMainSpacing);
+            AddTwoCol(mainStack, "Thép dọc đáy (chủ lực):", _cbMainType, "a (mm):", _txtMainSpacing);
 
-            // Thép lớp trên
             _cbTopMode = new ComboBox { Height = 26, Margin = new Thickness(0, 2, 0, 6) };
             _cbTopMode.Items.Add("Thép mũ gối L/4 (chuẩn nhà phố)");
             _cbTopMode.Items.Add("Lưới 2 lớp chạy suốt vế");
             _cbTopMode.SelectedIndex = 0;
             _cbTopMode.SelectionChanged += (s, e) => RefreshPreview();
-            AddLabeled(form, "Chế độ thép lớp trên:", _cbTopMode);
+            AddLabeled(mainStack, "Chế độ thép lớp trên:", _cbTopMode);
 
             _cbTopType = CreateBarCombo(10.0);
             _txtTopSpacing = CreateNumericBox("150");
-            AddTwoCol(form, "Đường kính thép trên/mũ:", _cbTopType, "a (mm):", _txtTopSpacing);
+            AddTwoCol(mainStack, "Đường kính thép trên/mũ:", _cbTopType, "a (mm):", _txtTopSpacing);
+            grpMain.Content = mainStack;
+            form.Children.Add(grpMain);
 
-            // Thép phân bố
+            var grpDist = new GroupBox { Header = "Phân bố, Lớp bảo vệ & Tùy chọn" };
+            var distStack = new StackPanel();
             _cbDistType = CreateBarCombo(8.0);
             _txtDistSpacing = CreateNumericBox("200");
-            AddTwoCol(form, "Thép phân bố ngang:", _cbDistType, "a (mm):", _txtDistSpacing);
+            AddTwoCol(distStack, "Thép phân bố ngang:", _cbDistType, "a (mm):", _txtDistSpacing);
 
-            // Cover & Neo
             var covGrid = new Grid { Margin = new Thickness(0, 4, 0, 8) };
             for (int i = 0; i < 4; i++) covGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             _txtCoverBot = CreateNumericBox("20");
@@ -240,7 +265,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             AddMiniCol(covGrid, 1, "C.trên", _txtCoverTop);
             AddMiniCol(covGrid, 2, "C.biên", _txtCoverSide);
             AddMiniCol(covGrid, 3, "Neo (×d)", _txtAnchorMult);
-            form.Children.Add(covGrid);
+            distStack.Children.Add(covGrid);
 
             _chkStepBars = new CheckBox
             {
@@ -250,34 +275,26 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             };
             _chkStepBars.Checked += (s, e) => RefreshPreview();
             _chkStepBars.Unchecked += (s, e) => RefreshPreview();
-            form.Children.Add(_chkStepBars);
+            distStack.Children.Add(_chkStepBars);
 
             _chkCreateDetailSection = new CheckBox
             {
                 Content = "Tự động tạo Mặt cắt Chi tiết (BS-17-MC-Thang Bộ + Dim/Tag)",
                 IsChecked = true,
-                Margin = new Thickness(0, 4, 0, 4)
+                Margin = new Thickness(0, 2, 0, 2)
             };
-            form.Children.Add(_chkCreateDetailSection);
+            distStack.Children.Add(_chkCreateDetailSection);
+            grpDist.Content = distStack;
+            form.Children.Add(grpDist);
 
             scroll.Content = form;
-            _leftCard.Child = scroll;
-            Grid.SetColumn(_leftCard, 0);
-            bodyGrid.Children.Add(_leftCard);
+            Grid.SetColumn(scroll, 0);
+            bodyGrid.Children.Add(scroll);
 
-            // Right Card: 3D Preview Simulation
-            _rightCard = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12), BorderThickness = new Thickness(1) };
+            // Right Column: 3D Preview inside GroupBox matching SlabRebarWindow
+            var grpPreview = new GroupBox { Header = "Mô phỏng Revit 3D — Kéo chuột để xoay • Cuộn để zoom" };
             var rightDock = new DockPanel();
             var previewHeaderDock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-            var previewHeader = new TextBlock
-            {
-                Text = "REVIEW MÔ PHỎNG REVIT 3D — KÉO CHUỘT ĐỂ XOAY • CUỘN ĐỂ ZOOM",
-                FontSize = 11.5,
-                FontWeight = FontWeights.SemiBold,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            DockPanel.SetDock(previewHeader, Dock.Left);
-            previewHeaderDock.Children.Add(previewHeader);
 
             var viewBtnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             Action<string, double, double> addViewBtn = (caption, yaw, pitch) =>
@@ -285,7 +302,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 var b = new Button
                 {
                     Content = caption,
-                    Padding = new Thickness(8, 2, 8, 2),
+                    Padding = new Thickness(10, 3, 10, 3),
                     Margin = new Thickness(4, 0, 0, 0),
                     FontSize = 11,
                     Cursor = Cursors.Hand
@@ -308,10 +325,12 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 Margin = new Thickness(0, 6, 0, 0),
                 TextWrapping = TextWrapping.Wrap
             };
+            _lblPreviewLegend.SetResourceReference(TextBlock.ForegroundProperty, "StairTextMuted");
             DockPanel.SetDock(_lblPreviewLegend, Dock.Bottom);
             rightDock.Children.Add(_lblPreviewLegend);
 
             _previewCanvas = new Canvas { ClipToBounds = true, Cursor = Cursors.SizeAll };
+            _previewCanvas.SetResourceReference(Canvas.BackgroundProperty, "StairCanvasBg");
             _previewCanvas.SizeChanged += (s, e) => RefreshPreview();
             _previewCanvas.MouseLeftButtonDown += (s, e) =>
             {
@@ -338,11 +357,20 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 _zoomFactor = Math.Max(0.4, Math.Min(3.5, _zoomFactor * (e.Delta > 0 ? 1.12 : 0.89)));
                 RefreshPreview();
             };
-            rightDock.Children.Add(_previewCanvas);
 
-            _rightCard.Child = rightDock;
-            Grid.SetColumn(_rightCard, 2);
-            bodyGrid.Children.Add(_rightCard);
+            _canvasFrame = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                Child = _previewCanvas
+            };
+            _canvasFrame.SetResourceReference(Border.BackgroundProperty, "StairCanvasBg");
+            _canvasFrame.SetResourceReference(Border.BorderBrushProperty, "StairCardBorder");
+            rightDock.Children.Add(_canvasFrame);
+
+            grpPreview.Content = rightDock;
+            Grid.SetColumn(grpPreview, 2);
+            bodyGrid.Children.Add(grpPreview);
 
             Grid.SetRow(bodyGrid, 1);
             _rootGrid.Children.Add(bodyGrid);
@@ -360,9 +388,9 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 Content = _flights.Count > 0 ? "Tạo Cốt thép 3D" : "Chọn cầu thang & Tạo thép",
                 Width = _flights.Count > 0 ? 140 : 185,
                 Height = 32,
-                IsDefault = true,
-                FontWeight = FontWeights.Bold
+                IsDefault = true
             };
+            StairModernTheme.StylePrimaryButton(btnOk);
             btnOk.Click += OnSubmit;
             footer.Children.Add(btnCancel);
             footer.Children.Add(btnOk);
@@ -432,26 +460,9 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             g.Children.Add(sp);
         }
 
-        private void ApplyTheme()
-        {
-            var bg = BrushFrom(_isDarkMode ? "#0B1120" : "#F8FAFC");
-            var card = BrushFrom(_isDarkMode ? "#131C2E" : "#FFFFFF");
-            var border = BrushFrom(_isDarkMode ? "#24324D" : "#CBD5E1");
-            var fg = BrushFrom(_isDarkMode ? "#F1F5F9" : "#0F172A");
-            var canvasBg = BrushFrom(_isDarkMode ? "#090E1A" : "#F1F5F9");
-
-            Background = bg;
-            Foreground = fg;
-            _leftCard.Background = card;
-            _leftCard.BorderBrush = border;
-            _rightCard.Background = card;
-            _rightCard.BorderBrush = border;
-            _previewCanvas.Background = canvasBg;
-        }
-
         private static SolidColorBrush BrushFrom(string hex)
         {
-            return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
+            return StairModernTheme.BrushFromHex(hex);
         }
 
         private StairRebarOptions TryBuildOptions()
