@@ -21,7 +21,7 @@ internal static class Program
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 106, "Expected exactly 106 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 107, "Expected exactly 107 registered KStruct commands; found " + buttons.Count);
         Require(buttons.Contains("KStruct_SlabLongSection"), "Missing slab long section command");
         Require(buttons.Contains("KStruct_UpdateKLSlabRebarShopDrawing"), "Missing update slab rebar shop drawing command");
         Require(Regex.IsMatch(source,
@@ -108,6 +108,9 @@ internal static class Program
         Require(Regex.IsMatch(source,
             @"KStruct_ReinforceStraightStair""[^;]*""SDK_HD\.KStruct\.NativeRebar\.StairRebar\.StairRebarEntryCommand"""),
             "The Stair Ribbon command must call the implementation included in KStruct.Stair.");
+        Require(Regex.IsMatch(source,
+            @"AddModule\(wallStairMenu,\s*""stair"",\s*""KStruct_CreateStairDrawings"".*""SDK_HD\.KStruct\.NativeRebar\.StairRebar\.CreateStairDrawingsCommand"""),
+            "The Stair drawing command must route to the Stair module.");
         Require(!buttons.Contains("KStruct_ColumnDrawingStudio"), "Removed Column Drawing Studio command must not be registered");
         Require(!buttons.Contains("KStruct_BeamRebarModern"),
             "The duplicate straight-beam ribbon button must not be registered.");

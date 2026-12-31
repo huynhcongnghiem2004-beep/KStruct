@@ -18,6 +18,7 @@ namespace StairRebarLogicTests
             TestTopHatLOver4AndFullTopMeshModes();
             TestDistributionBarsAreRebarSets();
             TestFiveVietnameseStairTypesAndBounds();
+            TestStairDrawingBasisRotated37AndSheetLayout();
 
             Console.WriteLine($"StairRebarLogic tests: {_passed} passed, {_failed} failed.");
             if (_failed > 0)
@@ -460,6 +461,60 @@ namespace StairRebarLogicTests
             Assert(!beamPresetPlan.Groups.Any(x => x.Role == StairBarRole.BottomMainEndLanding || x.Role == StairBarRole.DistLandingStart),
                 "SingleFlightBeamSupported preset must omit landing bars");
             Assert(analyzer != null, "Analyzer sanity");
+        }
+
+        private static void TestStairDrawingBasisRotated37AndSheetLayout()
+        {
+            // Ca thu bat buoc theo dac ta KL Stair Detailer: THANG-02 (900 + 1500 + 900 = 3300 mm) xoay 37 do
+            double rad = 37.0 * Math.PI / 180.0;
+            var uExpected = new Vector3Mm(Math.Cos(rad), Math.Sin(rad), 0.0);
+            var wDir = new Vector3Mm(-Math.Sin(rad), Math.Cos(rad), 0.0);
+            var startPt = new Point3Mm(12500, -4200, 728);
+            var endPt = new Point3Mm(startPt.X + uExpected.X * 1500.0, startPt.Y + uExpected.Y * 1500.0, 2185);
+
+            var thang02 = new StairFlightGeometry
+            {
+                FlightIndex = 2,
+                SoffitStartCenterMm = startPt,
+                SoffitEndCenterMm = endPt,
+                RunDir = uExpected,
+                WidthDir = wDir,
+                SlabUpNormal = new Vector3Mm(-uExpected.X * 0.696, -uExpected.Y * 0.696, 0.718),
+                SlopeAngleRad = Math.Atan2(1457, 1500),
+                WidthMm = 900,
+                HorizontalRunLengthMm = 1500,
+                RiseHeightMm = 1457,
+                WaistThicknessMm = 100,
+                StartTopZMm = 728,
+                EndTopZMm = 2185,
+                StartLandingLengthMm = 900,
+                EndLandingLengthMm = 900
+            };
+
+            var runInfo = StairRunDrawingInfo.FromFlight(thang02, "THANG-", "uid-2", true, 6);
+            Assert(runInfo.RunKey == "THANG-02", "RunKey should be THANG-02");
+            Assert(runInfo.HorizontalChainMm.Count == 3, "THANG-02 horizontal chain should have 3 segments (900+1500+900)");
+            AssertClose(runInfo.TotalHorizontalSpanMm, 3300.0, 0.5, "THANG-02 total horizontal span must stay 3300mm when rotated 37 deg");
+
+            var basis = StairSectionBasis.Compute(thang02, new StairDrawingOptions { ViewScale = 20 });
+            Assert(basis.IsRightHanded, "StairSectionBasis must be right-handed");
+            Assert(basis.HasValidBounds, "StairSectionBasis must have valid Min < Max bounds");
+            Assert(basis.BasisX.Dot(uExpected) > 0.999, "RightDirection · U must be > 0 (low end on left) when rotated 37 deg");
+
+            // Kiem tra bo cuc dan trang A1: THANG-01 tren trai, THANG-02 duoi trai, THANG-03 tren phai, Bang thep duoi phai
+            var layout = StairSheetLayoutPlanner.PlanLayout(new[] { "THANG-01", "THANG-02", "THANG-03" }, includeSchedule: true);
+            Assert(layout.Count == 4, "3 runs + schedule should produce 4 placements on sheet 0");
+            Assert(layout.All(p => p.SheetIndex == 0), "4 items should fit on first sheet");
+            var s01 = layout.First(p => p.Key == "THANG-01");
+            var s02 = layout.First(p => p.Key == "THANG-02");
+            var s03 = layout.First(p => p.Key == "THANG-03");
+            var sSch = layout.First(p => p.IsSchedule);
+            Assert(s01.CenterYMm > s02.CenterYMm && s01.CenterXMm < s03.CenterXMm, "THANG-01 top-left, THANG-02 bottom-left, THANG-03 top-right");
+            Assert(sSch.CenterXMm > s02.CenterXMm && sSch.CenterYMm < s03.CenterYMm, "Schedule should be placed bottom-right");
+
+            // Kiem tra tach to phu khi > 4 o
+            var overflowLayout = StairSheetLayoutPlanner.PlanLayout(new[] { "THANG-01", "THANG-02", "THANG-03", "THANG-04" }, includeSchedule: true);
+            Assert(overflowLayout.Any(p => p.SheetIndex == 1), "5 items must split onto second sheet");
         }
     }
 }
