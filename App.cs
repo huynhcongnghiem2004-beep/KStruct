@@ -186,6 +186,7 @@ namespace SDK_HD.KStruct
                 var settingsMenu = Pulldown(docsDimSettingsPanel, "KStruct_SettingsMenu", "Thiết\nlập", "KStruct_RibbonPanelManager", "Settings", "KStruct - Quản lý panel, Shared Parameter, MCP & thông tin");
                 Add(settingsMenu, dll, "KStruct_RibbonPanelManager", "Quản lý panel", "SDK_HD.KStruct.NativeDocumentation.RibbonPanelManagerCommand", "Settings");
                 Add(settingsMenu, dll, "KStruct_CreateSharedParameter", "Tạo Shared Parameter", "SDK_HD.KStruct.NativeDocumentation.CreateSharedParameterCommand", "Settings");
+                Add(settingsMenu, dll, "KStruct_TemplateStandard", "Chuẩn hóa Family & Template", "SDK_HD.KStruct.NativeDocumentation.CheckAndLoadTemplateStandardCommand", "Settings");
                 Add(settingsMenu, dll, "KStruct_McpServer", "Kết nối MCP", "SDK_HD.KStruct.Mcp.McpServerCommand", "Settings");
                 Add(settingsMenu, dll, "KStruct_Settings", "Thông tin KStruct", "SDK_HD.KStruct.SettingsCommand", "Settings");
                 try { global::SDK_HD.KStruct.Mcp.RevitMcpBridge.Instance.InitializeAndStart(); } catch { }

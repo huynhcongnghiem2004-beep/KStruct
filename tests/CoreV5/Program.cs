@@ -377,4 +377,26 @@ Check(SDK_HD.KStruct.RevitPreview.RevitTagStyleDetector.DetectRebarTag("A3_P_RT_
 Check(SDK_HD.KStruct.RevitPreview.RevitTagStyleDetector.DetectRebarTag("A3_T_RT_DK&KC_MID") == SDK_HD.KStruct.RevitPreview.RebarTagPreviewKind.Count, "Column stirrup DK&KC tag detects Count");
 Check(SDK_HD.KStruct.RevitPreview.RevitTagStyleDetector.DetectRebarTag("MRA_Rebar_Underline") == SDK_HD.KStruct.RevitPreview.RebarTagPreviewKind.Underline, "Underline rebar tag detects Underline");
 Check(SDK_HD.KStruct.RevitPreview.RevitTagStyleDetector.DetectRebarTag("") == SDK_HD.KStruct.RevitPreview.RebarTagPreviewKind.None, "Empty rebar tag returns None");
+var fullTemplateSnap = new SDK_HD.KStruct.TemplateStandards.TemplateProjectSnapshot
+{
+    DocumentTitle = "2026.12.11-House_MrsHuyen-Trien_Khai-ketcau",
+    RebarDiametersMm = new List<double> { 6, 8, 10, 12, 14, 16, 18, 20, 22, 25 },
+    RebarShapeCount = 24,
+    Hook90StirrupCount = 1,
+    Hook135StirrupCount = 1,
+    RebarTagCount = 4,
+    ColumnTagCount = 2,
+    BeamTagCount = 2,
+    FoundationTagCount = 2,
+    DetailItemCount = 6,
+    HasBreakLineFamily = true,
+    HasRebarDetail2DFamily = true,
+    TitleBlockCount = 2,
+    SectionViewTemplateCount = 3,
+    PlanViewTemplateCount = 2
+};
+var fullTemplateReport = SDK_HD.KStruct.TemplateStandards.KStructTemplateStandardEvaluator.Evaluate(fullTemplateSnap);
+Check(fullTemplateReport.IsReadyForProduction && fullTemplateReport.ReadinessPercent == 100, "Complete office template evaluates to 100% ready");
+var emptyTemplateReport = SDK_HD.KStruct.TemplateStandards.KStructTemplateStandardEvaluator.Evaluate(new SDK_HD.KStruct.TemplateStandards.TemplateProjectSnapshot());
+Check(!emptyTemplateReport.IsReadyForProduction && emptyTemplateReport.MissingCount >= 5, "Empty project reports missing standard template assets");
 Console.WriteLine("PASS: "+checks+" V5 audit JSON, geometry, Rebar classification and ownership policy checks.");

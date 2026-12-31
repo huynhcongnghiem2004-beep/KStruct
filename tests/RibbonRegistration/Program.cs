@@ -21,7 +21,7 @@ internal static class Program
         var panels = Regex.Matches(source, @"Panel\(app,\s*tab,\s*""(?<panel>[^""]+)""\)")
             .Cast<Match>().Select(match => match.Groups["panel"].Value).ToList();
 
-        Require(buttons.Count == 106, "Expected exactly 106 registered KStruct commands; found " + buttons.Count);
+        Require(buttons.Count == 107, "Expected exactly 107 registered KStruct commands; found " + buttons.Count);
         Require(buttons.Contains("KStruct_SlabLongSection"), "Missing slab long section command");
         Require(buttons.Contains("KStruct_UpdateKLSlabRebarShopDrawing"), "Missing update slab rebar shop drawing command");
         Require(Regex.IsMatch(source,
@@ -104,6 +104,9 @@ internal static class Program
                 loader.Contains("KStruct.StairRebar.dll"),
             "Loader must ignore the stale pre-module Stair DLL to avoid duplicate Stair command types.");
         Require(buttons.Contains("KStruct_McpServer"), "Missing Revit MCP server command");
+        Require(buttons.Contains("KStruct_TemplateStandard"), "Missing Template & Family standard command");
+        Require(File.Exists(Path.Combine(directory.FullName, "Templates", "kstruct-template-manifest.json")),
+            "Missing Templates/kstruct-template-manifest.json");
         Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
         Require(Regex.IsMatch(source,
             @"KStruct_ReinforceStraightStair""[^;]*""SDK_HD\.KStruct\.NativeRebar\.StairRebar\.StairRebarEntryCommand"""),
