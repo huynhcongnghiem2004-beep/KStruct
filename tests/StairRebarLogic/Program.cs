@@ -230,6 +230,8 @@ namespace StairRebarLogicTests
             Assert(hatStart != null && hatEnd != null, "TopHatLOver4 must produce TopHatStart and TopHatEnd");
             Assert(hatStart.PointsMm.Last().X >= 3200 * 0.25 - 1.0, "TopHatStart must reach at least L/4 = 800mm");
             Assert(hatEnd.PointsMm.First().X <= 3200 * 0.75 + 1.0, "TopHatEnd must reach back at least L/4 = 800mm");
+            Assert(hatPlan.Groups.Count(x => x.Role == StairBarRole.DistTopFlight) == 2,
+                "TopHatLOver4 must produce 2 DistTopFlight groups to tie top hats");
 
             var fullPlan = planner.BuildPlan(g, new StairRebarOptions { TopBarMode = StairTopBarMode.FullTopMesh });
             Assert(fullPlan.Groups.Any(x => x.Role == StairBarRole.TopFullFlight), "FullTopMesh must produce TopFullFlight");

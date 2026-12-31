@@ -116,6 +116,9 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         /// <summary>Chiều dài đoạn chiếu tới / sàn phẳng đầu dưới ăn liền với vế (mm).</summary>
         public double StartLandingLengthMm { get; set; }
         public double StartLandingThicknessMm { get; set; }
+        public double StartLandingOffsetMinVMm { get; set; }
+        public double StartLandingOffsetMaxVMm { get; set; }
+        public bool HasSharedStartLandingWithPrev { get; set; }
         public bool HasStartBeam { get; set; }
         public bool HasStartOuterBeam { get; set; }
         public double StartBeamWidthMm { get; set; }
@@ -124,6 +127,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         /// <summary>Chiều dài đoạn chiếu nghỉ / sàn phẳng đầu trên ăn liền với vế (mm).</summary>
         public double EndLandingLengthMm { get; set; }
         public double EndLandingThicknessMm { get; set; }
+        public double EndLandingOffsetMinVMm { get; set; }
+        public double EndLandingOffsetMaxVMm { get; set; }
         public bool HasEndBeam { get; set; }
         public bool HasEndOuterBeam { get; set; }
         public double EndBeamWidthMm { get; set; }

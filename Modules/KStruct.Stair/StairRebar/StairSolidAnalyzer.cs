@@ -77,6 +77,21 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             for (int i = 0; i < flights.Count; i++)
                 flights[i].FlightIndex = i + 1;
 
+            // Nhận diện chiếu nghỉ chung giữa 2 vế song song ngược chiều (ví dụ thang chữ U 2 vế)
+            for (int i = 0; i < flights.Count - 1; i++)
+            {
+                var prev = flights[i];
+                var next = flights[i + 1];
+                bool oppositeParallel = prev.RunDir.Dot(next.RunDir) < -0.85;
+                bool sameLandingElev = Math.Abs(prev.EndTopZMm - next.StartTopZMm) <= 50.0;
+                bool bothHaveLanding = prev.EndLandingLengthMm > 150.0 && next.StartLandingLengthMm > 150.0;
+                bool noStepRiser = next.SoffitStartCenterMm.Z <= next.StartTopZMm + 50.0;
+                if (oppositeParallel && sameLandingElev && bothHaveLanding && noStepRiser)
+                {
+                    next.HasSharedStartLandingWithPrev = true;
+                }
+            }
+
             return flights;
         }
 
@@ -149,6 +164,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 out double startLandingLen,
                 out double startLandingThick,
                 out double startTopZ,
+                out double startOffMinV,
+                out double startOffMaxV,
                 out bool hasStartBeam,
                 out bool hasStartOuterBeam,
                 out double startBeamW,
@@ -169,6 +186,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 out double endLandingLen,
                 out double endLandingThick,
                 out double endTopZ,
+                out double endOffMinV,
+                out double endOffMaxV,
                 out bool hasEndBeam,
                 out bool hasEndOuterBeam,
                 out double endBeamW,
@@ -214,12 +233,16 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 EndTopZMm = endTopZ,
                 StartLandingLengthMm = startLandingLen,
                 StartLandingThicknessMm = startLandingThick,
+                StartLandingOffsetMinVMm = startOffMinV,
+                StartLandingOffsetMaxVMm = startOffMaxV,
                 HasStartBeam = hasStartBeam,
                 HasStartOuterBeam = hasStartOuterBeam,
                 StartBeamWidthMm = startBeamW,
                 StartBeamDepthMm = startBeamD,
                 EndLandingLengthMm = endLandingLen,
                 EndLandingThicknessMm = endLandingThick,
+                EndLandingOffsetMinVMm = endOffMinV,
+                EndLandingOffsetMaxVMm = endOffMaxV,
                 HasEndBeam = hasEndBeam,
                 HasEndOuterBeam = hasEndOuterBeam,
                 EndBeamWidthMm = endBeamW,
@@ -313,6 +336,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             out double landingLen,
             out double landingThick,
             out double topZ,
+            out double offMinV,
+            out double offMaxV,
             out bool hasBeam,
             out bool hasOuterBeam,
             out double beamW,
@@ -321,6 +346,8 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             landingLen = 0;
             landingThick = Math.Max(defaultThickness, DefaultLandingThicknessMm);
             topZ = double.NaN;
+            offMinV = -halfWidth;
+            offMaxV = halfWidth;
             hasBeam = false;
             hasOuterBeam = false;
             beamW = 0;
@@ -357,8 +384,12 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             {
                 double fMinU = matchedTop.BoundaryPointsMm.Min(p => runDir.Dot(p));
                 double fMaxU = matchedTop.BoundaryPointsMm.Max(p => runDir.Dot(p));
+                double fMinV = matchedTop.BoundaryPointsMm.Min(p => widthDir.Dot(p));
+                double fMaxV = matchedTop.BoundaryPointsMm.Max(p => widthDir.Dot(p));
                 landingLen = Math.Max(0, isEnd ? (fMaxU - boundaryU) : (boundaryU - fMinU));
                 topZ = matchedTop.OriginMm.Z;
+                offMinV = Math.Min(-halfWidth, fMinV - midV);
+                offMaxV = Math.Max(halfWidth, fMaxV - midV);
 
                 // Tìm mặt đáy chiếu nghỉ tương ứng
                 foreach (var df in horizontalDownFaces)
