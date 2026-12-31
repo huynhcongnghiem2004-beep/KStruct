@@ -380,6 +380,36 @@ namespace StairRebarLogicTests
             var outerRiser = transPlan.Groups.First(x => x.Role == StairBarRole.VerticalRiserOuter);
             Assert(outerRiser.PointsMm.Min(p => p.X) >= 0.0,
                 $"VerticalRiserOuter must stay within concrete (>= 0mm, minX={outerRiser.PointsMm.Min(p => p.X):F1})");
+
+            // 5. Kiem tra ve 2 thang chu U: day chieu toi cao hon chan ve 20mm -> BottomMainFlight phai bam day chieu toi & keo het chieu nghi
+            var uFlight2 = new StairFlightGeometry
+            {
+                FlightIndex = 2,
+                SoffitStartCenterMm = new Point3Mm(14700, 1700, 1800),
+                SoffitEndCenterMm = new Point3Mm(12000, 1700, 3600),
+                RunDir = new Vector3Mm(-1, 0, 0),
+                WidthDir = new Vector3Mm(0, -1, 0),
+                SlabUpNormal = new Vector3Mm(0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(1800, 2700),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2700,
+                RiseHeightMm = 1800,
+                WaistThicknessMm = 120,
+                StartTopZMm = 1940,
+                EndTopZMm = 3740,
+                StartLandingLengthMm = 1200,
+                StartLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasStartOuterBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350
+            };
+            var uPlan2 = planner.BuildPlan(uFlight2, opt);
+            var uBot2 = uPlan2.Groups.First(x => x.Role == StairBarRole.BottomMainFlight);
+            Assert(uBot2.PointsMm[1].X >= 15870.0, $"U-stair flight 2 BottomMainFlight must extend to outer landing edge (X={uBot2.PointsMm[1].X:F1})");
+            AssertClose(uBot2.PointsMm[1].Z, 1846.0, 2.0, "U-stair flight 2 BottomMainFlight must follow landing soffit bar level");
+            Assert(uPlan2.Groups.Count(x => x.Role == StairBarRole.DistLandingStart) == 2,
+                "DistLandingStart must generate both bottom and top distribution layers");
             Assert(analyzer != null, "Analyzer sanity");
         }
     }

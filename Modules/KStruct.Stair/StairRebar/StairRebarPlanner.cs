@@ -93,22 +93,25 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             }
             else
             {
-                double uStartAnchor = -Math.Max(0.0, Math.Min(startAvail - opt.CoverSideMm, lNeoMain));
+                double uStartOuter = -Math.Max(0.0, startAvail - opt.CoverSideMm);
                 double zBotStartLandingBar = (g.StartTopZMm - startLandingThick) + opt.CoverBottomMm + 0.5 * opt.MainBarDiameterMm;
                 double zTopStartLandingBar = g.StartTopZMm - opt.CoverTopMm - 0.5 * opt.MainBarDiameterMm;
 
-                if (zBotStartLandingBar <= zStartBotBar + 10.0)
+                if (zBotStartLandingBar <= zStartBotBar + 0.5 * g.WaistThicknessMm)
                 {
-                    // Đi song song đáy chiếu tới rồi giao với đường thép đáy vế nghiêng
+                    // Kéo hết chiều dài chiếu tới, đi song song đáy chiếu tới rồi giao với đường thép đáy vế nghiêng
                     double uIntersectStart = (zBotStartLandingBar - zStartBotBar) / Math.Max(0.15, slopeRatio);
-                    uIntersectStart = Math.Max(uStartAnchor + 20.0, Math.Min(0.35 * L, uIntersectStart));
+                    uIntersectStart = Math.Max(uStartOuter + 20.0, Math.Min(0.35 * L, uIntersectStart));
                     double zIntersectStart = zStartBotBar + uIntersectStart * slopeRatio;
-                    bottomFlightPts2D.Add((uStartAnchor, zBotStartLandingBar));
+                    double hookUpStart = Math.Max(0.0, zTopStartLandingBar - zBotStartLandingBar);
+                    if (hookUpStart > 25.0)
+                        bottomFlightPts2D.Add((uStartOuter, zBotStartLandingBar + Math.Min(100.0, hookUpStart)));
+                    bottomFlightPts2D.Add((uStartOuter, zBotStartLandingBar));
                     bottomFlightPts2D.Add((uIntersectStart, zIntersectStart));
                 }
                 else
                 {
-                    bottomFlightPts2D.Add((uStartAnchor, zTopStartLandingBar));
+                    bottomFlightPts2D.Add((uStartOuter, zTopStartLandingBar));
                     bottomFlightPts2D.Add((0.0, zStartBotBar));
                 }
             }
@@ -278,18 +281,18 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 else
                 {
                     double zStartHatAnchor = g.StartTopZMm - opt.CoverTopMm - 0.5 * opt.TopHatDiameterMm;
-                    double uStartHatOuter = -Math.Max(0.0, Math.Min(startAvail - opt.CoverSideMm, lNeoTop));
+                    double uStartHatOuter = -Math.Max(0.0, startAvail - opt.CoverSideMm);
                     double uBendStart = (zStartHatAnchor - zStartTopFlight) / Math.Max(0.15, slopeRatio);
                     uBendStart = Math.Max(uStartHatOuter + 10.0, Math.Min(hatHorizLen - 20.0, uBendStart));
-                    bool outerAtBeam = g.HasStartOuterBeam && Math.Abs(uStartHatOuter) >= startAvail - opt.CoverSideMm - 150.0;
-                    double hookDownStart = outerAtBeam
+                    double hookDownStart = g.HasStartOuterBeam
                         ? Math.Max(120.0, Math.Min(g.StartBeamDepthMm - 2 * opt.CoverBottomMm, 12 * opt.TopHatDiameterMm))
                         : Math.Max(0.0, Math.Min(100.0, startLandingThick - opt.CoverTopMm - opt.CoverBottomMm - opt.TopHatDiameterMm));
 
                     if (hookDownStart > 20.0)
                         topHatStartPts.Add((uStartHatOuter, zStartHatAnchor - hookDownStart));
                     topHatStartPts.Add((uStartHatOuter, zStartHatAnchor));
-                    topHatStartPts.Add((uBendStart, zStartHatAnchor));
+                    if (uBendStart - uStartHatOuter > 10.0)
+                        topHatStartPts.Add((uBendStart, zStartHatAnchor));
                     topHatStartPts.Add((hatHorizLen, zHatStartEnd));
                 }
 
@@ -394,16 +397,56 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 });
             }
 
+            if (g.StartLandingLengthMm > 150.0 && !hasStepRiserAtStart)
+            {
+                double zStartLandBotDist = (g.StartTopZMm - startLandingThick) + opt.CoverBottomMm + opt.MainBarDiameterMm + 0.5 * opt.DistBarDiameterMm;
+                double zStartLandTopDist = g.StartTopZMm - opt.CoverTopMm - opt.TopHatDiameterMm - 0.5 * opt.DistBarDiameterMm;
+                double distLenStart = Math.Max(100.0, g.StartLandingLengthMm - 2.0 * opt.CoverSideMm);
+                double uStartDistOrigin = -g.StartLandingLengthMm + opt.CoverSideMm;
+
+                var pBot1 = Convert2DListTo3D(g, startVOffset, new List<(double u, double z)> { (uStartDistOrigin, zStartLandBotDist) })[0];
+                var pBot2 = Convert2DListTo3D(g, startVOffset + distWidth, new List<(double u, double z)> { (uStartDistOrigin, zStartLandBotDist) })[0];
+                plan.Groups.Add(new StairRebarGroupSpec
+                {
+                    Role = StairBarRole.DistLandingStart,
+                    Description = $"Thép phân bố ngang lớp dưới chiếu tới vế {g.FlightIndex}",
+                    BarDiameterMm = opt.DistBarDiameterMm,
+                    SpacingMm = opt.DistSpacingMm,
+                    DistributionLengthMm = distLenStart,
+                    IsRebarSet = true,
+                    DistributionNormal = g.RunDir,
+                    PointsMm = new List<Point3Mm> { pBot1, pBot2 }
+                });
+
+                if (zStartLandTopDist > zStartLandBotDist + 15.0)
+                {
+                    var pTop1 = Convert2DListTo3D(g, startVOffset, new List<(double u, double z)> { (uStartDistOrigin, zStartLandTopDist) })[0];
+                    var pTop2 = Convert2DListTo3D(g, startVOffset + distWidth, new List<(double u, double z)> { (uStartDistOrigin, zStartLandTopDist) })[0];
+                    plan.Groups.Add(new StairRebarGroupSpec
+                    {
+                        Role = StairBarRole.DistLandingStart,
+                        Description = $"Thép phân bố ngang lớp trên chiếu tới vế {g.FlightIndex}",
+                        BarDiameterMm = opt.DistBarDiameterMm,
+                        SpacingMm = opt.DistSpacingMm,
+                        DistributionLengthMm = distLenStart,
+                        IsRebarSet = true,
+                        DistributionNormal = g.RunDir,
+                        PointsMm = new List<Point3Mm> { pTop1, pTop2 }
+                    });
+                }
+            }
+
             if (g.EndLandingLengthMm > 150.0)
             {
                 double zEndLandDist = (g.EndTopZMm - endLandingThick) + opt.CoverBottomMm + opt.MainBarDiameterMm + 0.5 * opt.DistBarDiameterMm;
+                double zEndLandTopDist = g.EndTopZMm - opt.CoverTopMm - opt.TopHatDiameterMm - 0.5 * opt.DistBarDiameterMm;
                 double distLenEnd = Math.Max(100.0, g.EndLandingLengthMm - 2.0 * opt.CoverSideMm);
                 var p1 = Convert2DListTo3D(g, startVOffset, new List<(double u, double z)> { (L + opt.CoverSideMm, zEndLandDist) })[0];
                 var p2 = Convert2DListTo3D(g, startVOffset + distWidth, new List<(double u, double z)> { (L + opt.CoverSideMm, zEndLandDist) })[0];
                 plan.Groups.Add(new StairRebarGroupSpec
                 {
                     Role = StairBarRole.DistLandingEnd,
-                    Description = $"Thép phân bố ngang chiếu nghỉ trên vế {g.FlightIndex}",
+                    Description = $"Thép phân bố ngang lớp dưới chiếu nghỉ trên vế {g.FlightIndex}",
                     BarDiameterMm = opt.DistBarDiameterMm,
                     SpacingMm = opt.DistSpacingMm,
                     DistributionLengthMm = distLenEnd,
@@ -411,6 +454,23 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                     DistributionNormal = g.RunDir,
                     PointsMm = new List<Point3Mm> { p1, p2 }
                 });
+
+                if (zEndLandTopDist > zEndLandDist + 15.0)
+                {
+                    var pTop1 = Convert2DListTo3D(g, startVOffset, new List<(double u, double z)> { (L + opt.CoverSideMm, zEndLandTopDist) })[0];
+                    var pTop2 = Convert2DListTo3D(g, startVOffset + distWidth, new List<(double u, double z)> { (L + opt.CoverSideMm, zEndLandTopDist) })[0];
+                    plan.Groups.Add(new StairRebarGroupSpec
+                    {
+                        Role = StairBarRole.DistLandingEnd,
+                        Description = $"Thép phân bố ngang lớp trên chiếu nghỉ trên vế {g.FlightIndex}",
+                        BarDiameterMm = opt.DistBarDiameterMm,
+                        SpacingMm = opt.DistSpacingMm,
+                        DistributionLengthMm = distLenEnd,
+                        IsRebarSet = true,
+                        DistributionNormal = g.RunDir,
+                        PointsMm = new List<Point3Mm> { pTop1, pTop2 }
+                    });
+                }
             }
 
             // =========================================================================
