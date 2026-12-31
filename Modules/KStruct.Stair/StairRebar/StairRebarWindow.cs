@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -51,6 +52,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
         private bool _isDarkMode = true;
 
+        private ComboBox _cbShapePreset;
         private ComboBox _cbFlight;
         private CheckBox _chkAllFlights;
         private ComboBox _cbMainType;
@@ -74,6 +76,12 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         private Grid _rootGrid;
         private Border _leftCard;
         private Border _rightCard;
+
+        private double _yawDeg = -38.0;
+        private double _pitchDeg = 24.0;
+        private double _zoomFactor = 1.0;
+        private bool _isDragging;
+        private Point _lastDragPos;
 
         public StairDialogResult DialogOutput { get; private set; }
 
@@ -156,16 +164,38 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var form = new StackPanel();
 
+            _cbShapePreset = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
+            _cbShapePreset.Items.Add("Tự động nhận diện từ Solid 3D");
+            _cbShapePreset.Items.Add("1 vế thẳng (có chiếu tới & chiếu nghỉ)");
+            _cbShapePreset.Items.Add("2 vế chữ U (chiếu nghỉ chung)");
+            _cbShapePreset.Items.Add("2 vế chữ L (quay góc 90°)");
+            _cbShapePreset.Items.Add("3 vế chữ U (có bản đứng chuyển tiếp)");
+            _cbShapePreset.Items.Add("1 vế không chiếu nghỉ (tựa dầm 2 đầu)");
+            _cbShapePreset.SelectedIndex = (int)SuggestShapePreset(_flights);
+            _cbShapePreset.SelectionChanged += (s, e) => RefreshPreview();
+            AddLabeled(form, "Loại hình dạng cầu thang:", _cbShapePreset);
+
             _cbFlight = new ComboBox { Margin = new Thickness(0, 3, 0, 6), Height = 26 };
             foreach (var f in _flights)
                 _cbFlight.Items.Add($"Vế {f.FlightIndex} — L={f.HorizontalRunLengthMm:0}mm, H={f.RiseHeightMm:0}mm, hb={f.WaistThicknessMm:0}mm");
-            _cbFlight.SelectedIndex = 0;
+            if (_flights.Count > 0)
+            {
+                _cbFlight.SelectedIndex = 0;
+            }
+            else
+            {
+                _cbFlight.Items.Add("Chưa chọn cầu thang (sẽ chọn trên mô hình sau)");
+                _cbFlight.SelectedIndex = 0;
+                _cbFlight.IsEnabled = false;
+            }
             _cbFlight.SelectionChanged += (s, e) => RefreshPreview();
             AddLabeled(form, "Chọn vế thang xem & cấu hình:", _cbFlight);
 
             _chkAllFlights = new CheckBox
             {
-                Content = $"Áp dụng đồng bộ cho cả {_flights.Count} vế thang",
+                Content = _flights.Count > 0
+                    ? $"Áp dụng đồng bộ cho cả {_flights.Count} vế thang"
+                    : "Áp dụng đồng bộ cho tất cả vế thang",
                 IsChecked = true,
                 Margin = new Thickness(0, 2, 0, 8)
             };
@@ -232,18 +262,42 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             Grid.SetColumn(_leftCard, 0);
             bodyGrid.Children.Add(_leftCard);
 
-            // Right Card: Preview Simulation
+            // Right Card: 3D Preview Simulation
             _rightCard = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12), BorderThickness = new Thickness(1) };
             var rightDock = new DockPanel();
+            var previewHeaderDock = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
             var previewHeader = new TextBlock
             {
-                Text = "REVIEW MÔ PHỎNG REVIT — MẶT CẮT DỌC & NÚT CỔ THANG CHỮ X (TCVN)",
-                FontSize = 12,
+                Text = "REVIEW MÔ PHỎNG REVIT 3D — KÉO CHUỘT ĐỂ XOAY • CUỘN ĐỂ ZOOM",
+                FontSize = 11.5,
                 FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 0, 6)
+                VerticalAlignment = VerticalAlignment.Center
             };
-            DockPanel.SetDock(previewHeader, Dock.Top);
-            rightDock.Children.Add(previewHeader);
+            DockPanel.SetDock(previewHeader, Dock.Left);
+            previewHeaderDock.Children.Add(previewHeader);
+
+            var viewBtnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            Action<string, double, double> addViewBtn = (caption, yaw, pitch) =>
+            {
+                var b = new Button
+                {
+                    Content = caption,
+                    Padding = new Thickness(8, 2, 8, 2),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    FontSize = 11,
+                    Cursor = Cursors.Hand
+                };
+                b.Click += (s, e) => { _yawDeg = yaw; _pitchDeg = pitch; _zoomFactor = 1.0; RefreshPreview(); };
+                viewBtnPanel.Children.Add(b);
+            };
+            addViewBtn("3D", -38.0, 24.0);
+            addViewBtn("Mặt cắt", 0.0, 0.0);
+            addViewBtn("Mặt bằng", 0.0, 89.0);
+            DockPanel.SetDock(viewBtnPanel, Dock.Right);
+            previewHeaderDock.Children.Add(viewBtnPanel);
+
+            DockPanel.SetDock(previewHeaderDock, Dock.Top);
+            rightDock.Children.Add(previewHeaderDock);
 
             _lblPreviewLegend = new TextBlock
             {
@@ -254,8 +308,33 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             DockPanel.SetDock(_lblPreviewLegend, Dock.Bottom);
             rightDock.Children.Add(_lblPreviewLegend);
 
-            _previewCanvas = new Canvas { ClipToBounds = true };
+            _previewCanvas = new Canvas { ClipToBounds = true, Cursor = Cursors.SizeAll };
             _previewCanvas.SizeChanged += (s, e) => RefreshPreview();
+            _previewCanvas.MouseLeftButtonDown += (s, e) =>
+            {
+                _isDragging = true;
+                _lastDragPos = e.GetPosition(_previewCanvas);
+                _previewCanvas.CaptureMouse();
+            };
+            _previewCanvas.MouseLeftButtonUp += (s, e) =>
+            {
+                _isDragging = false;
+                _previewCanvas.ReleaseMouseCapture();
+            };
+            _previewCanvas.MouseMove += (s, e) =>
+            {
+                if (!_isDragging) return;
+                Point pos = e.GetPosition(_previewCanvas);
+                _yawDeg += (pos.X - _lastDragPos.X) * 0.45;
+                _pitchDeg = Math.Max(-89.0, Math.Min(89.0, _pitchDeg + (pos.Y - _lastDragPos.Y) * 0.45));
+                _lastDragPos = pos;
+                RefreshPreview();
+            };
+            _previewCanvas.MouseWheel += (s, e) =>
+            {
+                _zoomFactor = Math.Max(0.4, Math.Min(3.5, _zoomFactor * (e.Delta > 0 ? 1.12 : 0.89)));
+                RefreshPreview();
+            };
             rightDock.Children.Add(_previewCanvas);
 
             _rightCard.Child = rightDock;
@@ -273,7 +352,14 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                 Margin = new Thickness(0, 10, 0, 0)
             };
             var btnCancel = new Button { Content = "Hủy", Width = 90, Height = 32, IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
-            var btnOk = new Button { Content = "Tạo Cốt thép 3D", Width = 140, Height = 32, IsDefault = true, FontWeight = FontWeights.Bold };
+            var btnOk = new Button
+            {
+                Content = _flights.Count > 0 ? "Tạo Cốt thép 3D" : "Chọn cầu thang & Tạo thép",
+                Width = _flights.Count > 0 ? 140 : 185,
+                Height = 32,
+                IsDefault = true,
+                FontWeight = FontWeights.Bold
+            };
             btnOk.Click += OnSubmit;
             footer.Children.Add(btnCancel);
             footer.Children.Add(btnOk);
@@ -373,6 +459,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
             return new StairRebarOptions
             {
+                ShapePreset = GetSelectedShapePreset(),
                 MainBarDiameterMm = mainChoice?.DiameterMm ?? 12.0,
                 MainSpacingMm = ParsePos(_txtMainSpacing?.Text, 150.0),
                 TopBarMode = _cbTopMode?.SelectedIndex == 1 ? StairTopBarMode.FullTopMesh : StairTopBarMode.TopHatLOver4,
@@ -393,106 +480,448 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v > 0 ? v : fallback;
         }
 
+        private StairShapePreset GetSelectedShapePreset()
+        {
+            int idx = _cbShapePreset?.SelectedIndex ?? 0;
+            if (idx < 0 || idx > 5) return StairShapePreset.AutoDetect;
+            return (StairShapePreset)idx;
+        }
+
+        private static StairShapePreset SuggestShapePreset(IReadOnlyList<StairFlightGeometry> flights)
+        {
+            if (flights == null || flights.Count == 0) return StairShapePreset.TwoFlightUStair;
+            if (flights.Count >= 3) return StairShapePreset.ThreeFlightUStair;
+            if (flights.Count == 2)
+            {
+                return flights[1].HasSharedStartLandingWithPrev
+                    ? StairShapePreset.TwoFlightUStair
+                    : StairShapePreset.TwoFlightLStair;
+            }
+            var f = flights[0];
+            if (f.StartLandingLengthMm <= 0 && f.EndLandingLengthMm <= 0)
+                return StairShapePreset.SingleFlightBeamSupported;
+            return StairShapePreset.SingleFlightWithLandings;
+        }
+
+        private static List<StairFlightGeometry> BuildSampleFlightsForPreset(StairShapePreset preset)
+        {
+            var list = new List<StairFlightGeometry>();
+            if (preset == StairShapePreset.TwoFlightUStair)
+            {
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 1,
+                    SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                    SoffitEndCenterMm = new Point3Mm(2700, 500, 1800),
+                    RunDir = new Vector3Mm(1, 0, 0),
+                    WidthDir = new Vector3Mm(0, 1, 0),
+                    SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1800, 2700),
+                    WidthMm = 1000,
+                    HorizontalRunLengthMm = 2700,
+                    RiseHeightMm = 1800,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 140,
+                    EndTopZMm = 1940,
+                    EndLandingLengthMm = 1200,
+                    EndLandingThicknessMm = 120,
+                    EndLandingOffsetMinVMm = -500,
+                    EndLandingOffsetMaxVMm = 1700,
+                    HasEndBeam = true,
+                    HasEndOuterBeam = true,
+                    EndBeamWidthMm = 200,
+                    EndBeamDepthMm = 350
+                });
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 2,
+                    SoffitStartCenterMm = new Point3Mm(2700, 1700, 1800),
+                    SoffitEndCenterMm = new Point3Mm(0, 1700, 3600),
+                    RunDir = new Vector3Mm(-1, 0, 0),
+                    WidthDir = new Vector3Mm(0, -1, 0),
+                    SlabUpNormal = new Vector3Mm(0.5547, 0, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1800, 2700),
+                    WidthMm = 1000,
+                    HorizontalRunLengthMm = 2700,
+                    RiseHeightMm = 1800,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 1940,
+                    EndTopZMm = 3740,
+                    StartLandingLengthMm = 1200,
+                    StartLandingThicknessMm = 120,
+                    HasSharedStartLandingWithPrev = true,
+                    EndLandingLengthMm = 1000,
+                    EndLandingThicknessMm = 120,
+                    HasStartBeam = true,
+                    HasStartOuterBeam = true,
+                    StartBeamWidthMm = 200,
+                    StartBeamDepthMm = 350,
+                    HasEndBeam = true,
+                    EndBeamWidthMm = 200,
+                    EndBeamDepthMm = 350
+                });
+                return list;
+            }
+
+            if (preset == StairShapePreset.TwoFlightLStair)
+            {
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 1,
+                    SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                    SoffitEndCenterMm = new Point3Mm(2400, 500, 1600),
+                    RunDir = new Vector3Mm(1, 0, 0),
+                    WidthDir = new Vector3Mm(0, 1, 0),
+                    SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1600, 2400),
+                    WidthMm = 1000,
+                    HorizontalRunLengthMm = 2400,
+                    RiseHeightMm = 1600,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 140,
+                    EndTopZMm = 1740,
+                    EndLandingLengthMm = 1200,
+                    EndLandingThicknessMm = 120,
+                    HasEndBeam = true,
+                    HasEndOuterBeam = true,
+                    EndBeamWidthMm = 200,
+                    EndBeamDepthMm = 350
+                });
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 2,
+                    SoffitStartCenterMm = new Point3Mm(3100, 1200, 1600),
+                    SoffitEndCenterMm = new Point3Mm(3100, 3600, 3200),
+                    RunDir = new Vector3Mm(0, 1, 0),
+                    WidthDir = new Vector3Mm(-1, 0, 0),
+                    SlabUpNormal = new Vector3Mm(0, -0.5547, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1600, 2400),
+                    WidthMm = 1000,
+                    HorizontalRunLengthMm = 2400,
+                    RiseHeightMm = 1600,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 1740,
+                    EndTopZMm = 3340,
+                    StartLandingLengthMm = 1200,
+                    StartLandingThicknessMm = 120,
+                    EndLandingLengthMm = 1000,
+                    EndLandingThicknessMm = 120
+                });
+                return list;
+            }
+
+            if (preset == StairShapePreset.ThreeFlightUStair)
+            {
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 1,
+                    SoffitStartCenterMm = new Point3Mm(475, 0, 0),
+                    SoffitEndCenterMm = new Point3Mm(475, 1800, 1200),
+                    RunDir = new Vector3Mm(0, 1, 0),
+                    WidthDir = new Vector3Mm(-1, 0, 0),
+                    SlabUpNormal = new Vector3Mm(0, -0.5547, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1200, 1800),
+                    WidthMm = 950,
+                    HorizontalRunLengthMm = 1800,
+                    RiseHeightMm = 1200,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 140,
+                    EndTopZMm = 1340,
+                    EndLandingLengthMm = 1100,
+                    EndLandingThicknessMm = 120
+                });
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 2,
+                    SoffitStartCenterMm = new Point3Mm(1070, 2425, 1490),
+                    SoffitEndCenterMm = new Point3Mm(3130, 2425, 2890),
+                    RunDir = new Vector3Mm(1, 0, 0),
+                    WidthDir = new Vector3Mm(0, 1, 0),
+                    SlabUpNormal = new Vector3Mm(-0.561, 0, 0.827),
+                    SlopeAngleRad = Math.Atan2(1400, 2060),
+                    WidthMm = 950,
+                    HorizontalRunLengthMm = 2060,
+                    RiseHeightMm = 1400,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 1340,
+                    EndTopZMm = 3030,
+                    StartLandingLengthMm = 1070,
+                    StartLandingThicknessMm = 120,
+                    EndLandingLengthMm = 1100,
+                    EndLandingThicknessMm = 120
+                });
+                list.Add(new StairFlightGeometry
+                {
+                    FlightIndex = 3,
+                    SoffitStartCenterMm = new Point3Mm(3775, 1800, 2910),
+                    SoffitEndCenterMm = new Point3Mm(3775, 0, 4110),
+                    RunDir = new Vector3Mm(0, -1, 0),
+                    WidthDir = new Vector3Mm(1, 0, 0),
+                    SlabUpNormal = new Vector3Mm(0, 0.5547, 0.8320),
+                    SlopeAngleRad = Math.Atan2(1200, 1800),
+                    WidthMm = 950,
+                    HorizontalRunLengthMm = 1800,
+                    RiseHeightMm = 1200,
+                    WaistThicknessMm = 120,
+                    StartTopZMm = 3030,
+                    EndTopZMm = 4250,
+                    StartLandingLengthMm = 1100,
+                    StartLandingThicknessMm = 120
+                });
+                return list;
+            }
+
+            bool noLandings = preset == StairShapePreset.SingleFlightBeamSupported;
+            bool hasStartLand = !noLandings && preset == StairShapePreset.SingleFlightWithLandings;
+            bool hasEndLand = !noLandings;
+            list.Add(new StairFlightGeometry
+            {
+                FlightIndex = 1,
+                SoffitStartCenterMm = new Point3Mm(0, 500, 0),
+                SoffitEndCenterMm = new Point3Mm(2700, 500, 1800),
+                RunDir = new Vector3Mm(1, 0, 0),
+                WidthDir = new Vector3Mm(0, 1, 0),
+                SlabUpNormal = new Vector3Mm(-0.5547, 0, 0.8320),
+                SlopeAngleRad = Math.Atan2(1800, 2700),
+                WidthMm = 1000,
+                HorizontalRunLengthMm = 2700,
+                RiseHeightMm = 1800,
+                WaistThicknessMm = 120,
+                StartTopZMm = 140,
+                EndTopZMm = 1940,
+                StartLandingLengthMm = hasStartLand ? 1000 : 0,
+                StartLandingThicknessMm = 120,
+                HasStartBeam = true,
+                HasStartOuterBeam = true,
+                StartBeamWidthMm = 200,
+                StartBeamDepthMm = 350,
+                EndLandingLengthMm = hasEndLand ? 1200 : 0,
+                EndLandingThicknessMm = 120,
+                HasEndBeam = true,
+                HasEndOuterBeam = true,
+                EndBeamWidthMm = 200,
+                EndBeamDepthMm = 350
+            });
+            return list;
+        }
+
         private void RefreshPreview()
         {
-            if (_previewCanvas == null || _flights.Count == 0) return;
+            if (_previewCanvas == null) return;
             _previewCanvas.Children.Clear();
 
-            int idx = Math.Max(0, _cbFlight?.SelectedIndex ?? 0);
-            var g = _flights[idx];
-            var opt = TryBuildOptions();
-            var plan = new StairRebarPlanner().BuildPlan(g, opt);
+            var preset = GetSelectedShapePreset();
+            var flights = _flights.Count > 0 ? _flights.ToList() : BuildSampleFlightsForPreset(preset);
+            int selIdx = _flights.Count > 0 ? Math.Max(0, _cbFlight?.SelectedIndex ?? 0) : 0;
+            var activeFlight = flights[selIdx];
 
-            _lblFlightInfo.Text = $"Vế {g.FlightIndex}: Dài L={g.HorizontalRunLengthMm:0}mm | Cao H={g.RiseHeightMm:0}mm | Dốc {g.SlopeAngleRad * 180 / Math.PI:0.0}° | Rộng B={g.WidthMm:0}mm | Chiếu nghỉ: {(g.EndLandingLengthMm > 0 ? g.EndLandingLengthMm.ToString("0") + "mm" : "Không")} | Dầm: {(g.HasEndBeam ? "Có" : "Không")}";
+            var opt = TryBuildOptions();
+            var planner = new StairRebarPlanner();
+            var plans = new List<StairFlightRebarPlan>();
+            foreach (var f in flights)
+                plans.Add(planner.BuildPlan(f, opt));
+            for (int i = 0; i < flights.Count - 1; i++)
+            {
+                var tp = planner.BuildTransitionPlan(flights[i], flights[i + 1], opt);
+                if (tp != null) plans.Add(tp);
+            }
+
+            _lblFlightInfo.Text = _flights.Count > 0
+                ? $"Vế {activeFlight.FlightIndex}/{flights.Count}: L={activeFlight.HorizontalRunLengthMm:0}mm | H={activeFlight.RiseHeightMm:0}mm | hb={activeFlight.WaistThicknessMm:0}mm | B={activeFlight.WidthMm:0}mm | Chiếu nghỉ: {(activeFlight.EndLandingLengthMm > 0 ? activeFlight.EndLandingLengthMm.ToString("0") + "mm" : "Không")}"
+                : $"Xem trước 3D mẫu ({_cbShapePreset?.SelectedItem}) — {flights.Count} vế. Bấm nút bên dưới để chọn cầu thang trong Revit.";
 
             double cw = _previewCanvas.ActualWidth;
             double ch = _previewCanvas.ActualHeight;
             if (cw < 100 || ch < 100) return;
 
-            double pad = 42.0;
-            double uMin = -Math.Max(300.0, g.StartLandingLengthMm);
-            double uMax = g.HorizontalRunLengthMm + Math.Max(450.0, g.EndLandingLengthMm);
-            double zMin = g.SoffitStartCenterMm.Z - 350.0;
-            double zMax = g.EndTopZMm + 250.0;
-
-            double scale = Math.Min((cw - 2 * pad) / Math.Max(1.0, uMax - uMin), (ch - 2 * pad) / Math.Max(1.0, zMax - zMin));
-            double offX = 0.5 * (cw - (uMax - uMin) * scale);
-            double offY = 0.5 * (ch - (zMax - zMin) * scale);
-
-            Func<double, double, Point> map = (u, z) => new Point(offX + (u - uMin) * scale, ch - (offY + (z - zMin) * scale));
-
-            // 1. Vẽ khối bê tông mặt cắt bản thang + chiếu nghỉ
-            var concreteStroke = BrushFrom(_isDarkMode ? "#475569" : "#64748B");
-            var concreteFill = BrushFrom(_isDarkMode ? "#1E293B" : "#E2E8F0");
-            double zBotS = g.SoffitStartCenterMm.Z;
-            double zBotE = g.SoffitEndCenterMm.Z;
-            double dz = g.WaistThicknessMm / Math.Max(0.25, g.SlopeCos);
-
-            var slabPoly = new Polygon { Stroke = concreteStroke, StrokeThickness = 1.5, Fill = concreteFill };
-            slabPoly.Points.Add(map(-Math.Max(200, g.StartLandingLengthMm), zBotS));
-            slabPoly.Points.Add(map(0, zBotS));
-            slabPoly.Points.Add(map(g.HorizontalRunLengthMm, zBotE));
-            slabPoly.Points.Add(map(g.HorizontalRunLengthMm + Math.Max(300, g.EndLandingLengthMm), g.EndTopZMm - g.EndLandingThicknessMm));
-            slabPoly.Points.Add(map(g.HorizontalRunLengthMm + Math.Max(300, g.EndLandingLengthMm), g.EndTopZMm));
-            slabPoly.Points.Add(map(g.HorizontalRunLengthMm, g.EndTopZMm));
-            slabPoly.Points.Add(map(0, zBotS + dz));
-            slabPoly.Points.Add(map(-Math.Max(200, g.StartLandingLengthMm), g.StartTopZMm));
-            _previewCanvas.Children.Add(slabPoly);
-
-            // 2. Vẽ các nhóm thép từ Plan (chiếu lên mặt phẳng dọc (u, z))
-            double baseU = g.RunDir.Dot(g.SoffitStartCenterMm);
-            foreach (var grp in plan.Groups)
+            // Tính tâm 3D & phạm vi mô hình để căn giữa khung hình
+            var concreteBoxes = new List<Point3Mm[]>();
+            var allPointsForBounds = new List<Point3Mm>();
+            foreach (var f in flights)
             {
-                if (grp.PointsMm.Count < 2) continue;
-
-                if (grp.Role == StairBarRole.DistBottomFlight || grp.Role == StairBarRole.DistTopFlight)
+                double dz = f.WaistThicknessMm / Math.Max(0.25, f.SlopeCos);
+                double hw = 0.5 * f.WidthMm;
+                var flightBox = new[]
                 {
-                    // Vẽ chấm tròn phân bố dọc bản vế
-                    int nDots = Math.Max(3, (int)Math.Floor(grp.DistributionLengthMm / Math.Max(50.0, grp.SpacingMm)));
-                    double zDotStart = grp.PointsMm[0].Z;
-                    var dotBrush = BrushFrom("#F472B6");
-                    for (int i = 0; i <= nDots; i++)
+                    f.SoffitStartCenterMm - f.WidthDir * hw,
+                    f.SoffitEndCenterMm - f.WidthDir * hw,
+                    f.SoffitEndCenterMm + f.WidthDir * hw,
+                    f.SoffitStartCenterMm + f.WidthDir * hw,
+                    f.SoffitStartCenterMm - f.WidthDir * hw + new Vector3Mm(0, 0, dz),
+                    f.SoffitEndCenterMm - f.WidthDir * hw + new Vector3Mm(0, 0, dz),
+                    f.SoffitEndCenterMm + f.WidthDir * hw + new Vector3Mm(0, 0, dz),
+                    f.SoffitStartCenterMm + f.WidthDir * hw + new Vector3Mm(0, 0, dz)
+                };
+                concreteBoxes.Add(flightBox);
+                allPointsForBounds.AddRange(flightBox);
+
+                if (f.StartLandingLengthMm > 50 && !f.HasSharedStartLandingWithPrev)
+                {
+                    double zTop = f.StartTopZMm;
+                    double zBot = zTop - (f.StartLandingThicknessMm > 0 ? f.StartLandingThicknessMm : f.WaistThicknessMm);
+                    var s0 = new Point3Mm(f.SoffitStartCenterMm.X, f.SoffitStartCenterMm.Y, zBot);
+                    var s1 = s0 - f.RunDir * f.StartLandingLengthMm;
+                    double vMin = f.StartLandingOffsetMaxVMm > f.StartLandingOffsetMinVMm ? f.StartLandingOffsetMinVMm : -hw;
+                    double vMax = f.StartLandingOffsetMaxVMm > f.StartLandingOffsetMinVMm ? f.StartLandingOffsetMaxVMm : hw;
+                    var landBox = MakeBoxCorners(s0, s1, f.WidthDir, vMin, vMax, zTop - zBot);
+                    concreteBoxes.Add(landBox);
+                    allPointsForBounds.AddRange(landBox);
+                }
+
+                if (f.EndLandingLengthMm > 50)
+                {
+                    double zTop = f.EndTopZMm;
+                    double zBot = zTop - (f.EndLandingThicknessMm > 0 ? f.EndLandingThicknessMm : f.WaistThicknessMm);
+                    var e0 = new Point3Mm(f.SoffitEndCenterMm.X, f.SoffitEndCenterMm.Y, zBot);
+                    var e1 = e0 + f.RunDir * f.EndLandingLengthMm;
+                    double vMin = f.EndLandingOffsetMaxVMm > f.EndLandingOffsetMinVMm ? f.EndLandingOffsetMinVMm : -hw;
+                    double vMax = f.EndLandingOffsetMaxVMm > f.EndLandingOffsetMinVMm ? f.EndLandingOffsetMaxVMm : hw;
+                    var landBox = MakeBoxCorners(e0, e1, f.WidthDir, vMin, vMax, zTop - zBot);
+                    concreteBoxes.Add(landBox);
+                    allPointsForBounds.AddRange(landBox);
+                }
+            }
+
+            double minX = allPointsForBounds.Min(p => p.X), maxX = allPointsForBounds.Max(p => p.X);
+            double minY = allPointsForBounds.Min(p => p.Y), maxY = allPointsForBounds.Max(p => p.Y);
+            double minZ = allPointsForBounds.Min(p => p.Z), maxZ = allPointsForBounds.Max(p => p.Z);
+            var center = new Point3Mm(0.5 * (minX + maxX), 0.5 * (minY + maxY), 0.5 * (minZ + maxZ));
+
+            double yaw = _yawDeg * Math.PI / 180.0;
+            double pitch = _pitchDeg * Math.PI / 180.0;
+            double cosY = Math.Cos(yaw), sinY = Math.Sin(yaw);
+            double cosP = Math.Cos(pitch), sinP = Math.Sin(pitch);
+
+            Func<Point3Mm, Point> proj = p =>
+            {
+                double dx = p.X - center.X;
+                double dy = p.Y - center.Y;
+                double dz = p.Z - center.Z;
+                double rx = dx * cosY - dy * sinY;
+                double ry = dx * sinY + dy * cosY;
+                double sy = dz * cosP - ry * sinP;
+                return new Point(rx, sy);
+            };
+
+            double span = Math.Max(1.0, Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ)));
+            double scale = Math.Min(cw, ch) * 0.72 / span * _zoomFactor;
+            Func<Point3Mm, Point> map = p =>
+            {
+                Point q = proj(p);
+                return new Point(0.5 * cw + q.X * scale, 0.5 * ch - q.Y * scale);
+            };
+
+            // 1. Vẽ khối bê tông 3D (khung dây + mặt mờ)
+            var concreteStroke = BrushFrom(_isDarkMode ? "#475569" : "#64748B");
+            var concreteFill = new SolidColorBrush(Color.FromArgb((byte)(_isDarkMode ? 48 : 70), 100, 116, 139));
+            int[,] edgePairs =
+            {
+                {0,1},{1,2},{2,3},{3,0},
+                {4,5},{5,6},{6,7},{7,4},
+                {0,4},{1,5},{2,6},{3,7}
+            };
+            foreach (var box in concreteBoxes)
+            {
+                var topFace = new Polygon { Fill = concreteFill, StrokeThickness = 0 };
+                for (int k = 4; k < 8; k++) topFace.Points.Add(map(box[k]));
+                _previewCanvas.Children.Add(topFace);
+
+                for (int e = 0; e < 12; e++)
+                {
+                    Point a = map(box[edgePairs[e, 0]]);
+                    Point b = map(box[edgePairs[e, 1]]);
+                    _previewCanvas.Children.Add(new Line
                     {
-                        double t = (double)i / nDots;
-                        double u = t * g.HorizontalRunLengthMm;
-                        double z = zDotStart + t * (zBotE - zBotS);
-                        var pt = map(u, z);
-                        var dot = new Ellipse { Width = 5, Height = 5, Fill = dotBrush };
-                        Canvas.SetLeft(dot, pt.X - 2.5);
-                        Canvas.SetTop(dot, pt.Y - 2.5);
-                        _previewCanvas.Children.Add(dot);
+                        X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y,
+                        Stroke = concreteStroke, StrokeThickness = 1.0, Opacity = 0.75
+                    });
+                }
+            }
+
+            // 2. Vẽ toàn bộ các thanh thép 3D (rải theo DistributionNormal để thấy đủ lưới thép 3D)
+            foreach (var p in plans)
+            {
+                foreach (var grp in p.Groups)
+                {
+                    if (grp.PointsMm == null || grp.PointsMm.Count < 2) continue;
+
+                    Brush stroke = GetRebarStrokeBrush(grp.Role, out double thick);
+                    int barCount = 1;
+                    double step = 0;
+                    if (grp.IsRebarSet && grp.DistributionLengthMm > 10.0 && grp.SpacingMm > 10.0 && grp.DistributionNormal.Length > 1e-6)
+                    {
+                        int actualCount = Math.Max(1, (int)Math.Floor(grp.DistributionLengthMm / grp.SpacingMm) + 1);
+                        barCount = Math.Min(16, actualCount);
+                        step = barCount > 1 ? grp.DistributionLengthMm / (barCount - 1) : 0;
                     }
-                    continue;
-                }
 
-                Brush stroke = BrushFrom("#38BDF8");
-                double thick = 2.4;
-                if (grp.Role == StairBarRole.BottomMainEndLanding) stroke = BrushFrom("#34D399");
-                else if (grp.Role == StairBarRole.TopHatStart || grp.Role == StairBarRole.TopHatEnd || grp.Role == StairBarRole.TopFullFlight)
-                {
-                    stroke = BrushFrom("#FBBF24");
-                    thick = 2.1;
+                    var distDir = grp.DistributionNormal.Normalize();
+                    for (int i = 0; i < barCount; i++)
+                    {
+                        var offset = distDir * (i * step);
+                        var poly = new Polyline { Stroke = stroke, StrokeThickness = thick, Opacity = 0.92 };
+                        foreach (var pt3 in grp.PointsMm)
+                            poly.Points.Add(map(pt3 + offset));
+                        _previewCanvas.Children.Add(poly);
+                    }
                 }
-                else if (grp.Role == StairBarRole.StepNosing)
-                {
-                    stroke = BrushFrom("#A78BFA");
-                    thick = 1.4;
-                }
-
-                var poly = new Polyline { Stroke = stroke, StrokeThickness = thick };
-                foreach (var p3 in grp.PointsMm)
-                {
-                    double u = g.RunDir.Dot(p3) - baseU;
-                    poly.Points.Add(map(u, p3.Z));
-                }
-                _previewCanvas.Children.Add(poly);
             }
 
             _lblPreviewLegend.Text =
-                $"■ Xanh dương: Thép dọc đáy vế Ø{opt.MainBarDiameterMm:0}a{opt.MainSpacingMm:0} (neo chéo chữ X {opt.GetAnchorageLengthMm(opt.MainBarDiameterMm):0}mm)   " +
-                $"■ Xanh ngọc: Thép đáy chiếu nghỉ cắt chéo   " +
-                $"■ Vàng: {(opt.TopBarMode == StairTopBarMode.TopHatLOver4 ? "Thép mũ gối L/4" : "Lưới trên suốt vế")} Ø{opt.TopHatDiameterMm:0}a{opt.TopHatSpacingMm:0}   " +
-                $"● Hồng: Thép phân bố ngang Ø{opt.DistBarDiameterMm:0}a{opt.DistSpacingMm:0}";
+                $"■ Xanh dương: Thép dọc đáy Ø{opt.MainBarDiameterMm:0}a{opt.MainSpacingMm:0}   " +
+                $"■ Xanh ngọc: Đáy chiếu nghỉ   " +
+                $"■ Vàng: {(opt.TopBarMode == StairTopBarMode.TopHatLOver4 ? "Mũ gối L/4" : "Lưới trên")} Ø{opt.TopHatDiameterMm:0}a{opt.TopHatSpacingMm:0}   " +
+                $"■ Hồng: Phân bố ngang Ø{opt.DistBarDiameterMm:0}a{opt.DistSpacingMm:0}   " +
+                $"■ Cam: Bản đứng chuyển tiếp";
+        }
+
+        private static Point3Mm[] MakeBoxCorners(Point3Mm p0, Point3Mm p1, Vector3Mm widthDir, double vMin, double vMax, double heightZ)
+        {
+            return new[]
+            {
+                p0 + widthDir * vMin,
+                p1 + widthDir * vMin,
+                p1 + widthDir * vMax,
+                p0 + widthDir * vMax,
+                p0 + widthDir * vMin + new Vector3Mm(0, 0, heightZ),
+                p1 + widthDir * vMin + new Vector3Mm(0, 0, heightZ),
+                p1 + widthDir * vMax + new Vector3Mm(0, 0, heightZ),
+                p0 + widthDir * vMax + new Vector3Mm(0, 0, heightZ)
+            };
+        }
+
+        private static Brush GetRebarStrokeBrush(StairBarRole role, out double thick)
+        {
+            thick = 1.6;
+            switch (role)
+            {
+                case StairBarRole.BottomMainFlight:
+                case StairBarRole.BottomMainStartLanding:
+                    thick = 1.9;
+                    return BrushFrom("#38BDF8");
+                case StairBarRole.BottomMainEndLanding:
+                    thick = 1.8;
+                    return BrushFrom("#34D399");
+                case StairBarRole.TopHatStart:
+                case StairBarRole.TopHatEnd:
+                case StairBarRole.TopFullFlight:
+                    thick = 1.7;
+                    return BrushFrom("#FBBF24");
+                case StairBarRole.DistBottomFlight:
+                case StairBarRole.DistTopFlight:
+                case StairBarRole.DistLandingStart:
+                case StairBarRole.DistLandingEnd:
+                case StairBarRole.DistVerticalRiser:
+                    thick = 1.1;
+                    return BrushFrom("#F472B6");
+                case StairBarRole.VerticalRiserOuter:
+                case StairBarRole.VerticalRiserInner:
+                    thick = 1.8;
+                    return BrushFrom("#FB923C");
+                default:
+                    thick = 1.2;
+                    return BrushFrom("#A78BFA");
+            }
         }
 
         private void OnSubmit(object sender, RoutedEventArgs e)
@@ -507,10 +936,15 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             var topChoice = _cbTopType.SelectedItem as StairBarTypeChoice ?? mainChoice;
             var distChoice = _cbDistType.SelectedItem as StairBarTypeChoice ?? mainChoice;
 
+            int selectedIdx = _cbFlight?.SelectedIndex ?? 0;
+            int selectedFlightIdx = (_flights.Count > 0 && selectedIdx >= 0 && selectedIdx < _flights.Count)
+                ? _flights[selectedIdx].FlightIndex
+                : 1;
+
             DialogOutput = new StairDialogResult
             {
                 ApplyAllFlights = _chkAllFlights.IsChecked == true,
-                SelectedFlightIndex = _flights[Math.Max(0, _cbFlight.SelectedIndex)].FlightIndex,
+                SelectedFlightIndex = selectedFlightIdx,
                 Options = TryBuildOptions(),
                 MainBarType = mainChoice.Type,
                 TopHatBarType = topChoice.Type,

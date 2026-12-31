@@ -11,6 +11,22 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         FullTopMesh = 1
     }
 
+    public enum StairShapePreset
+    {
+        /// <summary>Tự động nhận diện từ hình học Solid 3D.</summary>
+        AutoDetect = 0,
+        /// <summary>Thang 1 vế thẳng có chiếu tới &amp; chiếu nghỉ.</summary>
+        SingleFlightWithLandings = 1,
+        /// <summary>Thang 2 vế chữ U có chiếu nghỉ chung.</summary>
+        TwoFlightUStair = 2,
+        /// <summary>Thang 2 vế chữ L quay góc 90°.</summary>
+        TwoFlightLStair = 3,
+        /// <summary>Thang 3 vế chữ U có bản đứng chuyển tiếp.</summary>
+        ThreeFlightUStair = 4,
+        /// <summary>Thang 1 vế không chiếu nghỉ (tựa dầm 2 đầu).</summary>
+        SingleFlightBeamSupported = 5
+    }
+
     public enum StairBarRole
     {
         BottomMainFlight,
@@ -23,7 +39,10 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         DistTopFlight,
         DistLandingStart,
         DistLandingEnd,
-        StepNosing
+        StepNosing,
+        VerticalRiserOuter,
+        VerticalRiserInner,
+        DistVerticalRiser
     }
 
     public sealed class StairRebarOptions
@@ -36,6 +55,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
         public double TopHatLengthRatio { get; set; } = 0.25; // L/4
         public double MinTopHatLengthMm { get; set; } = 600.0;
         public StairTopBarMode TopBarMode { get; set; } = StairTopBarMode.TopHatLOver4;
+        public StairShapePreset ShapePreset { get; set; } = StairShapePreset.AutoDetect;
 
         public double DistBarDiameterMm { get; set; } = 8.0;
         public double DistSpacingMm { get; set; } = 200.0;

@@ -34,31 +34,7 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
             Document doc = uiDoc.Document;
 
             Element selected = ResolveInitialSelection(uiDoc);
-            if (selected == null)
-            {
-                try
-                {
-                    Reference picked = uiDoc.Selection.PickObject(
-                        ObjectType.Element,
-                        new StairElementFilter(),
-                        "Chọn cầu thang (Model In-Place Floors, Sàn nghiêng hoặc Monolithic Stair)");
-                    selected = doc.GetElement(picked);
-                }
-                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
-                {
-                    return Result.Cancelled;
-                }
-            }
-
-            if (selected == null) return Result.Cancelled;
-
-            StairExtractionResult extraction = RevitStairSolidExtractor.Extract(doc, selected);
-            if (extraction.HostElement == null || extraction.Flights.Count == 0)
-            {
-                TaskDialog.Show("KStruct - Cốt thép cầu thang",
-                    extraction.Note ?? "Không nhận diện được vế thang BTCT có mặt đáy nghiêng từ đối tượng đã chọn.");
-                return Result.Cancelled;
-            }
+            StairExtractionResult extraction = selected != null ? RevitStairSolidExtractor.Extract(doc, selected) : null;
 
             var barChoices = new FilteredElementCollector(doc)
                 .OfClass(typeof(RebarBarType))
@@ -84,13 +60,38 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
 
             var dialog = new StairRebarWindow(
                 data.Application.MainWindowHandle,
-                extraction.HostElement.Name,
-                extraction.Note,
-                extraction.Flights,
+                extraction?.HostElement?.Name ?? "Chọn hình dạng & cấu hình trước",
+                extraction?.Note,
+                extraction?.Flights ?? new List<StairFlightGeometry>(),
                 barChoices);
 
             if (dialog.ShowDialog() != true || dialog.DialogOutput == null)
                 return Result.Cancelled;
+
+            if (extraction == null || extraction.HostElement == null || extraction.Flights.Count == 0)
+            {
+                try
+                {
+                    Reference picked = uiDoc.Selection.PickObject(
+                        ObjectType.Element,
+                        new StairElementFilter(),
+                        "Chọn cầu thang (Model In-Place Floors, Sàn nghiêng hoặc Monolithic Stair)");
+                    selected = doc.GetElement(picked);
+                }
+                catch (Autodesk.Revit.Exceptions.OperationCanceledException)
+                {
+                    return Result.Cancelled;
+                }
+
+                if (selected == null) return Result.Cancelled;
+                extraction = RevitStairSolidExtractor.Extract(doc, selected);
+                if (extraction.HostElement == null || extraction.Flights.Count == 0)
+                {
+                    TaskDialog.Show("KStruct - Cốt thép cầu thang",
+                        extraction.Note ?? "Không nhận diện được vế thang BTCT có mặt đáy nghiêng từ đối tượng đã chọn.");
+                    return Result.Cancelled;
+                }
+            }
 
             StairDialogResult output = dialog.DialogOutput;
             var targetFlights = output.ApplyAllFlights
@@ -154,6 +155,26 @@ namespace SDK_HD.KStruct.NativeRebar.StairRebar
                         warnings.AddRange(secRes.Warnings);
                     }
                 }
+
+                for (int i = 0; i < targetFlights.Count - 1; i++)
+                {
+                    StairFlightRebarPlan transPlan = planner.BuildTransitionPlan(targetFlights[i], targetFlights[i + 1], output.Options);
+                    if (transPlan == null) continue;
+                    StairRebarBuildSummary transRes = RevitStairRebarBuilder.BuildFlightRebar(
+                        doc,
+                        extraction.HostElement,
+                        transPlan,
+                        output.MainBarType,
+                        output.TopHatBarType,
+                        output.DistBarType,
+                        output.StepBarType,
+                        uiDoc.ActiveView);
+
+                    totalCreated += transRes.CreatedRebarSets;
+                    totalDeleted += transRes.DeletedOldRebars;
+                    warnings.AddRange(transRes.Warnings);
+                }
+
                 tx.Commit();
             }
 
