@@ -1,0 +1,69 @@
+{
+  "schema": "kstruct.template-standard.v1",
+  "revitVersion": "2024",
+  "sourceProject": "2026.12.11-House_MrsHuyen-Trien_Khai-ketcau.rvt",
+  "standardTemplateFile": "KStruct_Office_Standard_2024.rte",
+  "requiredRebarDiametersMm": [6, 8, 10, 12, 14, 16, 18, 20, 22, 25],
+  "referenceRebarBarTypes": [
+    "6-A-I", "8-A-I", "10-A-II", "12-A-II", "14-A-II", "16-A-II", "18-A-II", "20-A-II", "22-A-II", "25-A-II",
+    "6-A-III", "8-A-III", "10-A-III", "12-A-III", "14-A-III", "16-A-III", "18-A-III", "20-A-III", "22-A-III", "25-A-III"
+  ],
+  "assetGroups": [
+    {
+      "id": "rebar-bar-types",
+      "name": "RebarBarType chuẩn TCVN (Ø6..Ø25)",
+      "modules": ["Móng", "Cột", "Dầm", "Sàn", "Cầu thang"],
+      "category": "OST_Rebar",
+      "required": true,
+      "notes": "Cần đủ các đường kính cơ bản Ø6, Ø8, Ø10, Ø12, Ø14, Ø16, Ø18, Ø20, Ø22, Ø25."
+    },
+    {
+      "id": "rebar-shapes-hooks",
+      "name": "Rebar Shape & Hook Type (90°/135°)",
+      "modules": ["Cột", "Dầm"],
+      "category": "OST_RebarShape",
+      "required": true,
+      "notes": "Cột và Dầm chỉ dùng Shape/Hook có sẵn theo quy tắc EXISTING_PROJECT_REBAR.md."
+    },
+    {
+      "id": "rebar-tags",
+      "name": "Family Rebar Tag (nhãn cốt thép)",
+      "modules": ["Móng", "Cột", "Dầm", "Sàn", "Cầu thang"],
+      "category": "OST_RebarTags",
+      "required": true,
+      "familySubfolder": "Tags"
+    },
+    {
+      "id": "structural-member-tags",
+      "name": "Family Tag Cấu kiện (Cột, Dầm, Móng)",
+      "modules": ["Móng", "Cột", "Dầm"],
+      "category": "OST_StructuralColumnTags,OST_StructuralFramingTags,OST_StructuralFoundationTags",
+      "required": true,
+      "familySubfolder": "Tags"
+    },
+    {
+      "id": "detail-items",
+      "name": "Detail Item (Break Line, BS_Rebar_Detail 2D)",
+      "modules": ["Cột", "Móng", "Dầm"],
+      "category": "OST_DetailComponents",
+      "required": true,
+      "familySubfolder": "DetailItems"
+    },
+    {
+      "id": "title-blocks",
+      "name": "Khung tên bản vẽ (A1 / A3)",
+      "modules": ["Móng", "Cột", "Dầm", "Sàn", "Cầu thang"],
+      "category": "OST_TitleBlocks",
+      "required": true,
+      "familySubfolder": "TitleBlocks"
+    },
+    {
+      "id": "view-templates",
+      "name": "View Template mặt bằng & mặt cắt kết cấu",
+      "modules": ["Móng", "Cột", "Dầm", "Sàn", "Cầu thang"],
+      "category": "ViewTemplate",
+      "required": false,
+      "notes": "Khuyến nghị có template riêng cho Mặt bằng KC, MC Cột, MC Dầm, MC Móng, MC Thang (tỷ lệ 1:20–1:25)."
+    }
+  ]
+}

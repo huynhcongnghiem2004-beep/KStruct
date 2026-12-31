@@ -104,6 +104,9 @@ internal static class Program
                 loader.Contains("KStruct.StairRebar.dll"),
             "Loader must ignore the stale pre-module Stair DLL to avoid duplicate Stair command types.");
         Require(buttons.Contains("KStruct_McpServer"), "Missing Revit MCP server command");
+        Require(buttons.Contains("KStruct_TemplateStandard"), "Missing Template & Family standard command");
+        Require(File.Exists(Path.Combine(directory.FullName, "Templates", "kstruct-template-manifest.json")),
+            "Missing Templates/kstruct-template-manifest.json");
         Require(buttons.Contains("KStruct_SplitColumnsByLevel"), "Missing split columns by level command");
         Require(Regex.IsMatch(source,
             @"KStruct_ReinforceStraightStair""[^;]*""SDK_HD\.KStruct\.NativeRebar\.StairRebar\.StairRebarEntryCommand"""),

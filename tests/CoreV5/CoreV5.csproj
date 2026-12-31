@@ -16,5 +16,6 @@
     <Compile Include="../../Core/V5/V5RebarInputPolicy.cs" Link="V5RebarInputPolicy.cs" />
     <Compile Include="../../Core/V5/V5ExecutionGatePolicy.cs" Link="V5ExecutionGatePolicy.cs" />
     <Compile Include="../../Core/RevitPreview/RevitTagStyleDetector.cs" Link="RevitTagStyleDetector.cs" />
+    <Compile Include="../../Core/TemplateStandards/KStructTemplateStandard.cs" Link="KStructTemplateStandard.cs" />
   </ItemGroup>
 </Project>
